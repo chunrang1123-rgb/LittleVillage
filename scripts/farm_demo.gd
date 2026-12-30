@@ -8,6 +8,7 @@ const RUN_SPEED := 144.0
 const REACH := 36.0
 const GameState = preload("res://scripts/game_state.gd")
 const SaveStore = preload("res://scripts/save_store.gd")
+const FarmBook = preload("res://scripts/farm_book.gd")
 const START_POSITION := Vector2(494, 358)
 const PLOTS := [Vector2(424, 280), Vector2(472, 280), Vector2(424, 328), Vector2(472, 328)]
 const SELL := Vector2(572, 332)
@@ -17,12 +18,13 @@ const COW := Vector2(266, 346)
 const FOREST_PLOTS := [Vector2(425, 466), Vector2(510, 466)]
 const COMPOST := Vector2(334, 466)
 const BARN_STATION := Vector2(256, 294)
+const SLEEP := Vector2(372, 223)
 # East ranch expansion: old positions/target IDs are unchanged.
 const ANIMAL_PLOTS := [
 	Vector2(1000, 292), Vector2(1115, 292), Vector2(1230, 292), Vector2(1345, 292),
 	Vector2(1057, 491), Vector2(1172, 491), Vector2(1287, 491)
 ]
-const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6]]
+const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP]
 const HOUSE := Rect2(296, 132, 152, 72)
 const BARN := Rect2(190, 210, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
@@ -44,11 +46,15 @@ var hud_stats: Label
 var hud_materials: Label
 var hud_livestock: Label
 var guide_panel: Control
+var book: Control
+var ambience_phase := 0.0
+var music: AudioStreamPlayer
+var music_enabled := true
 var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
 var hud_message: Label
-var message := "Welcome! Ranch expansion is east. Press I for the production guide."
+var message := "Welcome! J opens your farm book in Korean. Ranch expansion is east."
 var message_time := 4.0
 
 func _ready() -> void:
@@ -69,12 +75,16 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_make_hud()
+	_setup_music()
 	_update_hud()
+	# First-time orientation is modal only in a real interactive window.
+	if DisplayServer.get_name() != "headless" and not "--self-test" in OS.get_cmdline_user_args():
+		book.open_book(state, 0)
 	if "--self-test" in OS.get_cmdline_user_args():
 		_run_self_test.call_deferred()
 
 func _physics_process(delta: float) -> void:
-	if guide_panel.visible:
+	if guide_panel.visible or book.visible:
 		walking = false
 		_update_hud()
 		queue_redraw()
@@ -95,15 +105,73 @@ func _physics_process(delta: float) -> void:
 	else:
 		walk_phase = 0.0
 	state.tick(delta)
+	ambience_phase = fmod(ambience_phase + delta, 3600.0)
 	message_time = maxf(0.0, message_time - delta)
 	camera.position = player.round()
 	_update_hud()
 	queue_redraw()
 
+func _input(event: InputEvent) -> void:
+	if book == null or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if key == KEY_M:
+		_toggle_music()
+		get_viewport().set_input_as_handled()
+		return
+	if key != KEY_J and key != KEY_ESCAPE:
+		return
+	if book.visible:
+		_close_book()
+	elif guide_panel.visible and key == KEY_ESCAPE:
+		guide_panel.hide()
+	else:
+		guide_panel.hide()
+		book.open_book(state, 4 if key == KEY_ESCAPE else 0)
+		walking = false
+	get_viewport().set_input_as_handled()
+
+func _setup_music() -> void:
+	music = AudioStreamPlayer.new()
+	music.name = "CountrysideMusic"
+	add_child(music)
+	var song = load("res://assets/audio/countryside_morning.ogg") if ResourceLoader.exists("res://assets/audio/countryside_morning.ogg") else null
+	if song is AudioStreamOggVorbis:
+		song.loop = true
+		music.stream = song
+		music.volume_db = -3.0
+		if DisplayServer.get_name() != "headless":
+			music.play()
+
+func _toggle_music() -> void:
+	music_enabled = not music_enabled
+	if music != null:
+		music.stream_paused = not music_enabled
+	book.set_music_enabled(music_enabled)
+	_notify("Music on." if music_enabled else "Music muted.")
+	if book.visible:
+		book.set_notice("배경음악 켜짐" if music_enabled else "배경음악 꺼짐")
+
+func _close_book() -> void:
+	book.close_book()
+	_update_hud()
+	queue_redraw()
+
+func _book_save(path: String = "") -> void:
+	var ok := _save_game(path)
+	book.set_notice("저장했습니다." if ok else message)
+
+func _book_load(path: String = "") -> void:
+	var ok := _load_game(path)
+	book.refresh()
+	book.set_notice("불러오기를 완료했습니다." if ok else message)
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if book.visible:
+		return
 	if key == KEY_I:
 		guide_panel.visible = not guide_panel.visible
 		get_viewport().set_input_as_handled()
@@ -204,6 +272,9 @@ func _target() -> int:
 
 func _interact() -> void:
 	var target := _target()
+	if target == 19:
+		_notify(state.sleep_until_morning())
+		return
 	var was_owned: bool = state.animal_owned(target) if target >= 12 else false
 	_notify(state.perform_action(target))
 	# Never strand a player if a newly built pen's rail appears beneath them.
@@ -226,14 +297,15 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.5")
-	hud_clock = _label(root, Vector2(376, 13), 14, Color("#f7e7af"), "")
-	hud_clock.size.x = 235.0
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.6")
+	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
+	hud_clock.size.x = 371.0
+	hud_clock.clip_text = true
 	hud_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud_stats = _label(root, Vector2(23, 29), 11, Color("#f7e7af"), "")
 	hud_materials = _label(root, Vector2(23, 45), 11, Color("#f7e7af"), "")
 	hud_livestock = _label(root, Vector2(23, 61), 11, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD / Arrows: move   Shift: run   E: interact   F: fertilize   K: save   L: load   I: guide")
+	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD/Arrows Move | Shift Run | E Interact | F Fertilize | K/L Save/Load | I Guide | J Book | Esc Menu | M Music")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_action.size.x = 594.0
@@ -242,6 +314,13 @@ func _make_hud() -> void:
 	hud_message.size.x = 594.0
 	hud_message.clip_text = true
 	_make_guide(root)
+	book = FarmBook.new()
+	root.add_child(book)
+	book.resume_requested.connect(_close_book)
+	book.save_requested.connect(_book_save)
+	book.load_requested.connect(_book_load)
+	book.toast_requested.connect(_notify)
+	book.music_toggle_requested.connect(_toggle_music)
 
 func _make_guide(root: Control) -> void:
 	guide_panel = Control.new()
@@ -256,8 +335,8 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 205), 12, Color("#bde3b3"), "5  FOREST: Plant saplings, grow trees, harvest wood (E).")
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "6  BIN: Build with wood; turn manure into compost (E).")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "7  FARM / BARN: Fertilize (F), upgrade all yields with wood.")
-	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "8  SELL: Carrots, wood and eight livestock products (E).")
-	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I: Close guide (simulation paused while reading)")
+	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "8  SELL or complete orders (J); rest until morning at home (E).")
+	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I / Esc Close guide  |  J Farm book  |  Time paused while reading")
 	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> void:
@@ -295,12 +374,12 @@ func _stock(id: String) -> String:
 	return _quantity(state.item_count(id))
 
 func _update_hud() -> void:
-	hud_clock.text = state.time_text()
+	hud_clock.text = "%s %d  |  %s  |  %s" % [state.season_name(), state.season_day(), state.weather_name(), state.time_text()]
 	hud_stats.text = "Coins %s  Seeds %s  Carrots %s  Feed %s  Manure %s  Compost %s  Saplings %s  Wood %s" % [_quantity(state.coins), _stock("carrot_seed"), _stock("carrot"), _stock("feed"), _stock("manure"), _stock("compost"), _stock("sapling"), _stock("wood")]
 	hud_materials.text = "Milk %s       Eggs %s       Wool %s       Goat milk %s" % [_stock("milk"), _stock("egg"), _stock("wool"), _stock("goat_milk")]
 	hud_livestock.text = "Duck eggs %s       Angora wool %s       Alpaca fiber %s       Truffle %s" % [_stock("duck_egg"), _stock("angora_wool"), _stock("alpaca_fiber"), _stock("truffle")]
 	var target := _target()
-	hud_action.text = state.action_hint(target) if target >= 0 else "Explore or follow the Ranch signs east. Press I for the production guide."
+	hud_action.text = "E: Sleep until tomorrow morning" if target == 19 else (state.action_hint(target) if target >= 0 else "Explore east or open J for inventory, orders and a farm guide.")
 	hud_message.text = message if message_time > 0.0 else "Carrots > Feed > Animals > Manure > Compost > Crops  |  Wood > Pens / Bin / Barn"
 
 # Pixel-art primitives
@@ -313,6 +392,7 @@ func _at(origin: Vector2, x: int, y: int, w: int, h: int, tint: String) -> void:
 func _draw() -> void:
 	_draw_land()
 	_draw_cottage()
+	_draw_sleep_spot()
 	_draw_pond()
 	_draw_pasture()
 	_draw_barn()
@@ -344,23 +424,71 @@ func _draw() -> void:
 			_draw_ranch_animal(entity["animal"], entity["position"])
 		else:
 			_draw_tree(entity["position"])
+	_draw_atmosphere()
 	_draw_station_labels()
 	_draw_ranch_labels()
 	var target := _target()
 	if target >= 0:
 		var location: Vector2 = TARGET_POINTS[target]
 		draw_rect(Rect2(location - Vector2(18, 18), Vector2(36, 36)), Color("#fff0ad"), false, 1.0)
+		# Readable interaction badge follows the closest station, not the player.
+		_station_label(location + Vector2(18, -25), "E", "#ffe29a")
+
+func _draw_sleep_spot() -> void:
+	_at(SLEEP, -11, -4, 22, 8, "#a37953")
+	_at(SLEEP, -9, -3, 18, 6, "#d9ac6c")
+	for x in [-6, 0, 6]:
+		_at(SLEEP, x, -2, 2, 4, "#9b794f")
+
+func _draw_atmosphere() -> void:
+	var hour := float(state.minute_of_day) / 60.0
+	var darkness := clampf((6.0 - hour) / 4.0, 0.0, 1.0) if hour < 6.0 else clampf((hour - 18.0) / 4.0, 0.0, 1.0)
+	if darkness > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, MAP), Color(0.13, 0.22, 0.42, darkness * 0.25))
+	elif hour < 8.0 or hour > 16.0:
+		draw_rect(Rect2(Vector2.ZERO, MAP), Color(1.0, 0.69, 0.30, 0.055))
+	var weather: String = state.weather_name()
+	if weather == "Clear":
+		return
+	var fall_speed := 98.0 if weather == "Rain" else 19.0
+	for i in range(165):
+		var y := fposmod(float(i * 107) + ambience_phase * fall_speed, MAP.y)
+		var x := fposmod(float(i * 193) + ambience_phase * (70.0 if weather == "Wind" else 13.0), MAP.x)
+		var point := Vector2(floorf(x), floorf(y))
+		match weather:
+			"Rain":
+				draw_line(point, point + Vector2(-2, 7), Color(0.69, 0.85, 0.95, 0.54), 1)
+			"Snow":
+				draw_rect(Rect2(point, Vector2(2, 2)), Color(0.99, 0.99, 1.0, 0.79))
+			"Wind":
+				draw_line(point, point + Vector2(8, 1), Color(0.98, 0.96, 0.79, 0.26), 1)
 
 func _draw_land() -> void:
-	_r(0, 0, MAP.x, MAP.y, "#88ba70")
+	var season: String = state.season_name()
+	var ground := "#88ba70"
+	var grass := "#71a55d"
+	var flower := "#f2e4a4"
+	match season:
+		"Summer":
+			ground = "#91bb63"
+			grass = "#709d52"
+		"Autumn":
+			ground = "#b7ad68"
+			grass = "#9c9251"
+			flower = "#ebae67"
+		"Winter":
+			ground = "#d3e2da"
+			grass = "#b4cabf"
+			flower = "#f7f9df"
+	_r(0, 0, MAP.x, MAP.y, ground)
 	for y in range(0, int(MAP.y), 16):
 		for x in range(0, int(MAP.x), 16):
 			var v := (x * 41 + y * 67 + (x * y) / 256) as int
 			if posmod(v, 11) < 3:
-				_r(x + 2, y + 9, 2, 3, "#71a55d")
-				_r(x + 5, y + 7, 1, 4, "#71a55d")
+				_r(x + 2, y + 9, 2, 3, grass)
+				_r(x + 5, y + 7, 1, 4, grass)
 			if posmod(v, 37) == 0:
-				_r(x + 10, y + 3, 2, 2, "#f2e4a4")
+				_r(x + 10, y + 3, 2, 2, flower)
 	# Paths with dark edging and a light worn center.
 	_r(354, 204, 38, 175, "#a9a06a")
 	_r(357, 204, 32, 175, "#d9c585")
@@ -726,6 +854,7 @@ func _station_label(p: Vector2, text: String, tint: String = "#fff1c0") -> void:
 	draw_string(font, Vector2(x + 3, p.y + 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint))
 
 func _draw_station_labels() -> void:
+	_station_label(SLEEP + Vector2(0, 12), "Home / Rest", "#ffe29a")
 	_station_label(SEEDS + Vector2(0, 12), "Seeds", "#c9ea9d")
 	_station_label(SELL + Vector2(0, 12), "Sell", "#ffcd8f")
 	_station_label(FEED + Vector2(0, 12), "Feed mill")
@@ -828,15 +957,29 @@ func _draw_tree(p: Vector2) -> void:
 	_at(p, -14, -5, 28, 7, "#6f995c")
 	_at(p, -5, -17, 10, 19, "#71513e")
 	_at(p, -2, -16, 3, 17, "#a4774d")
-	_at(p, -24, -37, 48, 20, "#38734a")
-	_at(p, -20, -47, 40, 37, "#38734a")
-	_at(p, -13, -53, 26, 40, "#38734a")
-	_at(p, -21, -40, 42, 20, "#548e54")
-	_at(p, -15, -49, 30, 39, "#62a65c")
-	_at(p, -8, -48, 16, 14, "#77b76a")
-	_at(p, -19, -27, 11, 6, "#477d4f")
-	_at(p, 9, -32, 11, 4, "#87bd75")
-	_at(p, -13, -40, 3, 2, "#a2ce77")
+	var season: String = state.season_name()
+	var dark := "#38734a"
+	var middle := "#548e54"
+	var leaf := "#62a65c"
+	var light := "#77b76a"
+	if season == "Autumn":
+		dark = "#876444"
+		middle = "#b28147"
+		leaf = "#c5924c"
+		light = "#e7b45d"
+	_at(p, -24, -37, 48, 20, dark)
+	_at(p, -20, -47, 40, 37, dark)
+	_at(p, -13, -53, 26, 40, dark)
+	_at(p, -21, -40, 42, 20, middle)
+	_at(p, -15, -49, 30, 39, leaf)
+	_at(p, -8, -48, 16, 14, light)
+	_at(p, -19, -27, 11, 6, dark)
+	_at(p, 9, -32, 11, 4, light)
+	_at(p, -13, -40, 3, 2, light)
+	if season == "Winter":
+		_at(p, -13, -53, 26, 5, "#e8f0e8")
+		_at(p, -17, -42, 14, 4, "#dcebe5")
+		_at(p, 5, -37, 17, 4, "#e8f0e8")
 
 func _draw_player(p: Vector2) -> void:
 	var step := roundi(sin(walk_phase) * 2.0) if walking else 0
@@ -893,7 +1036,7 @@ func _run_self_test() -> void:
 	ok = ok and not _is_blocked(START_POSITION)
 	ok = ok and _move_with_collision(Vector2(640, 300), Vector2(10, 0)).x == 640.0
 	ok = ok and state.day == 1 and state.minute_of_day == 360
-	ok = ok and TARGET_POINTS.size() == 19 and _targets_accessible()
+	ok = ok and TARGET_POINTS.size() == 20 and _targets_accessible()
 	ok = ok and _is_blocked(BARN.get_center())
 	ok = ok and _is_blocked(Vector2(198, 338))
 	# All four plots: planting alone must not grow a crop.
@@ -1140,6 +1283,45 @@ func _run_self_test() -> void:
 	ok = ok and guide_panel.visible
 	_unhandled_key_input(i_event)
 	ok = ok and not guide_panel.visible
+	# Sleep station and farm book modal operate through actual presentation input.
+	state = GameState.new()
+	player = PLOTS[0]
+	_interact()
+	player = SLEEP
+	ok = ok and _target() == 19 and not _is_blocked(SLEEP)
+	_interact()
+	ok = ok and state.day == 2 and state.minute_of_day == 360 and state.weather_name() == "Rain"
+	ok = ok and state.crop_states[0] == GameState.CropState.WATERED
+	var j_event := InputEventKey.new()
+	j_event.physical_keycode = KEY_J
+	j_event.pressed = true
+	_input(j_event)
+	ok = ok and book.visible
+	var before_book: Dictionary = state.snapshot()
+	var before_position := player
+	_physics_process(1.0)
+	var e_event := InputEventKey.new()
+	e_event.physical_keycode = KEY_E
+	e_event.pressed = true
+	_unhandled_key_input(e_event)
+	ok = ok and state.snapshot() == before_book and player == before_position
+	# Exercise the same save/load handlers with a private test path, never the real save.
+	_book_save(test_path)
+	player = START_POSITION
+	state.sleep_until_morning()
+	_book_load(test_path)
+	ok = ok and book.visible and state.snapshot() == before_book and player == before_position
+	book.toast_requested.emit("Book notice test")
+	ok = ok and message == "Book notice test"
+	book.resume_requested.emit()
+	ok = ok and not book.visible
+	var esc_event := InputEventKey.new()
+	esc_event.physical_keycode = KEY_ESCAPE
+	esc_event.pressed = true
+	_input(esc_event)
+	ok = ok and book.visible
+	_input(esc_event)
+	ok = ok and not book.visible
 	# Verify the longest legitimate stock-display counts fit at 640x360.
 	state = GameState.new()
 	state.coins = GameState.MAX_COINS
@@ -1155,7 +1337,7 @@ func _run_self_test() -> void:
 		if FileAccess.file_exists(cleanup_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
 	if ok:
-		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 19 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, maximum stock HUD width.")
+		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 20 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, cottage sleep, book input pause, save/load handlers and signals, maximum stock HUD width.")
 		get_tree().quit(0)
 	else:
 		push_error("LittleVillage integration self-test FAILED.")

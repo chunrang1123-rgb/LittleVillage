@@ -8,7 +8,7 @@ func _initialize() -> void:
 	test_atomicity()
 	test_migrations_and_validation()
 	if failures == 0:
-		print("LIVESTOCK TEST PASS: 8 species including cow, unique products/costs/timers, pens, independent production, upgrades, combined sales, capacity guards, v1/v2/v3 restoration.")
+		print("LIVESTOCK TEST PASS: 8 species including cow, unique products/costs/timers, pens, independent production, upgrades, combined sales, capacity guards, v1/v2/v3 migrations and current schema restoration.")
 		quit(0)
 	else:
 		printerr("LIVESTOCK TEST FAIL: ", failures)
@@ -164,7 +164,10 @@ func test_migrations_and_validation() -> void:
 	source.perform_action(13)
 	source.perform_action(7)
 	source.tick(4.0)
-	var v3 := source.snapshot()
+	var current := source.snapshot()
+	var v3 := current.duplicate(true)
+	v3.schema_version = 3
+	v3.erase("completed_orders")
 	var v2 := v3.duplicate(true)
 	v2.schema_version = 2
 	v2.industry.erase("livestock")
@@ -176,7 +179,7 @@ func test_migrations_and_validation() -> void:
 	check(migrated.animal_owned(12) and not migrated.animal_owned(13) and not migrated.animal_owned(18) and migrated.animal_state(12) == 0, "v2 defaults ownership and timers")
 	check(migrated.item_count("sapling") == 1 and migrated.item_count("feed") == source.item_count("feed"), "v2 no inventory grants")
 	check(migrated.cow_state == source.cow_state and is_equal_approx(migrated.cow_timer, source.cow_timer), "v2 existing cow preserved")
-	check(migrated.snapshot().schema_version == 3, "migration re-saves schema3")
+	check(migrated.snapshot().schema_version == GameState.SCHEMA_VERSION, "migration re-saves current schema")
 	var v1 := v2.duplicate(true)
 	v1.erase("schema_version")
 	v1.erase("industry")
@@ -184,12 +187,14 @@ func test_migrations_and_validation() -> void:
 	check(migrated.restore(v1) and migrated.item_count("sapling") == 2 and migrated.animal_owned(12), "schema-less v1 preserved old sapling migration")
 	check(migrated.restore(v1) and migrated.item_count("sapling") == 2, "v1 reload does not accumulate grants")
 	var json_data: Dictionary = JSON.parse_string(JSON.stringify(v3))
-	check(migrated.restore(json_data), "v3 JSON reload")
-	check(migrated.snapshot() == v3, "exact full v3 snapshot restore")
+	check(migrated.restore(json_data), "v3 JSON migration")
+	check(migrated.snapshot() == current, "full v3 progress preserved during migration")
+	json_data = JSON.parse_string(JSON.stringify(current))
+	check(migrated.restore(json_data) and migrated.snapshot() == current, "exact full v4 snapshot restore")
 	check(migrated.animal_state(12) == 2 and migrated.animal_state(13) == 1 and migrated.animal_timer(13) == 5.0 and not migrated.animal_owned(18), "ready/processing/locked restored")
 	var bad := migrated.snapshot()
 	bad.industry.erase("livestock")
-	reject(migrated, bad, "v3 missing livestock")
+	reject(migrated, bad, "current schema missing livestock")
 	bad = migrated.snapshot()
 	bad.industry.livestock.erase("17")
 	reject(migrated, bad, "missing animal")
@@ -222,7 +227,8 @@ func test_migrations_and_validation() -> void:
 	reject(migrated, bad, "missing timer")
 	bad = migrated.snapshot()
 	bad.schema_version = 2
-	reject(migrated, bad, "v3 fields mislabeled schema2")
+	bad.erase("completed_orders")
+	reject(migrated, bad, "livestock fields mislabeled schema2")
 
 func reject(state, snapshot: Dictionary, description: String) -> void:
 	var before: Dictionary = state.snapshot()

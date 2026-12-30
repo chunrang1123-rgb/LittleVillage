@@ -3,6 +3,8 @@ config_version=5
 
 [application]
 config/name="LittleVillage"
+config/description="Original rural life, livestock, farming and forestry adventure"
+config/icon="res://assets/icon.png"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.0", "GL Compatibility")
 

@@ -153,6 +153,7 @@ func test_migration_and_validation() -> void:
 	old.tick(2.0)
 	var legacy := old.snapshot()
 	legacy.erase("schema_version")
+	legacy.erase("completed_orders")
 	legacy.erase("industry")
 	legacy["inventory"].erase("sapling")
 	var migrated := GameState.new()
@@ -169,17 +170,17 @@ func test_migration_and_validation() -> void:
 	migrated.tick(1.0)
 	var restored := GameState.new()
 	var data: Dictionary = JSON.parse_string(JSON.stringify(migrated.snapshot()))
-	check(restored.restore(data) and restored.item_count("sapling") == 1, "schema3 JSON restored without another grant")
+	check(restored.restore(data) and restored.item_count("sapling") == 1, "schema4 JSON restored without another grant")
 	check(restored.tree_states[0] == 1 and is_equal_approx(restored.tree_timers[0], 9.0) and restored.cow_state == 1 and is_equal_approx(restored.cow_timer, 5.0) and restored.fertilized[0], "active industry states/timers/flags restored")
 
 	var bad := restored.snapshot()
 	bad.erase("industry")
-	check_rejected(restored, bad, "schema3 missing industry")
+	check_rejected(restored, bad, "schema4 missing industry")
 	bad = restored.snapshot()
 	bad.erase("schema_version")
 	check_rejected(restored, bad, "schema-less unexpected industry")
 	bad = restored.snapshot()
-	bad["schema_version"] = 4
+	bad["schema_version"] = GameState.SCHEMA_VERSION + 1
 	check_rejected(restored, bad, "future version")
 	bad = restored.snapshot()
 	bad["industry"]["tree_timers"][0] = 0

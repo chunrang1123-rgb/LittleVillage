@@ -3,7 +3,7 @@ extends SceneTree
 ## and keyboard-handler dispatch for planting/fertilizing. Uses NO save files.
 
 const MainScene = preload("res://scenes/main.tscn")
-const EXPECTED_TARGETS := 19
+const EXPECTED_TARGETS := 20
 const STEP := 8
 
 func _initialize() -> void:
@@ -64,7 +64,7 @@ func _run() -> void:
 	# We add inputs only so this is a keyboard-dispatch test, not an economy test.
 	state.add_item("wood", 20)
 	state.add_item("feed", 20)
-	for target in range(12, EXPECTED_TARGETS):
+	for target in range(12, 19):
 		if not reachable.has(target):
 			continue
 		world.set("player", Vector2(reachable[target]))
@@ -80,13 +80,19 @@ func _run() -> void:
 		if stock != state.item_count("feed"):
 			failures.append("repeat consumed feed at animal %d" % target)
 	state.tick(30.0)
-	for target in range(12, EXPECTED_TARGETS):
+	for target in range(12, 19):
 		if not reachable.has(target):
 			continue
 		world.set("player", Vector2(reachable[target]))
 		_press(world, KEY_E)
 		if state.animal_state(target) != 0:
 			failures.append("E did not collect animal product %d" % target)
+	if reachable.has(19):
+		world.set("player", Vector2(reachable[19]))
+		var old_day: int = state.day
+		_press(world, KEY_E)
+		if state.day != old_day + 1 or state.minute_of_day != 360:
+			failures.append("E at home did not advance day to 06:00")
 	if failures.is_empty():
 		print("ACCESSIBILITY TEST PASS: reached all %d targets via collision-safe path (%d reachable grid samples), E/F dispatch, every livestock pen and repeat-key guard." % [EXPECTED_TARGETS, seen.size()])
 		quit(0)

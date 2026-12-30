@@ -10,8 +10,9 @@ const MILK_PRICE := 20
 const WOOD_PRICE := 10
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 3
-const PREVIOUS_SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 4
+const INDUSTRY_SCHEMA_VERSION := 2
+const LIVESTOCK_SCHEMA_VERSION := 3
 const FOREST_PLOT_COUNT := 2
 const MINUTES_PER_DAY := 1440
 const GAME_MINUTES_PER_SECOND := 10.0
@@ -27,6 +28,30 @@ const MANURE_ID := "manure"
 const COMPOST_ID := "compost"
 const SAPLING_ID := "sapling"
 const WOOD_ID := "wood"
+
+# One deterministic seven-day climate pattern per season. This makes weather
+# predictable across saves and reloads without adding random persisted state.
+const DAYS_PER_SEASON := 7
+const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
+const WEATHER_PATTERNS := [
+	["Clear", "Rain", "Clear", "Wind", "Rain", "Clear", "Wind"],
+	["Clear", "Clear", "Rain", "Wind", "Clear", "Rain", "Clear"],
+	["Wind", "Clear", "Rain", "Wind", "Clear", "Wind", "Rain"],
+	["Snow", "Clear", "Snow", "Wind", "Snow", "Clear", "Snow"],
+]
+const SPECIAL_CROPS := {"rainroot": 35, "sunfruit": 32, "amber_carrot": 40, "frost_carrot": 45}
+# Optional community contracts have stable IDs (their array indices). Each can
+# be redeemed once only; neither seasons nor weather lock contract completion.
+const ORDERS := [
+	{"title": "Garden Basket", "needs": {"carrot": 2, "egg": 2}, "reward": 75},
+	{"title": "Breakfast Delivery", "needs": {"milk": 2, "egg": 3}, "reward": 110},
+	{"title": "Lumber Delivery", "needs": {"wood": 4}, "reward": 60},
+	{"title": "Garden Supplies", "needs": {"compost": 3, "wood": 2}, "reward": 90},
+	{"title": "Pasture Market", "needs": {"wool": 2, "goat_milk": 2}, "reward": 135},
+	{"title": "Lakeside Market", "needs": {"duck_egg": 4, "angora_wool": 2}, "reward": 130},
+	{"title": "Hillside Market", "needs": {"alpaca_fiber": 4, "truffle": 2}, "reward": 250},
+	{"title": "Village Festival", "needs": {"milk": 1, "egg": 1, "wool": 1, "goat_milk": 1, "duck_egg": 1, "angora_wool": 1, "alpaca_fiber": 1, "truffle": 1, "carrot": 2, "wood": 2}, "reward": 360},
+]
 
 # Each extra animal has its own ownership, timer and output. These are
 # temporary gameplay values for testing the diverse livestock economy.
@@ -59,6 +84,7 @@ var compost_built: bool = false
 var barn_upgraded: bool = false
 var fertilized: Array[bool] = [false, false, false, false]
 var _livestock: Dictionary = _default_livestock()
+var _completed_orders: Array[int] = []
 
 var seeds: int:
 	get:
@@ -190,6 +216,65 @@ func _animal_action(target: int) -> String:
 			return "%s %s: %d %s and %d manure." % [finished, spec.name.to_lower(), quantity, spec.label, manure_count]
 	return "Invalid livestock state."
 
+func _season_index() -> int:
+	return posmod(floori(float(day - 1) / float(DAYS_PER_SEASON)), SEASONS.size())
+
+func season_name() -> String:
+	return SEASONS[_season_index()]
+
+func season_day() -> int:
+	return posmod(day - 1, DAYS_PER_SEASON) + 1
+
+func weather_name() -> String:
+	return WEATHER_PATTERNS[_season_index()][season_day() - 1]
+
+# Harvest-time weather, not planting-time weather, governs the bonus. Always
+# one special crop in addition to the ordinary carrot yield, including fertilized crops.
+func _special_crop_id() -> String:
+	var weather := weather_name()
+	match season_name():
+		"Spring":
+			if weather == "Rain": return "rainroot"
+		"Summer":
+			if weather == "Clear": return "sunfruit"
+		"Autumn":
+			if weather == "Wind": return "amber_carrot"
+		"Winter":
+			if weather == "Snow": return "frost_carrot"
+	return ""
+
+func order_completed(index: int) -> bool:
+	return index >= 0 and index < ORDERS.size() and _completed_orders.has(index)
+
+func _order_has_items(index: int) -> bool:
+	var needs: Dictionary = ORDERS[index].needs
+	for id in needs:
+		if item_count(id) < int(needs[id]):
+			return false
+	return true
+
+func order_available(index: int) -> bool:
+	if index < 0 or index >= ORDERS.size() or order_completed(index):
+		return false
+	return coins <= MAX_COINS - int(ORDERS[index].reward) and _order_has_items(index)
+
+func complete_order(index: int) -> String:
+	if index < 0 or index >= ORDERS.size():
+		return "Unknown community order."
+	if order_completed(index):
+		return "This community order is already complete."
+	var order: Dictionary = ORDERS[index]
+	if not _order_has_items(index):
+		return "You still need goods for " + str(order.title) + "."
+	var reward: int = order.reward
+	if coins > MAX_COINS - reward:
+		return "Coin limit reached."
+	if not _exchange(order.needs, {}):
+		return "Order could not be completed."
+	coins += reward
+	_completed_orders.append(index)
+	return "Completed %s! +%d coins." % [order.title, reward]
+
 func action_hint(target: int) -> String:
 	if LIVESTOCK.has(target):
 		return _animal_hint(target)
@@ -221,7 +306,12 @@ func action_hint(target: int) -> String:
 			CropState.EMPTY: return "E  Plant carrot seed"
 			CropState.PLANTED: return "E  Water the seed" + fertilizer_hint
 			CropState.WATERED: return "Growing... %d sec" % ceili(crop_timers[target]) + fertilizer_hint
-			CropState.RIPE: return "E  Harvest %d carrot(s)" % (2 if fertilized[target] else 1)
+			CropState.RIPE:
+				var harvest_hint := "E  Harvest %d carrot(s)" % (2 if fertilized[target] else 1)
+				var special := _special_crop_id()
+				if not special.is_empty():
+					harvest_hint += " + " + special.replace("_", " ")
+				return harvest_hint
 	return "Explore your farm"
 
 func fertilize_plot(index: int) -> String:
@@ -254,6 +344,8 @@ func perform_action(target: int) -> String:
 		var sale: Dictionary = {}
 		var earned := 0
 		var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}
+		for id in SPECIAL_CROPS:
+			prices[id] = SPECIAL_CROPS[id]
 		for spec in LIVESTOCK.values():
 			prices[spec.product] = int(spec.price)
 		for id in prices:
@@ -334,6 +426,10 @@ func perform_action(target: int) -> String:
 		CropState.EMPTY:
 			if not remove_item(SEED_ID, 1):
 				return "Buy seeds at the green crate."
+			if weather_name() == "Rain":
+				crop_states[target] = CropState.WATERED
+				crop_timers[target] = GROW_SECONDS
+				return "Seed planted and watered by rain. Come back in 5 seconds."
 			crop_states[target] = CropState.PLANTED
 			return "Seed planted. Press E to water it."
 		CropState.PLANTED:
@@ -344,17 +440,21 @@ func perform_action(target: int) -> String:
 			return "Growing. Give it a moment."
 		CropState.RIPE:
 			var yield_count := 2 if fertilized[target] else 1
-			if not add_item(CROP_ID, yield_count):
+			var special := _special_crop_id()
+			var harvest := {CROP_ID: yield_count}
+			if not special.is_empty():
+				harvest[special] = 1
+			if not _exchange({}, harvest):
 				return "Harvest inventory is full."
 			crop_states[target] = CropState.EMPTY
 			crop_timers[target] = 0.0
 			fertilized[target] = false
+			if not special.is_empty():
+				return "Harvested %d carrot(s) and 1 %s!" % [yield_count, special.replace("_", " ")]
 			return "Harvested %d carrot(s)! Use for feed or sell." % yield_count
 	return "Invalid crop state."
 
-func tick(delta: float) -> void:
-	if not is_finite(delta) or delta <= 0.0:
-		return
+func _advance_production(delta: float) -> void:
 	for i in range(PLOT_COUNT):
 		if crop_states[i] == CropState.WATERED:
 			crop_timers[i] = maxf(0.0, crop_timers[i] - delta)
@@ -374,6 +474,22 @@ func tick(delta: float) -> void:
 			entry.timer = maxf(0.0, float(entry.timer) - delta)
 			if float(entry.timer) <= 0.0:
 				entry.state = CowState.READY
+
+func _rain_on_day_change(previous_day: int) -> void:
+	# Only water on reaching a new rainy day. Existing production has already
+	# advanced, so a dry crop just watered here receives no retroactive growth.
+	if day == previous_day or weather_name() != "Rain":
+		return
+	for i in range(PLOT_COUNT):
+		if crop_states[i] == CropState.PLANTED:
+			crop_states[i] = CropState.WATERED
+			crop_timers[i] = GROW_SECONDS
+
+func tick(delta: float) -> void:
+	if not is_finite(delta) or delta <= 0.0:
+		return
+	var previous_day := day
+	_advance_production(delta)
 	# Clamp very large time jumps before converting to int, to avoid overflow.
 	var bounded_delta := minf(delta, float(MAX_DAY * MINUTES_PER_DAY) / GAME_MINUTES_PER_SECOND)
 	var elapsed := bounded_delta * GAME_MINUTES_PER_SECOND + _clock_fraction
@@ -384,6 +500,21 @@ func tick(delta: float) -> void:
 	_clock_fraction = elapsed - float(whole_minutes) if absolute_minutes < last_minute else 0.0
 	day = floori(float(absolute_minutes) / float(MINUTES_PER_DAY)) + 1
 	minute_of_day = absolute_minutes % MINUTES_PER_DAY
+	_rain_on_day_change(previous_day)
+
+func sleep_until_morning() -> String:
+	if day >= MAX_DAY:
+		return "Calendar limit reached. Cannot sleep into another day."
+	var previous_day := day
+	# Advance the same production simulation as tick(), then set the exact
+	# morning boundary to avoid floating-point clock rollover errors.
+	var minutes_to_morning := float(MINUTES_PER_DAY - minute_of_day + 360) - _clock_fraction
+	_advance_production(minutes_to_morning / GAME_MINUTES_PER_SECOND)
+	day += 1
+	minute_of_day = 360
+	_clock_fraction = 0.0
+	_rain_on_day_change(previous_day)
+	return "Rested until morning: %s %d, %s." % [season_name(), season_day(), weather_name()]
 
 func time_text() -> String:
 	return "D%d %02d:%02d" % [day, floori(float(minute_of_day) / 60.0), minute_of_day % 60]
@@ -392,6 +523,7 @@ func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"completed_orders": _completed_orders.duplicate(),
 		"inventory": _inventory.duplicate(true),
 		"coins": coins,
 		"crop_states": crop_states.duplicate(),
@@ -478,10 +610,12 @@ func restore(data: Dictionary) -> bool:
 	var next_barn_upgraded := false
 	var next_fertilized: Array[bool] = [false, false, false, false]
 	var next_livestock := _default_livestock()
-	# The old, unversioned schema with no industry data receives saplings.
-	# Schema 2 receives the initial animal ownership only. Schema 3 must carry
-	# all current fields; re-saving never grants legacy resources again.
+	var next_completed_orders: Array[int] = []
+	# Versions 1..3 have no community contracts. Re-saving writes the current
+	# schema and retains any completed contracts, so rewards cannot repeat.
 	if not data.has("schema_version") and not data.has("industry"):
+		if data.has("completed_orders"):
+			return false
 		var old_saplings := int(next_inventory.get(SAPLING_ID, 0))
 		if old_saplings > MAX_ITEM_COUNT - 2:
 			return false
@@ -489,9 +623,25 @@ func restore(data: Dictionary) -> bool:
 		if next_inventory.size() > MAX_ITEM_TYPES:
 			return false
 	else:
-		if not data.has("schema_version") or not _whole_in_range(data["schema_version"], PREVIOUS_SCHEMA_VERSION, SCHEMA_VERSION):
+		if not data.has("schema_version") or not _whole_in_range(data["schema_version"], INDUSTRY_SCHEMA_VERSION, SCHEMA_VERSION):
 			return false
 		var version := int(data["schema_version"])
+		if version < SCHEMA_VERSION:
+			if data.has("completed_orders"):
+				return false
+		else:
+			if not data.has("completed_orders") or typeof(data["completed_orders"]) != TYPE_ARRAY:
+				return false
+			var saved_orders: Array = data["completed_orders"]
+			if saved_orders.size() > ORDERS.size():
+				return false
+			for raw_index in saved_orders:
+				if not _whole_in_range(raw_index, 0, ORDERS.size() - 1):
+					return false
+				var index := int(raw_index)
+				if next_completed_orders.has(index):
+					return false
+				next_completed_orders.append(index)
 		if not data.has("industry") or typeof(data["industry"]) != TYPE_DICTIONARY:
 			return false
 		var industry: Dictionary = data["industry"]
@@ -538,7 +688,7 @@ func restore(data: Dictionary) -> bool:
 			if saved_fertilized[i] and next_states[i] == CropState.EMPTY:
 				return false
 			next_fertilized[i] = saved_fertilized[i]
-		if version == PREVIOUS_SCHEMA_VERSION:
+		if version == INDUSTRY_SCHEMA_VERSION:
 			if industry.has("livestock"):
 				return false
 		else:
@@ -586,4 +736,5 @@ func restore(data: Dictionary) -> bool:
 	barn_upgraded = next_barn_upgraded
 	fertilized = next_fertilized
 	_livestock = next_livestock
+	_completed_orders = next_completed_orders
 	return true
