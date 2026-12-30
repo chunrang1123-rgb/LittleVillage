@@ -3,7 +3,7 @@ extends SceneTree
 ## and keyboard-handler dispatch for planting/fertilizing. Uses NO save files.
 
 const MainScene = preload("res://scenes/main.tscn")
-const EXPECTED_TARGETS := 20
+const EXPECTED_TARGETS := 21
 const STEP := 8
 
 func _initialize() -> void:

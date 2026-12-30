@@ -139,8 +139,8 @@ func test_capacity() -> void:
 
 func test_market() -> void:
 	var s := GameState.new()
-	var expected := {"carrot": 16, "milk": 20, "wood": 10, "egg": 7, "wool": 24, "goat_milk": 22, "duck_egg": 9, "angora_wool": 24, "alpaca_fiber": 19, "truffle": 44, "rainroot": 35, "sunfruit": 32, "amber_carrot": 40, "frost_carrot": 45}
-	check(s.sale_prices() == expected and expected.size() == 14, "all 14 approved sale goods and prices")
+	var expected := {"carrot": 16, "milk": 20, "wood": 10, "egg": 7, "wool": 24, "goat_milk": 22, "duck_egg": 9, "angora_wool": 24, "alpaca_fiber": 19, "truffle": 44, "rainroot": 35, "sunfruit": 32, "amber_carrot": 40, "frost_carrot": 45, "copper":12, "iron":18, "quartz":24}
+	check(s.sale_prices() == expected and expected.size() == 17, "all 17 sale goods and prices")
 	var detached := s.sale_prices()
 	detached["wood"] = 1
 	check(s.sale_prices()["wood"] == 10, "catalog detached")

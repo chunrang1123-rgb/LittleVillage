@@ -153,6 +153,7 @@ func test_migration_and_validation() -> void:
 	old.tick(2.0)
 	var legacy := old.snapshot()
 	legacy.erase("schema_version")
+	legacy.erase("mine")
 	legacy.erase("completed_orders")
 	legacy.erase("industry")
 	legacy["inventory"].erase("sapling")

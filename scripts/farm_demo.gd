@@ -2,6 +2,9 @@ extends Node2D
 ## Farm presentation and input. Authoritative single-player simulation lives in GameState.
 ## All art is original, drawn with pixel-aligned primitives.
 
+const MineView = preload("res://scripts/mine_view.gd")
+const MINE_GATE := Vector2(610, 212)
+var mine_view: Control
 const MAP := Vector2(1460, 640)
 const WALK_SPEED := 86.0
 const RUN_SPEED := 144.0
@@ -25,7 +28,7 @@ const ANIMAL_PLOTS := [
 	Vector2(1000, 292), Vector2(1115, 292), Vector2(1230, 292), Vector2(1345, 292),
 	Vector2(1057, 491), Vector2(1172, 491), Vector2(1287, 491)
 ]
-const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP]
+const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP, MINE_GATE]
 const HOUSE := Rect2(296, 132, 152, 72)
 const BARN := Rect2(190, 210, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
@@ -87,7 +90,7 @@ func _ready() -> void:
 		_run_self_test.call_deferred()
 
 func _physics_process(delta: float) -> void:
-	if guide_panel.visible or book.visible or challenge.visible:
+	if guide_panel.visible or book.visible or challenge.visible or mine_view.visible:
 		walking = false
 		_update_hud()
 		queue_redraw()
@@ -115,7 +118,7 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
-	if book == null or challenge == null or challenge.visible or not event is InputEventKey or not event.pressed or event.echo:
+	if book == null or challenge == null or mine_view == null or mine_view.visible or challenge.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	if key == KEY_M:
@@ -185,7 +188,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible or challenge.visible:
+	if book.visible or challenge.visible or mine_view.visible:
 		return
 	if key == KEY_I:
 		guide_panel.visible = not guide_panel.visible
@@ -289,6 +292,10 @@ func _target() -> int:
 
 func _interact() -> void:
 	var target := _target()
+	if target == 20:
+		walking = false
+		mine_view.open_mine(state)
+		return
 	if target == 5:
 		_open_book(5)
 		return
@@ -354,7 +361,7 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.7")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.8")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
@@ -383,6 +390,14 @@ func _make_hud() -> void:
 	root.add_child(challenge)
 	challenge.completed.connect(_challenge_completed)
 	challenge.cancelled.connect(_challenge_cancelled)
+	mine_view = MineView.new()
+	root.add_child(mine_view)
+	mine_view.returned.connect(_returned_from_mine)
+
+func _returned_from_mine() -> void:
+	_notify("Mine trip ended. J: Workshop   |   K: Save your haul")
+	_update_hud()
+	queue_redraw()
 
 func _make_guide(root: Control) -> void:
 	guide_panel = Control.new()
@@ -441,8 +456,10 @@ func _update_hud() -> void:
 	hud_materials.text = "Milk %s       Eggs %s       Wool %s       Goat milk %s" % [_stock("milk"), _stock("egg"), _stock("wool"), _stock("goat_milk")]
 	hud_livestock.text = "Duck eggs %s       Angora wool %s       Alpaca fiber %s       Truffle %s" % [_stock("duck_egg"), _stock("angora_wool"), _stock("alpaca_fiber"), _stock("truffle")]
 	var target := _target()
-	hud_action.text = "E: Sleep until tomorrow morning" if target == 19 else (state.action_hint(target) if target >= 0 else "Explore east or open J for inventory, orders and a farm guide.")
-	if target == 5:
+	hud_action.text = "E: Sleep until tomorrow morning" if target == 19 else (state.action_hint(target) if target >= 0 else "Mine: north of Market  |  Ranch: east  |  J: Workshop")
+	if target == 20:
+		hud_action.text = "E: Enter mine  |  Food: carrots / milk  |  Combat optional"
+	elif target == 5:
 		hud_action.text = "E: Market - choose goods and quantities to sell"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: Skill harvest (+1 bonus)"
@@ -457,6 +474,7 @@ func _at(origin: Vector2, x: int, y: int, w: int, h: int, tint: String) -> void:
 
 func _draw() -> void:
 	_draw_land()
+	_draw_mine_gate()
 	_draw_cottage()
 	_draw_sleep_spot()
 	_draw_pond()
@@ -564,6 +582,13 @@ func _draw_land() -> void:
 	_r(522, 235, 28, 145, "#dac78c")
 	for x in range(12, int(MAP.x), 36):
 		_r(x, 389 + (x % 19), 3, 2, "#c5b178")
+	# A narrow stone path leads north from the market to the mine.
+	for i in range(16):
+		var x := 608 + (i % 3) * 3
+		var y := 219 + 10 * i
+		_r(x, y, 12, 6, "#8e866e")
+		_r(x, y, 11, 4, "#c8bd98")
+		_r(x + 13, y + 2, 5, 4, "#d4c9aa")
 	# East ranch lanes link each gate to the existing road.
 	for i in range(ANIMAL_PLOTS.size()):
 		var p: Vector2 = ANIMAL_PLOTS[i]
@@ -919,7 +944,30 @@ func _station_label(p: Vector2, text: String, tint: String = "#fff1c0") -> void:
 	_r(x, p.y, w, 1, "#a7b77f")
 	draw_string(font, Vector2(x + 3, p.y + 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint))
 
+func _draw_mine_gate() -> void:
+	var p := MINE_GATE
+	for i in range(5):
+		_at(p, -9 - i * 6, -53 + i * 9, 18 + i * 12, 12, "#4b5362")
+		_at(p, -7 - i * 6, -53 + i * 9, 13 + i * 9, 4, "#86919a")
+	_at(p, -19, -35, 38, 33, "#171d2a")
+	for x in [-21, 16]:
+		_at(p, x, -35, 6, 34, "#754634")
+		_at(p, x, -33, 2, 30, "#bc8051")
+		_at(p, x, -20, 6, 4, "#3c3b46")
+	_at(p, -25, -39, 51, 7, "#966043")
+	_at(p, -24, -39, 49, 2, "#e3ab72")
+	for y in [-12,-6,0,6]:
+		_at(p, -11, y, 22, 3, "#81513d")
+	for x in [-8,6]:
+		_at(p,x,-14,2,24,"#aab4b8")
+	_at(p, -30, -20, 6, 11, "#50b6b4")
+	_at(p, -27, -22, 2, 10, "#c7fff1")
+	_at(p, 22, -25, 7, 10, "#5f4230")
+	_at(p, 23, -23, 5, 6, "#ffcb66")
+
 func _draw_station_labels() -> void:
+	_station_label(Vector2(619, 346), "Mine ^", "#a1e9ee")
+	_station_label(MINE_GATE + Vector2(0, 11), "Mine", "#9ceadf")
 	_station_label(SLEEP + Vector2(0, 12), "Home / Rest", "#ffe29a")
 	_station_label(SEEDS + Vector2(0, 12), "Seeds", "#c9ea9d")
 	_station_label(SELL + Vector2(0, 12), "Market", "#ffcd8f")
@@ -1102,7 +1150,7 @@ func _run_self_test() -> void:
 	ok = ok and not _is_blocked(START_POSITION)
 	ok = ok and _move_with_collision(Vector2(640, 300), Vector2(10, 0)).x == 640.0
 	ok = ok and state.day == 1 and state.minute_of_day == 360
-	ok = ok and TARGET_POINTS.size() == 20 and _targets_accessible()
+	ok = ok and TARGET_POINTS.size() == 21 and _targets_accessible()
 	ok = ok and _is_blocked(BARN.get_center())
 	ok = ok and _is_blocked(Vector2(198, 338))
 	# All four plots: planting alone must not grow a crop.
@@ -1466,7 +1514,7 @@ func _run_self_test() -> void:
 		if FileAccess.file_exists(cleanup_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
 	if ok:
-		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 20 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, cottage sleep, book input pause, save/load handlers and signals, optional skill harvest pause/cancel/success/failure for crops, animal and tree, market open without auto sale, maximum stock HUD width.")
+		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 21 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, cottage sleep, book input pause, save/load handlers and signals, optional skill harvest pause/cancel/success/failure for crops, animal and tree, market open without auto sale, maximum stock HUD width.")
 		get_tree().quit(0)
 	else:
 		push_error("LittleVillage integration self-test FAILED.")

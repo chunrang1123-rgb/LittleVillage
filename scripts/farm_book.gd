@@ -14,6 +14,7 @@ const MUTED := Color("#c4d0b0")
 const GOLD := Color("#efca7f")
 const DARK := Color("#22382d")
 const ITEMS := {
+	"copper":"구리", "iron":"철", "quartz":"석영", "prism":"무지개 결정",
 	"carrot_seed": "당근 씨앗", "carrot": "당근", "feed": "사료", "milk": "우유",
 	"egg": "달걀", "wool": "양털", "goat_milk": "염소 우유", "duck_egg": "오리알",
 	"angora_wool": "앙고라 털", "alpaca_fiber": "알파카 섬유", "truffle": "송로버섯",
@@ -25,7 +26,7 @@ const ANIMALS := {7:"젖소",12:"닭",13:"양",14:"염소",15:"오리",16:"앙�
 const ORDER_NAMES := ["마을 채소 꾸러미", "정겨운 아침 식탁", "목재 배달", "마을 텃밭 지원", "초원의 장터", "호숫가 장터", "산자락 장터", "우리 마을 축제"]
 const WEATHER := {"Clear":"맑음","Rain":"비","Wind":"바람","Snow":"눈","Cloudy":"흐림"}
 const SEASONS := {"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}
-const TABS := ["농장 수첩", "보관함", "가축", "마을 주문", "설정·안내", "판매소"]
+const TABS := ["농장 수첩", "보관함", "가축", "마을 주문", "설정", "판매소", "공방"]
 
 var _state
 var _page := 0
@@ -71,7 +72,7 @@ func _ready() -> void:
 	tabs.add_theme_constant_override("separation", 3)
 	frame.add_child(tabs)
 	for i in range(TABS.size()):
-		var tab := _button(TABS[i], Vector2(90, 29))
+		var tab := _button(TABS[i], Vector2(76, 29))
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_page.bind(i))
@@ -181,6 +182,7 @@ func _show_page(index: int) -> void:
 		3: _orders()
 		4: _help()
 		5: _market()
+		6: _workshop()
 	_scroll.scroll_vertical = 0
 
 func _section(value: String) -> void:
@@ -237,6 +239,7 @@ func _overview() -> void:
 			completed += 1
 	_section("한 걸음씩 우리 마을을 일으켜요")
 	_row("농장으로", "수확하고 가축을 키우며 마을 주문에 도전하세요.", "플레이", func(): resume_requested.emit())
+	_row("광산 탐험", "판매소 북쪽 갱도에서 E로 입장 · 광석 위에서 E로 채굴 · Esc 귀환", "공방 보기", _show_page.bind(6))
 	_row("동물 목장", "목재로 우리를 만들고 여덟 종의 생산물을 모아 보세요.", "%d / 8" % owned)
 	_row("생산 시설", "퇴비 시설 → 작물 수확 증가 · 축사 강화 → 생산량 증가", "%d / 2" % (int(_state.compost_built) + int(_state.barn_upgraded)))
 	_row("마을 주문", "마을 축제 준비를 모두 마쳤습니다!" if completed == GameState.ORDERS.size() else "이웃의 주문을 해결하고 마지막 마을 축제 주문까지 도전하세요.", "%d / %d" % [completed, GameState.ORDERS.size()])
@@ -245,7 +248,7 @@ func _overview() -> void:
 
 func _inventory() -> void:
 	_section("보관함")
-	for group in [["carrot_seed","carrot","feed","sapling","wood","manure","compost"],["milk","egg","wool","goat_milk","duck_egg","angora_wool","alpaca_fiber","truffle"],["rainroot","sunfruit","amber_carrot","frost_carrot"]]:
+	for group in [["carrot_seed","carrot","feed","sapling","wood","manure","compost"],["milk","egg","wool","goat_milk","duck_egg","angora_wool","alpaca_fiber","truffle"],["rainroot","sunfruit","amber_carrot","frost_carrot"],["copper","iron","quartz","prism"]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 5)
 		_content.add_child(row)
@@ -403,3 +406,21 @@ func _sell_all(button: Button) -> void:
 	var gain: int = _state.coins - before
 	_show_page(5)
 	set_notice("전량 판매 완료: +%d G" % gain if gain > 0 else message)
+
+func _workshop() -> void:
+	_section("광산 공방  ·  농장 영구 강화")
+	_paragraph("판매소 북쪽 광산에서 광석 위에 서서 E를 누르세요. 광맥과 수호자는 다음 날 돌아옵니다. 수호자 전투는 선택이며, 무지개 결정은 판매하지 않습니다.")
+	for id in GameState.EQUIPMENT:
+		var gear: Dictionary = GameState.EQUIPMENT[id]
+		var parts := PackedStringArray()
+		for key in gear.needs:
+			parts.append("%s %d/%d" % [ITEMS[key], _state.item_count(key), gear.needs[key]])
+		var owned: bool = _state.item_count(id) > 0
+		_row(gear.title + "  ·  " + gear.effect, "항상 적용됩니다" if owned else "    ".join(parts), "사용 중" if owned else "제작", _forge.bind(id), _state.can_forge(id))
+
+func _forge(id: String) -> void:
+	var info: String = _state.forge(id)
+	var offset := _scroll.scroll_vertical
+	_show_page(6)
+	_scroll.set_deferred("scroll_vertical", offset)
+	set_notice(info)

@@ -10,7 +10,36 @@ const MILK_PRICE := 20
 const WOOD_PRICE := 10
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 4
+const SCHEMA_VERSION := 5
+const Expedition = preload("res://scripts/expedition.gd")
+var mine := Expedition.new()
+const EQUIPMENT := {
+	"irrigator": {"title":"구리 물길", "effect":"파종 시 자동 급수", "needs":{"copper":2,"wood":2}},
+	"separator": {"title":"석영 사료 분쇄기", "effect":"당근 한 개로 사료 3개 생산", "needs":{"quartz":2,"iron":1,"wood":2}},
+	"saw": {"title":"철제 톱", "effect":"벌목할 때 목재 1개 추가", "needs":{"iron":2,"copper":1,"wood":2}},
+	"prism_pick": {"title":"무지개 곡괭이", "effect":"광맥마다 광물 1개 추가", "needs":{"prism":1,"iron":2,"wood":2}}
+}
+
+func can_forge(id: String) -> bool:
+	if not EQUIPMENT.has(id) or item_count(id) > 0:
+		return false
+	var needs: Dictionary = EQUIPMENT[id].needs
+	for key in needs:
+		if item_count(key) < int(needs[key]):
+			return false
+	return true
+
+func forge(id: String) -> String:
+	if not EQUIPMENT.has(id):
+		return "알 수 없는 장비입니다."
+	if item_count(id) > 0:
+		return "이미 설치한 장비입니다."
+	if not can_forge(id):
+		return "재료가 부족합니다."
+	if not _exchange(EQUIPMENT[id].needs, {id: 1}):
+		return "보관함에 빈 공간이 필요합니다."
+	return "%s 설치 완료 · %s" % [EQUIPMENT[id].title, EQUIPMENT[id].effect]
+
 const INDUSTRY_SCHEMA_VERSION := 2
 const LIVESTOCK_SCHEMA_VERSION := 3
 const FOREST_PLOT_COUNT := 2
@@ -284,7 +313,7 @@ func action_hint(target: int) -> String:
 		5:
 			return "E  Open market - choose goods"
 		6:
-			return "E  Mill 1 carrot into 2 feed"
+			return "E  Mill 1 carrot into %d feed" % (2 + item_count("separator"))
 		7:
 			match cow_state:
 				CowState.HUNGRY: return "E  Feed cow (1 feed)"
@@ -328,7 +357,7 @@ func fertilize_plot(index: int) -> String:
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
-	var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}
+	var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":12, "iron":18, "quartz":24}
 	for id in SPECIAL_CROPS:
 		prices[id] = SPECIAL_CROPS[id]
 	for spec in LIVESTOCK.values():
@@ -406,9 +435,10 @@ func _perform_action(target: int, bonus: int) -> String:
 	if target == 6:
 		if item_count(CROP_ID) < 1:
 			return "You need 1 carrot to make feed."
-		if not _exchange({CROP_ID: 1}, {FEED_ID: 2}):
+		var feed_count := 2 + item_count("separator")
+		if not _exchange({CROP_ID: 1}, {FEED_ID: feed_count}):
 			return "Feed inventory is full."
-		return "Made 2 feed from 1 carrot."
+		return "Made %d feed from 1 carrot." % feed_count
 	if target == 7:
 		match cow_state:
 			CowState.HUNGRY:
@@ -439,7 +469,7 @@ func _perform_action(target: int, bonus: int) -> String:
 			TreeState.GROWING:
 				return "Tree is growing."
 			TreeState.MATURE:
-				var wood_count := 2 + bonus
+				var wood_count := 2 + bonus + item_count("saw")
 				if not _exchange({}, {WOOD_ID: wood_count, SAPLING_ID: 1}):
 					return "Wood or sapling inventory is full."
 				tree_states[index] = TreeState.EMPTY
@@ -468,10 +498,10 @@ func _perform_action(target: int, bonus: int) -> String:
 		CropState.EMPTY:
 			if not remove_item(SEED_ID, 1):
 				return "Buy seeds at the green crate."
-			if weather_name() == "Rain":
+			if weather_name() == "Rain" or item_count("irrigator") > 0:
 				crop_states[target] = CropState.WATERED
 				crop_timers[target] = GROW_SECONDS
-				return "Seed planted and watered by rain. Come back in 5 seconds."
+				return "Seed planted and automatically watered. Ready in 5 seconds."
 			crop_states[target] = CropState.PLANTED
 			return "Seed planted. Press E to water it."
 		CropState.PLANTED:
@@ -565,6 +595,7 @@ func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"mine": mine.snapshot(),
 		"completed_orders": _completed_orders.duplicate(),
 		"inventory": _inventory.duplicate(true),
 		"coins": coins,
@@ -653,6 +684,17 @@ func restore(data: Dictionary) -> bool:
 	var next_fertilized: Array[bool] = [false, false, false, false]
 	var next_livestock := _default_livestock()
 	var next_completed_orders: Array[int] = []
+	var next_mine := Expedition.new()
+	for key in EQUIPMENT:
+		if int(next_inventory.get(key,0)) > 1:
+			return false
+	if _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION):
+		if not data.get("mine") is Dictionary or not next_mine.restore(data.mine):
+			return false
+		if int(data.mine.day) > int(data.day):
+			return false
+	elif data.has("mine"):
+		return false
 	# Versions 1..3 have no community contracts. Re-saving writes the current
 	# schema and retains any completed contracts, so rewards cannot repeat.
 	if not data.has("schema_version") and not data.has("industry"):
@@ -668,7 +710,7 @@ func restore(data: Dictionary) -> bool:
 		if not data.has("schema_version") or not _whole_in_range(data["schema_version"], INDUSTRY_SCHEMA_VERSION, SCHEMA_VERSION):
 			return false
 		var version := int(data["schema_version"])
-		if version < SCHEMA_VERSION:
+		if version < 4:
 			if data.has("completed_orders"):
 				return false
 		else:
@@ -763,6 +805,7 @@ func restore(data: Dictionary) -> bool:
 				if (animal_status == CowState.PROCESSING and timer <= 0.0) or (animal_status != CowState.PROCESSING and timer != 0.0):
 					return false
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
+	mine = next_mine
 	_inventory = next_inventory
 	coins = int(data["coins"])
 	crop_states = next_states

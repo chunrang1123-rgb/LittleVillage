@@ -182,25 +182,27 @@ func test_schema() -> void:
 	s.perform_action(13)
 	s.tick(1.0)
 	var current := s.snapshot()
-	check(current.schema_version == 4 and current.completed_orders == [2], "schema4 completion payload")
+	check(current.schema_version == 5 and current.completed_orders == [2], "current completion payload")
 	var copy := s.snapshot()
 	copy.completed_orders.append(0)
 	check(not s.order_completed(0), "snapshot completion array detached")
 	var restored := GameState.new()
-	check(restored.restore(JSON.parse_string(JSON.stringify(current))) and restored.snapshot() == current, "schema4 exact roundtrip")
+	check(restored.restore(JSON.parse_string(JSON.stringify(current))) and restored.snapshot() == current, "current exact roundtrip")
 	for value in [null, {}, [2, 2], [-1], [8], [1.5], [true], ["2"], [0, 1, 2, 3, 4, 5, 6, 7, 0]]:
 		var invalid := current.duplicate(true)
 		invalid.completed_orders = value
 		check_rejected(s, invalid, "malformed completed_orders: " + str(value))
 	var bad := current.duplicate(true)
 	bad.erase("completed_orders")
-	check_rejected(s, bad, "schema4 missing completed_orders")
+	check_rejected(s, bad, "current missing completed_orders")
 	bad = current.duplicate(true)
-	bad.schema_version = 5
+	bad.schema_version = 6
 	check_rejected(s, bad, "future schema")
 	bad = current.duplicate(true)
+	bad.erase("mine")
 	bad.schema_version = 3
 	check_rejected(s, bad, "schema3 unexpected completed_orders")
+	bad.erase("mine")
 	bad.erase("completed_orders")
 	check(restored.restore(bad) and restored.snapshot().completed_orders == [] and restored.animal_owned(13) and restored.animal_state(13) == GameState.CowState.PROCESSING and is_equal_approx(restored.animal_timer(13), 8.0), "schema3 migration preserves livestock state and empty contract history")
 	var corrupt_v3 := bad.duplicate(true)

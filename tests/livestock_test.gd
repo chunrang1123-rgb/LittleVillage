@@ -167,6 +167,7 @@ func test_migrations_and_validation() -> void:
 	var current := source.snapshot()
 	var v3 := current.duplicate(true)
 	v3.schema_version = 3
+	v3.erase("mine")
 	v3.erase("completed_orders")
 	var v2 := v3.duplicate(true)
 	v2.schema_version = 2
@@ -227,6 +228,7 @@ func test_migrations_and_validation() -> void:
 	reject(migrated, bad, "missing timer")
 	bad = migrated.snapshot()
 	bad.schema_version = 2
+	bad.erase("mine")
 	bad.erase("completed_orders")
 	reject(migrated, bad, "livestock fields mislabeled schema2")
 

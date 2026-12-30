@@ -45,18 +45,18 @@ func _initialize() -> void:
 	result = SaveStore.load_game(state, path)
 	_check(result.ok and state.snapshot() == second, "failed save damaged primary")
 
-	var envelope := {"version": 4, "position": {"x": 1, "y": 2}, "state": saved.duplicate(true)}
+	var envelope := {"version": 5, "position": {"x": 1, "y": 2}, "state": saved.duplicate(true)}
 	_write(path, "{\"version\":")
 	_expect_failure_without_mutation(state, path, "truncated JSON with backup present")
 	_write(path, "[]")
 	_expect_failure_without_mutation(state, path, "wrong envelope")
-	envelope.version = 5
+	envelope.version = 6
 	_write(path, JSON.stringify(envelope))
 	_expect_failure_without_mutation(state, path, "unsupported version")
-	envelope.version = "4"
+	envelope.version = "5"
 	_write(path, JSON.stringify(envelope))
 	_expect_failure_without_mutation(state, path, "string version")
-	envelope.version = 4
+	envelope.version = 5
 	envelope.position.x = 9999999
 	_write(path, JSON.stringify(envelope))
 	_expect_failure_without_mutation(state, path, "over-range position")
@@ -81,91 +81,129 @@ func _initialize() -> void:
 	envelope.state = saved.duplicate(true)
 	envelope.state.erase("industry")
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 missing industry")
+	_expect_failure_without_mutation(state, path, "v5 missing industry")
 	envelope.state = saved.duplicate(true)
 	envelope.state.erase("schema_version")
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 missing schema")
+	_expect_failure_without_mutation(state, path, "v5 missing schema")
 	envelope.state = saved.duplicate(true)
-	envelope.state.schema_version = "4"
+	envelope.state.schema_version = "5"
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 string schema")
+	_expect_failure_without_mutation(state, path, "v5 string schema")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.tree_states = [0]
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 invalid industry")
+	_expect_failure_without_mutation(state, path, "v5 invalid industry")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.erase("livestock")
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 missing livestock")
+	_expect_failure_without_mutation(state, path, "v5 missing livestock")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock = []
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 non-dictionary livestock")
+	_expect_failure_without_mutation(state, path, "v5 non-dictionary livestock")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock.erase("18")
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 livestock missing target")
+	_expect_failure_without_mutation(state, path, "v5 livestock missing target")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["19"] = {"owned": false, "state": 0, "timer": 0.0}
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 livestock extra target")
+	_expect_failure_without_mutation(state, path, "v5 livestock extra target")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["12"].owned = false
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 chicken not owned")
+	_expect_failure_without_mutation(state, path, "v5 chicken not owned")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["12"].owned = 1
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 livestock ownership wrong type")
+	_expect_failure_without_mutation(state, path, "v5 livestock ownership wrong type")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["13"] = {"owned": false, "state": 1, "timer": 1.0}
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 locked livestock in progress")
+	_expect_failure_without_mutation(state, path, "v5 locked livestock in progress")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["12"] = {"owned": true, "state": 2, "timer": 1.0}
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 ready livestock with timer")
+	_expect_failure_without_mutation(state, path, "v5 ready livestock with timer")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["12"] = {"owned": true, "state": 1, "timer": 0.0}
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 processing livestock without timer")
+	_expect_failure_without_mutation(state, path, "v5 processing livestock without timer")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["12"] = {"owned": true, "state": 1, "timer": 5.0}
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 livestock timer beyond species bound")
+	_expect_failure_without_mutation(state, path, "v5 livestock timer beyond species bound")
 	envelope.state = saved.duplicate(true)
 	envelope.state.industry.livestock["12"].timer = "0"
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 livestock timer wrong type")
+	_expect_failure_without_mutation(state, path, "v5 livestock timer wrong type")
 	envelope.state = saved.duplicate(true)
 	envelope.state.erase("completed_orders")
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v4 missing completed_orders")
+	_expect_failure_without_mutation(state, path, "v5 missing completed_orders")
 	for bad_orders in [null, {}, "0", [0, 0], [8], [-1], [true], ["0"], [1.5]]:
 		envelope.state = saved.duplicate(true)
 		envelope.state.completed_orders = bad_orders
 		_write(path, JSON.stringify(envelope))
-		_expect_failure_without_mutation(state, path, "v4 malformed completed_orders: " + str(bad_orders))
+		_expect_failure_without_mutation(state, path, "v5 malformed completed_orders: " + str(bad_orders))
+	envelope.state = saved.duplicate(true)
+	envelope.state.erase("mine")
+	_write(path, JSON.stringify(envelope))
+	_expect_failure_without_mutation(state, path, "v5 missing mine")
+	for invalid_mine in [
+		null, [], 1, "mine", {}, {"unknown": true},
+		{"day": 0, "exhausted": null}, {"day": -1, "exhausted": []},
+		{"day": "1", "exhausted": []}, {"day": 1.5, "exhausted": []},
+		{"day": saved.day + 1, "exhausted": []},
+		{"day": 1, "exhausted": [405]}, {"day": 1, "exhausted": [-1]},
+		{"day": 1, "exhausted": [true]}, {"day": 1, "exhausted": [1.5]},
+		{"day": 1, "exhausted": [0]}, # outer wall
+		{"day": 0, "exhausted": [19]}, # unvisited ore claim
+		{"day": 1, "exhausted": [19, 19]}, # duplicate ore claim
+	]:
+		envelope.state = saved.duplicate(true)
+		envelope.state.mine = invalid_mine
+		_write(path, JSON.stringify(envelope))
+		_expect_failure_without_mutation(state, path, "malformed mine " + str(invalid_mine))
+	for id in ["irrigator", "separator", "saw", "prism_pick"]:
+		envelope.state = saved.duplicate(true)
+		envelope.state.inventory[id] = 2
+		_write(path, JSON.stringify(envelope))
+		_expect_failure_without_mutation(state, path, "duplicate installed equipment " + id)
+	envelope.version = 4
+	envelope.state = saved.duplicate(true)
+	_write(path, JSON.stringify(envelope))
+	_expect_failure_without_mutation(state, path, "v4 envelope with v5 state")
+	envelope.state.schema_version = 4
+	_write(path, JSON.stringify(envelope))
+	_expect_failure_without_mutation(state, path, "v4 schema with injected mine")
+	envelope.state.erase("mine")
+	envelope.state.erase("completed_orders")
+	_write(path, JSON.stringify(envelope))
+	_expect_failure_without_mutation(state, path, "v4 missing orders")
 	envelope.version = 3
 	envelope.state = saved.duplicate(true)
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v3 envelope with v4 state")
+	_expect_failure_without_mutation(state, path, "v3 envelope with v5 state")
 	envelope.state.schema_version = 3
+	envelope.state.erase("mine")
 	envelope.state.completed_orders = [0]
 	_write(path, JSON.stringify(envelope))
 	_expect_failure_without_mutation(state, path, "v3 schema with injected completed_orders")
 	envelope.version = 2
 	envelope.state = saved.duplicate(true)
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v2 envelope with v4 state")
+	_expect_failure_without_mutation(state, path, "v2 envelope with v5 state")
 	envelope.state.schema_version = 2
+	envelope.state.erase("mine")
+	envelope.state.erase("completed_orders")
 	_write(path, JSON.stringify(envelope))
 	_expect_failure_without_mutation(state, path, "v2 schema with livestock")
 	envelope.version = 1
 	envelope.state = saved.duplicate(true)
 	_write(path, JSON.stringify(envelope))
-	_expect_failure_without_mutation(state, path, "v1 envelope with v4 state")
+	_expect_failure_without_mutation(state, path, "v1 envelope with v5 state")
 
 	# When the primary is absent (interrupted rename), loading falls back
 	# to the most recent surviving generation. A malformed recovery
@@ -179,7 +217,7 @@ func _initialize() -> void:
 	_remove(path + ".rollback")
 
 	# A valid rollback generation takes precedence over an older backup.
-	envelope = {"version": 4, "position": {"x": 80, "y": 80}, "state": second}
+	envelope = {"version": 5, "position": {"x": 80, "y": 80}, "state": second}
 	_write(path + ".rollback", JSON.stringify(envelope, "", true, true))
 	result = SaveStore.load_game(state, path)
 	_check(result.ok and result.get("position") == Vector2(80, 80), "rollback recovery failed")
@@ -213,7 +251,7 @@ func _initialize() -> void:
 	# replace an older valid backup when another save is made.
 	var invalid_state: Dictionary = newest.duplicate(true)
 	invalid_state.coins = -1
-	_write(repeat_path, JSON.stringify({"version": 4, "position": {"x": 10, "y": 10}, "state": invalid_state}))
+	_write(repeat_path, JSON.stringify({"version": 5, "position": {"x": 10, "y": 10}, "state": invalid_state}))
 	_expect_failure_without_mutation(repeat_state, repeat_path, "malformed primary with valid backup")
 	repeat_state.tick(20.0)
 	var new_valid := repeat_state.snapshot()
@@ -227,7 +265,7 @@ func _initialize() -> void:
 
 	# A missing primary with an interrupted-save rollback can recover,
 	# then save again and keep rotating normally.
-	_write(repeat_path + ".rollback", JSON.stringify({"version": 4, "position": {"x": 80, "y": 80}, "state": newest}, "", true, true))
+	_write(repeat_path + ".rollback", JSON.stringify({"version": 5, "position": {"x": 80, "y": 80}, "state": newest}, "", true, true))
 	result = SaveStore.load_game(repeat_state, repeat_path)
 	_check(result.ok and repeat_state.snapshot() == newest, "interrupted replacement recovery")
 	_check(SaveStore.save_game(repeat_state, Vector2(160, 260), repeat_path).is_empty(), "save after rollback recovery")
@@ -262,31 +300,32 @@ func _initialize() -> void:
 		_check(migrated[key] == legacy_data[key], "v1 migration lost " + key)
 	_check(legacy_state.item_count("carrot_seed") == 3 and legacy_state.item_count("carrot") == 2, "v1 migration lost inventory")
 	_check(legacy_state.item_count("sapling") == 2, "v1 migration should grant two starting saplings")
-	_check(migrated.get("schema_version") == 4, "v1 migration schema not upgraded")
+	_check(migrated.get("schema_version") == 5, "v1 migration schema not upgraded")
 	_check(migrated.get("completed_orders") == [], "v1 migration order defaults incorrect")
+	_check(migrated.get("mine") == initial.get("mine"), "v1 migration default mine incorrect")
 	var migrated_industry: Dictionary = migrated.industry.duplicate(true)
 	_check_default_livestock(migrated_industry.get("livestock"), "v1 migration")
 	migrated_industry.erase("livestock")
 	_check(migrated_industry == {"tree_states": [0, 0], "tree_timers": [0.0, 0.0], "cow_state": 0, "cow_timer": 0.0, "compost_built": false, "barn_upgraded": false, "fertilized": [false, false, false, false]}, "v1 migration industry state incorrect")
 
-	# Saving migrated progress creates a v4 primary and retains the valid
-	# original v1 as backup. Reloading v4 must not grant starting saplings.
+	# Saving migrated progress creates a v5 primary and retains the valid
+	# original v1 as backup. Reloading v5 must not grant starting saplings.
 	_check(legacy_state.remove_item("sapling", 1), "migration sapling consumption")
 	var consumed := legacy_state.snapshot()
 	_check(SaveStore.save_game(legacy_state, legacy_pos, legacy_path).is_empty(), "v1 migration overwrite failed")
-	_check(_version(legacy_path) == 4 and _version(legacy_path + ".bak") == 1, "v1-to-v4 rotation versions incorrect")
+	_check(_version(legacy_path) == 5 and _version(legacy_path + ".bak") == 1, "v1-to-v5 rotation versions incorrect")
 	for i in range(3):
 		_check(legacy_state.add_item("sapling", 1), "migration test stock change")
 		result = SaveStore.load_game(legacy_state, legacy_path)
-		_check(result.ok and legacy_state.snapshot() == consumed, "repeat v4 load did not restore migrated progress")
-		_check(legacy_state.item_count("sapling") == 1, "repeated v4 load granted extra saplings")
+		_check(result.ok and legacy_state.snapshot() == consumed, "repeat v5 load did not restore migrated progress")
+		_check(legacy_state.item_count("sapling") == 1, "repeated v5 load granted extra saplings")
 	_remove(legacy_path)
 	result = SaveStore.load_game(legacy_state, legacy_path)
 	_check(result.ok and result.get("position") == legacy_pos and legacy_state.snapshot() == migrated, "v1 backup recovery failed")
 	_check(SaveStore.save_game(legacy_state, legacy_pos, legacy_path).is_empty(), "v1 backup recovery save failed")
-	_check(_version(legacy_path) == 4, "recovered v1 not upgraded on save")
+	_check(_version(legacy_path) == 5, "recovered v1 not upgraded on save")
 	result = SaveStore.load_game(legacy_state, legacy_path)
-	_check(result.ok and legacy_state.snapshot() == migrated and legacy_state.item_count("sapling") == 2, "recovered v4 load duplicated starting saplings")
+	_check(result.ok and legacy_state.snapshot() == migrated and legacy_state.item_count("sapling") == 2, "recovered v5 load duplicated starting saplings")
 
 	# New saves must retain independently progressing crops, livestock,
 	# forestry, upgraded facilities, fertilizer flags and all industry stock.
@@ -317,22 +356,23 @@ func _initialize() -> void:
 	result = SaveStore.load_game(industry_state, industry_path)
 	_check(result.ok and result.get("position") == industry_pos, "v2 migration lost position")
 	var industry_saved := industry_state.snapshot()
-	_check(industry_saved.get("schema_version") == 4, "v2 migration schema not upgraded")
+	_check(industry_saved.get("schema_version") == 5, "v2 migration schema not upgraded")
 	_check(industry_saved.get("completed_orders") == [], "v2 migration order defaults incorrect")
 	for key in ["inventory", "coins", "crop_states", "crop_timers", "day", "minute_of_day", "clock_fraction"]:
 		_check(industry_saved[key] == industry_fixture[key], "v2 migration lost " + key)
+	_check(industry_saved.get("mine") == initial.get("mine"), "v2 migration default mine incorrect")
 	var previous_industry: Dictionary = industry_saved.industry.duplicate(true)
 	_check_default_livestock(previous_industry.get("livestock"), "v2 migration")
 	previous_industry.erase("livestock")
 	_check(previous_industry == industry_fixture.industry, "v2 migration lost original industry state")
 	_check(SaveStore.save_game(industry_state, industry_pos, industry_path).is_empty(), "v2 migration overwrite failed")
-	_check(_version(industry_path) == 4 and _version(industry_path + ".bak") == 2, "v2-to-v4 rotation versions incorrect")
+	_check(_version(industry_path) == 5 and _version(industry_path + ".bak") == 2, "v2-to-v5 rotation versions incorrect")
 	_remove(industry_path)
 	result = SaveStore.load_game(industry_state, industry_path)
 	_check(result.ok and industry_state.snapshot() == industry_saved and result.get("position") == industry_pos, "v2 backup recovery failed")
 	_check(SaveStore.save_game(industry_state, industry_pos, industry_path).is_empty(), "v2 backup recovery save failed")
-	_check(_version(industry_path) == 4, "v2 backup was not upgraded")
-	_check(SaveStore.load_game(industry_state, industry_path).ok and industry_state.snapshot() == industry_saved, "v2-to-v4 repeated load changed progress")
+	_check(_version(industry_path) == 5, "v2 backup was not upgraded")
+	_check(SaveStore.load_game(industry_state, industry_path).ok and industry_state.snapshot() == industry_saved, "v2-to-v5 repeated load changed progress")
 	industry_state.tick(40.0)
 	industry_state.perform_action(5)
 	result = SaveStore.load_game(industry_state, industry_path)
@@ -371,22 +411,23 @@ func _initialize() -> void:
 	result = SaveStore.load_game(livestock_state, livestock_path)
 	_check(result.ok and result.get("position") == livestock_pos, "v3 migration lost position")
 	var livestock_saved := livestock_state.snapshot()
-	_check(livestock_saved.get("schema_version") == 4 and livestock_saved.get("completed_orders") == [], "v3 migration order defaults incorrect")
+	_check(livestock_saved.get("mine") == initial.get("mine"), "v3 migration default mine incorrect")
+	_check(livestock_saved.get("schema_version") == 5 and livestock_saved.get("completed_orders") == [], "v3 migration order defaults incorrect")
 	for key in ["inventory", "coins", "crop_states", "crop_timers", "day", "minute_of_day", "clock_fraction", "industry"]:
 		_check(livestock_saved[key] == livestock_fixture[key], "v3 migration lost " + key)
 	_check(SaveStore.save_game(livestock_state, livestock_pos, livestock_path).is_empty(), "v3 migration overwrite failed")
-	_check(_version(livestock_path) == 4 and _version(livestock_path + ".bak") == 3, "v3-to-v4 rotation versions incorrect")
+	_check(_version(livestock_path) == 5 and _version(livestock_path + ".bak") == 3, "v3-to-v5 rotation versions incorrect")
 	_remove(livestock_path)
 	result = SaveStore.load_game(livestock_state, livestock_path)
 	_check(result.ok and livestock_state.snapshot() == livestock_saved and result.get("position") == livestock_pos, "v3 backup recovery failed")
 	_check(SaveStore.save_game(livestock_state, livestock_pos, livestock_path).is_empty(), "v3 backup recovery save failed")
-	_check(_version(livestock_path) == 4, "v3 backup was not upgraded")
-	_check(SaveStore.load_game(livestock_state, livestock_path).ok and livestock_state.snapshot() == livestock_saved, "v3-to-v4 repeated load changed progress")
+	_check(_version(livestock_path) == 5, "v3 backup was not upgraded")
+	_check(SaveStore.load_game(livestock_state, livestock_path).ok and livestock_state.snapshot() == livestock_saved, "v3-to-v5 repeated load changed progress")
 	livestock_state.tick(40.0)
 	livestock_state.perform_action(5)
 	result = SaveStore.load_game(livestock_state, livestock_path)
-	_check(result.ok and result.get("position") == livestock_pos, "v4 multi-animal position lost")
-	_check(livestock_state.snapshot() == livestock_saved, "v4 multi-animal roundtrip mismatch")
+	_check(result.ok and result.get("position") == livestock_pos, "v5 multi-animal position lost")
+	_check(livestock_state.snapshot() == livestock_saved, "v5 multi-animal roundtrip mismatch")
 	livestock_state.tick(2.0)
 	var resumed := livestock_state.snapshot()
 	var animals: Dictionary = resumed.industry.livestock
@@ -410,11 +451,37 @@ func _initialize() -> void:
 	# date/time must resume across a seasonal boundary with the same weather.
 	var orders_path := path + ".orders"
 	var orders_state := GameState.new()
+	# Genuine v4: all prior industry fields, in-progress animals and completed
+	# contracts, but no mine field. Check both ordinary load and backup rotation.
+	var v4_path := path + ".v4"
+	var v4_fixture: Dictionary = livestock_fixture.duplicate(true)
+	v4_fixture.schema_version = 4
+	v4_fixture.completed_orders = [1, 3, 7]
+	v4_fixture.inventory["rainroot"] = 7
+	var v4_pos := Vector2(725.25, 130.5)
+	_write(v4_path, JSON.stringify({"version": 4, "position": {"x": v4_pos.x, "y": v4_pos.y}, "state": v4_fixture}, "", true, true))
+	result = SaveStore.load_game(orders_state, v4_path)
+	_check(result.ok and result.get("position") == v4_pos, "v4 migration lost position")
+	var v4_migrated := orders_state.snapshot()
+	_check(v4_migrated.get("mine") == initial.get("mine"), "v4 migration default mine incorrect")
+	_check(v4_migrated.get("schema_version") == 5 and v4_migrated.get("mine") is Dictionary, "mine progress not initialized on v4 migration")
+	for key in v4_fixture:
+		if key != "schema_version":
+			_check(v4_migrated.get(key) == v4_fixture[key], "v4 migration lost " + key)
+	orders_state.complete_order(1)
+	_check(orders_state.snapshot() == v4_migrated, "repeated v4 delivery rewarded again")
+	_check(SaveStore.save_game(orders_state, v4_pos, v4_path).is_empty(), "v4 migrated save failed")
+	_check(_version(v4_path) == 5 and _version(v4_path + ".bak") == 4, "v4 backup rotation")
+	_remove(v4_path)
+	result = SaveStore.load_game(orders_state, v4_path)
+	_check(result.ok and result.get("position") == v4_pos and orders_state.snapshot() == v4_migrated, "v4 backup recovery changed progress")
+	_check(SaveStore.save_game(orders_state, v4_pos, v4_path).is_empty(), "re-save v4 backup as v5")
+	_check(SaveStore.load_game(orders_state, v4_path).ok and orders_state.snapshot() == v4_migrated, "v5 re-load after v4 migration")
 	var orders_fixture: Dictionary = livestock_saved.duplicate(true)
 	orders_fixture.day = 14
 	orders_fixture.minute_of_day = 1430
 	orders_fixture.clock_fraction = 0.75
-	_check(orders_state.restore(orders_fixture), "v4 orders/calendar fixture rejected")
+	_check(orders_state.restore(orders_fixture), "v5 orders/calendar fixture rejected")
 	_check(orders_state.season_name() == "Summer" and orders_state.weather_name() == "Clear" and orders_state.season_day() == 7, "calendar before save")
 	var old_coins: int = orders_state.coins
 	var old_carrots: int = orders_state.item_count("carrot")
@@ -431,13 +498,13 @@ func _initialize() -> void:
 	var orders_saved := orders_state.snapshot()
 	_check(orders_saved.get("completed_orders") == [0, 2], "completed order IDs snapshot incorrect")
 	var orders_pos := Vector2(503.5, 231.25)
-	_check(SaveStore.save_game(orders_state, orders_pos, orders_path).is_empty(), "v4 orders/calendar save failed")
-	_check(_version(orders_path) == 4, "v4 orders/calendar envelope version")
+	_check(SaveStore.save_game(orders_state, orders_pos, orders_path).is_empty(), "v5 orders/calendar save failed")
+	_check(_version(orders_path) == 5, "v5 orders/calendar envelope version")
 	orders_state.tick(60.0)
 	orders_state.complete_order(1)
 	_check(orders_state.order_completed(1), "order mutation fixture failed")
 	result = SaveStore.load_game(orders_state, orders_path)
-	_check(result.ok and result.get("position") == orders_pos and orders_state.snapshot() == orders_saved, "v4 orders/calendar roundtrip mismatch")
+	_check(result.ok and result.get("position") == orders_pos and orders_state.snapshot() == orders_saved, "v5 orders/calendar roundtrip mismatch")
 	_check(not orders_state.order_completed(1), "unsaved order persisted")
 	_check(orders_state.season_name() == "Summer" and orders_state.weather_name() == "Clear" and orders_state.season_day() == 7, "calendar did not restore")
 	for i in range(3):
@@ -451,12 +518,50 @@ func _initialize() -> void:
 	orders_state.complete_order(1)
 	_check(orders_state.order_completed(1) and orders_state.coins == orders_saved.coins + 110, "incomplete order did not award after reload")
 
+	# Reach the starting floor vein and guardian using ordinary expedition
+	# commands. Reloading on the same day must retain both spent claims.
+	var mine_path := path + ".mine"
+	var explorer := GameState.new()
+	var mine_position := Vector2(521.5, 418.25)
+	explorer.mine.begin(explorer)
+	for step in range(3):
+		explorer.mine.move(Vector2i.RIGHT)
+	explorer.mine.act(explorer)
+	_check(explorer.item_count("copper") == 2, "first vein did not yield copper")
+	var route := "RDDRRRDRRURRDRDDL"
+	for direction in route:
+		explorer.mine.move({"U": Vector2i.UP, "D": Vector2i.DOWN, "L": Vector2i.LEFT, "R": Vector2i.RIGHT}[direction])
+	explorer.mine.act(explorer)
+	_check(explorer.mine.fighting, "first guardian not reached")
+	for action in ["attack", "guard", "attack"]:
+		explorer.mine.battle(explorer, action)
+	_check(not explorer.mine.fighting and explorer.item_count("prism") == 1, "guardian did not grant one prism")
+	explorer.add_item("wood", 8)
+	explorer.add_item("iron", 6)
+	explorer.add_item("copper", 1)
+	explorer.add_item("quartz", 2)
+	for id in ["irrigator", "separator", "saw", "prism_pick"]:
+		explorer.forge(id)
+		_check(explorer.item_count(id) == 1, "equipment setup " + id)
+	var before_return := explorer.snapshot()
+	_check(before_return.mine.exhausted.size() == 2, "both ore and guardian claims recorded")
+	_check(SaveStore.save_game(explorer, mine_position, mine_path).is_empty(), "v5 expedition save")
+	explorer.tick(160.0)
+	explorer.mine.begin(explorer)
+	result = SaveStore.load_game(explorer, mine_path)
+	_check(result.ok and result.get("position") == mine_position and explorer.snapshot() == before_return, "v5 mine and equipment round trip")
+	_check(explorer.mine.exited and not explorer.mine.fighting, "reload must return to a safe farm")
+	explorer.mine.begin(explorer)
+	_check(explorer.mine.tile(Vector2i(4, 1)) == "." and explorer.mine.tile(Vector2i(12, 6)) == ".", "same-day duplicate rewards after reload")
+	explorer.sleep_until_morning()
+	explorer.mine.begin(explorer)
+	_check(explorer.mine.tile(Vector2i(4, 1)) == "C" and explorer.mine.tile(Vector2i(12, 6)) == "G", "next-day claims did not reset")
 	# Tests own only a unique slot and its companion files.
-	for slot in [path, repeat_path, legacy_path, industry_path, livestock_path, orders_path]:
+	for slot in [path, repeat_path, legacy_path, industry_path, livestock_path, orders_path, v4_path, mine_path]:
 		for suffix in ["", ".tmp", ".rollback", ".bak"]:
 			_remove(slot + suffix)
 	if failures == 0:
-		print("LittleVillage save test PASS: roundtrip, overwrite, invalid inputs, no mutation, failed write, six sequential saves, valid backup protection, rollback recovery, genuine v1/v2/v3 migration, v4 cross-industry/independent livestock, community orders and seasonal calendar roundtrip.")
+		print("LittleVillage save test PASS: roundtrip, overwrite, invalid inputs, no mutation, failed write, six sequential saves, valid backup protection, rollback recovery, genuine v1/v2/v3/v4 migration, v5 cross-industry/independent livestock, community orders, seasonal calendar, depleted ore/guardian and equipment roundtrip.")
 	else:
 		printerr("LittleVillage save test FAIL: %d checks" % failures)
 	quit(0 if failures == 0 else 1)

@@ -5,7 +5,8 @@ extends RefCounted
 const GameState := preload("res://scripts/game_state.gd")
 # Preserve the original slot path to automatically discover existing v0.0.3 saves.
 const DEFAULT_PATH := "user://littlevillage_save_v1.json"
-const FORMAT_VERSION := 4
+const FORMAT_VERSION := 5
+const ORDER_FORMAT_VERSION := 4
 const LEGACY_FORMAT_VERSION := 1
 const INDUSTRY_FORMAT_VERSION := 2
 const LIVESTOCK_FORMAT_VERSION := 3
@@ -123,7 +124,7 @@ static func _read_envelope(path: String) -> Dictionary:
 	if not (value is Dictionary):
 		return _failure("Save format is invalid.")
 	var version = value.get("version")
-	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(FORMAT_VERSION)]:
+	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(ORDER_FORMAT_VERSION), float(FORMAT_VERSION)]:
 		return _failure("Save version is not supported.")
 	var position = value.get("position")
 	if not _valid_position(position):
@@ -133,9 +134,14 @@ static func _read_envelope(path: String) -> Dictionary:
 		return _failure("Saved game state is invalid.")
 	# A genuine v1 file has neither schema nor industry. A v2 file has
 	# the original industry dictionary but no livestock dictionary.
-	# v3 adds livestock and v4 adds community orders. An envelope/schema
-	# mismatch must not be mistaken for a migration opportunity.
+	# v3 adds livestock, v4 community orders and v5 mine progression.
+	# Require exact generational boundaries before considering migration.
 	if int(version) == FORMAT_VERSION:
+		if not (data.get("mine") is Dictionary):
+			return _failure("Saved mine progress is missing or invalid.")
+	elif data.has("mine"):
+		return _failure("Previous save does not match its mine schema.")
+	if int(version) >= ORDER_FORMAT_VERSION:
 		if not (data.get("completed_orders") is Array):
 			return _failure("Saved community orders are missing or invalid.")
 	elif data.has("completed_orders"):
