@@ -1,0 +1,183 @@
+extends RefCounted
+## Versioned, local save storage. A valid primary save is never replaced until
+## its replacement is fully written and its original has been staged for recovery.
+
+const GameState := preload("res://scripts/game_state.gd")
+const DEFAULT_PATH := "user://littlevillage_save_v1.json"
+const FORMAT_VERSION := 1
+const MAX_BYTES := 1024 * 1024
+const MAX_COORDINATE := 100000.0
+
+static func save_game(state, player: Vector2, path: String = DEFAULT_PATH) -> String:
+	if not _valid_path(path):
+		return "Invalid save path."
+	if not _valid_position({"x": player.x, "y": player.y}):
+		return "Cannot save an invalid player position."
+	if not (state is Object) or not state.has_method("snapshot"):
+		return "Game state is unavailable."
+	var data = state.snapshot()
+	if not (data is Dictionary):
+		return "Game state is not a dictionary."
+
+	var envelope := {
+		"version": FORMAT_VERSION,
+		"position": {"x": player.x, "y": player.y},
+		"state": data,
+	}
+	var encoded := JSON.stringify(envelope, "", true, true)
+	if encoded.to_utf8_buffer().size() > MAX_BYTES:
+		return "Save exceeds the maximum file size."
+	var temp := path + ".tmp"
+	var rollback := path + ".rollback"
+	var backup := path + ".bak"
+
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return "Could not write a temporary save."
+	file.store_string(encoded)
+	file.flush()
+	var write_error := file.get_error()
+	file.close()
+	if write_error != OK:
+		_remove(temp)
+		return "Could not finish writing the temporary save."
+	# Verify that serialization and the temporary write are readable.
+	if not _is_valid_generation(temp):
+		_remove(temp)
+		return "Temporary save failed verification."
+
+	var had_primary := FileAccess.file_exists(path)
+	if had_primary:
+		# Clear any leftover rollback only after the replacement is complete
+		# and validated. If it is valid, preserve it before touching primary.
+		if FileAccess.file_exists(rollback) and not _rotate_rollback(rollback, backup):
+			_remove(temp)
+			return "Could not preserve earlier recovery data; save unchanged."
+		if _rename(path, rollback) != OK:
+			_remove(temp)
+			return "Could not stage the original save; save unchanged."
+
+	if _rename(temp, path) != OK:
+		# The original is still recoverable at rollback even if restoration
+		# fails. It is intentionally not removed in that situation.
+		if had_primary:
+			_rename(rollback, path)
+		_remove(temp)
+		return "Could not replace the save; recovery data was preserved."
+
+	# Commit succeeded. Rotate only a fully valid prior generation. If the
+	# prior primary was corrupt, do not overwrite a known-good backup.
+	# If there was no primary, an interrupted-save rollback can be rotated
+	# now that the new save is safely installed.
+	if FileAccess.file_exists(rollback):
+		if not _rotate_rollback(rollback, backup):
+			push_warning("LittleVillage: save succeeded; recovery data remains at rollback.")
+	return ""
+
+static func load_game(state, path: String = DEFAULT_PATH) -> Dictionary:
+	if not _valid_path(path):
+		return _failure("Invalid save path.")
+	if not (state is Object) or not state.has_method("restore"):
+		return _failure("Game state is unavailable.")
+	# A present but malformed primary is not silently replaced or loaded
+	# from an older backup. Report the error and keep the current game.
+	if FileAccess.file_exists(path):
+		return _restore_file(state, path)
+
+	# During an interrupted rename the primary may be missing. Recover the
+	# immediately preceding generation first, then the retained backup.
+	for candidate in [path + ".rollback", path + ".bak"]:
+		if FileAccess.file_exists(candidate):
+			var recovered := _restore_file(state, candidate)
+			if recovered.ok:
+				return recovered
+	return _failure("No valid save was found.")
+
+static func _restore_file(state, path: String) -> Dictionary:
+	var parsed := _read_envelope(path)
+	if not parsed.ok:
+		return parsed
+	# GameState.restore validates all game contents before any mutation.
+	if not state.restore(parsed.state):
+		return _failure("Save contains invalid game state.")
+	return {"ok": true, "position": parsed.position, "error": ""}
+
+static func _read_envelope(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return _failure("Could not open the save.")
+	var length := file.get_length()
+	if length <= 0 or length > MAX_BYTES:
+		file.close()
+		return _failure("Save file size is invalid.")
+	var contents := file.get_as_text()
+	file.close()
+	var parser := JSON.new()
+	if parser.parse(contents) != OK:
+		return _failure("Save is not valid JSON.")
+	var value = parser.data
+	if not (value is Dictionary):
+		return _failure("Save format is invalid.")
+	if not _is_number(value.get("version")) or float(value.get("version")) != float(FORMAT_VERSION):
+		return _failure("Save version is not supported.")
+	var position = value.get("position")
+	if not _valid_position(position):
+		return _failure("Saved player position is invalid.")
+	var data = value.get("state")
+	if not (data is Dictionary):
+		return _failure("Saved game state is invalid.")
+	return {
+		"ok": true,
+		"position": Vector2(float(position.x), float(position.y)),
+		"state": data,
+		"error": "",
+	}
+
+static func _is_valid_generation(path: String) -> bool:
+	var parsed := _read_envelope(path)
+	if not parsed.ok:
+		return false
+	# The version-1 game-state schema is checked with a fresh, independent
+	# instance so validation can never mutate the running game.
+	var validator := GameState.new()
+	return validator.restore(parsed.state)
+
+static func _rotate_rollback(rollback: String, backup: String) -> bool:
+	if not FileAccess.file_exists(rollback):
+		return true
+	if not _is_valid_generation(rollback):
+		# An invalid old primary must not become the retained backup.
+		return _remove(rollback)
+	# The rollback is fully valid. Only now remove an existing destination
+	# explicitly; do not depend on OS-specific rename-over-existing behavior.
+	# A crash or rename failure leaves the valid rollback recoverable.
+	if not _remove(backup):
+		return false
+	return _rename(rollback, backup) == OK
+
+static func _valid_position(value) -> bool:
+	if not (value is Dictionary):
+		return false
+	var x = value.get("x")
+	var y = value.get("y")
+	if not _is_number(x) or not _is_number(y):
+		return false
+	return float(x) >= 0.0 and float(y) >= 0.0 and float(x) <= MAX_COORDINATE and float(y) <= MAX_COORDINATE
+
+static func _is_number(value) -> bool:
+	return (value is int or value is float) and is_finite(float(value))
+
+static func _valid_path(path: String) -> bool:
+	# Save slots are local to the game's user-data directory.
+	return path.begins_with("user://") and path.length() > 7 and not path.contains("..") and not path.ends_with("/") and not path.contains("\\")
+
+static func _rename(from: String, to: String) -> Error:
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(to))
+
+static func _remove(path: String) -> bool:
+	if FileAccess.file_exists(path):
+		return DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK
+	return true
+
+static func _failure(message: String) -> Dictionary:
+	return {"ok": false, "error": message}

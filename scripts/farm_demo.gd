@@ -1,33 +1,29 @@
 extends Node2D
-## First production-loop prototype. All art is original, drawn with pixel-aligned primitives.
+## Farm presentation and input. Authoritative single-player simulation lives in GameState.
+## All art is original, drawn with pixel-aligned primitives.
 
 const MAP := Vector2(960, 640)
 const WALK_SPEED := 86.0
 const RUN_SPEED := 144.0
 const REACH := 36.0
-const GROW_SECONDS := 5.0
-const SEED_PRICE := 8
-const CROP_PRICE := 16
+const GameState = preload("res://scripts/game_state.gd")
+const SaveStore = preload("res://scripts/save_store.gd")
+const START_POSITION := Vector2(494, 358)
 const PLOTS := [Vector2(424, 280), Vector2(472, 280), Vector2(424, 328), Vector2(472, 328)]
 const SELL := Vector2(572, 332)
 const SEEDS := Vector2(572, 282)
 const HOUSE := Rect2(296, 132, 152, 72)
 const POND := Rect2(650, 250, 184, 126)
 const TREES := [Vector2(114, 156), Vector2(192, 240), Vector2(101, 342), Vector2(232, 101), Vector2(582, 123), Vector2(745, 142), Vector2(866, 190), Vector2(865, 440), Vector2(743, 508), Vector2(166, 512), Vector2(306, 530), Vector2(527, 532)]
-enum CropState { EMPTY, PLANTED, WATERED, RIPE }
-
-var player := Vector2(494, 358)
+var state := GameState.new()
+var player := START_POSITION
 var facing := Vector2.DOWN
 var walking := false
 var walk_phase := 0.0
-var seeds := 4
-var carrots := 0
-var coins := 16
-var crop_states: Array[int] = [0, 0, 0, 0]
-var crop_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var obstacles: Array[Rect2] = []
 var camera: Camera2D
 var hud_stats: Label
+var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
 var hud_message: Label
@@ -49,6 +45,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 	_make_hud()
+	_update_hud()
 	if "--self-test" in OS.get_cmdline_user_args():
 		_run_self_test.call_deferred()
 
@@ -68,16 +65,56 @@ func _physics_process(delta: float) -> void:
 		player = next
 	else:
 		walk_phase = 0.0
-	_tick_crops(delta)
+	state.tick(delta)
 	message_time = maxf(0.0, message_time - delta)
 	camera.position = player.round()
 	_update_hud()
 	queue_redraw()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_E or event.keycode == KEY_E):
-		_interact()
-		get_viewport().set_input_as_handled()
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	match key:
+		KEY_E:
+			_interact()
+		KEY_K:
+			_save_game()
+		KEY_L:
+			_load_game()
+		_:
+			return
+	_update_hud()
+	queue_redraw()
+	get_viewport().set_input_as_handled()
+
+func _save_game(path: String = "") -> bool:
+	var error: String = SaveStore.save_game(state, player) if path.is_empty() else SaveStore.save_game(state, player, path)
+	if not error.is_empty():
+		_notify("Save failed: " + error)
+		return false
+	_notify("Game saved. Press L to restore your progress.")
+	return true
+
+func _load_game(path: String = "") -> bool:
+	var result: Dictionary = SaveStore.load_game(state) if path.is_empty() else SaveStore.load_game(state, path)
+	if not result.get("ok", false):
+		_notify("Load failed: " + str(result.get("error", "Unknown error.")))
+		return false
+	var restored_position: Vector2 = result.get("position", START_POSITION)
+	var blocked := _is_blocked(restored_position)
+	player = START_POSITION if blocked else restored_position
+	walking = false
+	walk_phase = 0.0
+	camera.position = player.round()
+	camera.reset_smoothing()
+	if blocked:
+		_notify("Game loaded. Returned to farm entrance (saved position blocked).")
+	else:
+		_notify("Game loaded. Your farm progress is restored.")
+	_update_hud()
+	queue_redraw()
+	return true
 
 func _is_blocked(at: Vector2) -> bool:
 	var feet := Rect2(at - Vector2(6, 5), Vector2(12, 7))
@@ -99,13 +136,6 @@ func _move_with_collision(from: Vector2, amount: Vector2) -> Vector2:
 		at = vertical
 	return at
 
-func _tick_crops(delta: float) -> void:
-	for i in range(crop_states.size()):
-		if crop_states[i] == CropState.WATERED:
-			crop_timers[i] = maxf(0.0, crop_timers[i] - delta)
-			if crop_timers[i] <= 0.0:
-				crop_states[i] = CropState.RIPE
-
 func _target() -> int:
 	# 0..3 = plots, 4 = seed stall, 5 = sales basket, -1 = not nearby.
 	var best := -1
@@ -124,47 +154,7 @@ func _target() -> int:
 	return best
 
 func _interact() -> void:
-	_apply_action(_target())
-
-func _apply_action(target: int) -> void:
-	if target < 0 or target > 5:
-		_notify("Walk to a garden bed or the market crates.")
-		return
-	if target == 4:
-		if coins < SEED_PRICE:
-			_notify("Not enough coins for seeds.")
-		else:
-			coins -= SEED_PRICE
-			seeds += 1
-			_notify("Bought 1 carrot seed.")
-		return
-	if target == 5:
-		if carrots == 0:
-			_notify("Harvest a carrot before selling.")
-		else:
-			var earned := carrots * CROP_PRICE
-			coins += earned
-			carrots = 0
-			_notify("Sold harvest! +" + str(earned) + " coins.")
-		return
-	match crop_states[target]:
-		CropState.EMPTY:
-			if seeds == 0:
-				_notify("Buy seeds at the green crate.")
-				return
-			seeds -= 1
-			crop_states[target] = CropState.PLANTED
-			_notify("Seed planted. Press E to water it.")
-		CropState.PLANTED:
-			crop_states[target] = CropState.WATERED
-			crop_timers[target] = GROW_SECONDS
-			_notify("Watered! Come back in 5 seconds.")
-		CropState.WATERED:
-			_notify("Growing. Give it a moment.")
-		CropState.RIPE:
-			crop_states[target] = CropState.EMPTY
-			carrots += 1
-			_notify("Carrot harvested! Sell at the orange crate.")
+	_notify(state.perform_action(_target()))
 
 func _notify(text: String) -> void:
 	message = text
@@ -177,13 +167,18 @@ func _make_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	_panel(root, Rect2(10, 10, 620, 43), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 16), 15, Color("#f7e7af"), "LittleVillage  /  Spring Farm")
-	hud_stats = _label(root, Vector2(347, 17), 13, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 34), 10, Color("#bde3b3"), "WASD / Arrows: move     Shift: run     E: interact")
+	_panel(root, Rect2(10, 8, 620, 60), Color("#263d30"), Color("#b0b789"))
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage / Spring Farm")
+	hud_clock = _label(root, Vector2(376, 13), 14, Color("#f7e7af"), "")
+	hud_clock.size.x = 235.0
+	hud_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud_stats = _label(root, Vector2(23, 31), 13, Color("#f7e7af"), "")
+	hud_tip = _label(root, Vector2(23, 49), 10, Color("#bde3b3"), "WASD / Arrows: move   Shift: run   E: interact   K: save   L: load")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_message = _label(root, Vector2(23, 329), 10, Color("#bde3b3"), "")
+	hud_message.size.x = 594.0
+	hud_message.clip_text = true
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> void:
 	var panel := Panel.new()
@@ -209,20 +204,21 @@ func _label(parent: Control, at: Vector2, font_size: int, tint: Color, value: St
 	return label
 
 func _update_hud() -> void:
-	hud_stats.text = "Coins %d   Seeds %d   Carrots %d" % [coins, seeds, carrots]
+	hud_clock.text = state.time_text()
+	hud_stats.text = "Coins %d   Seeds %d   Carrots %d" % [state.coins, state.seeds, state.carrots]
 	var target := _target()
 	if target == -1:
 		hud_action.text = "Explore your farm"
 	elif target == 4:
-		hud_action.text = "E  Buy carrot seed (%d coins)" % SEED_PRICE
+		hud_action.text = "E  Buy carrot seed (%d coins)" % GameState.SEED_PRICE
 	elif target == 5:
-		hud_action.text = "E  Sell all carrots (%d coins each)" % CROP_PRICE
+		hud_action.text = "E  Sell all carrots (%d coins each)" % GameState.CROP_PRICE
 	else:
-		match crop_states[target]:
-			CropState.EMPTY: hud_action.text = "E  Plant carrot seed"
-			CropState.PLANTED: hud_action.text = "E  Water the seed"
-			CropState.WATERED: hud_action.text = "Growing... %d sec" % ceili(crop_timers[target])
-			CropState.RIPE: hud_action.text = "E  Harvest carrot"
+		match state.crop_states[target]:
+			GameState.CropState.EMPTY: hud_action.text = "E  Plant carrot seed"
+			GameState.CropState.PLANTED: hud_action.text = "E  Water the seed"
+			GameState.CropState.WATERED: hud_action.text = "Growing... %d sec" % ceili(state.crop_timers[target])
+			GameState.CropState.RIPE: hud_action.text = "E  Harvest carrot"
 	hud_message.text = message if message_time > 0.0 else "Green crate: buy seeds   |   Orange crate: sell harvest"
 
 # Pixel-art primitives
@@ -334,17 +330,17 @@ func _draw_plot(p: Vector2, i: int) -> void:
 	_at(p, -20, -20, 40, 40, "#806649")
 	_at(p, -18, -18, 36, 36, "#9d7047")
 	_at(p, -16, -16, 32, 32, "#b5814d")
-	if crop_states[i] == CropState.WATERED:
+	if state.crop_states[i] == GameState.CropState.WATERED:
 		_at(p, -16, -16, 32, 32, "#786048")
 	for y in [-11, -1, 10]:
 		_at(p, -15, y, 30, 2, "#946544")
-	if crop_states[i] == CropState.PLANTED:
+	if state.crop_states[i] == GameState.CropState.PLANTED:
 		_at(p, -3, -2, 6, 3, "#e3bf7c")
-	elif crop_states[i] == CropState.WATERED:
+	elif state.crop_states[i] == GameState.CropState.WATERED:
 		_at(p, -1, -9, 3, 11, "#377a4b")
 		_at(p, -7, -6, 7, 4, "#9ed172")
 		_at(p, 2, -11, 7, 5, "#74b05d")
-	elif crop_states[i] == CropState.RIPE:
+	elif state.crop_states[i] == GameState.CropState.RIPE:
 		for o in [Vector2(-8, 5), Vector2(7, -1)]:
 			_at(p + o, -3, -6, 6, 13, "#d97c3c")
 			_at(p + o, -2, -4, 2, 7, "#fac26e")
@@ -401,58 +397,91 @@ func _draw_player(p: Vector2) -> void:
 		_at(p, 2, -25, 2, 2, "#403731")
 
 func _run_self_test() -> void:
+	state = GameState.new()
 	var ok := true
 	ok = ok and _is_blocked(Vector2(700, 300))
 	ok = ok and _is_blocked(Vector2(370, 170))
 	ok = ok and _is_blocked(Vector2(114, 151))
 	ok = ok and _is_blocked(Vector2(0, 350))
 	ok = ok and _is_blocked(Vector2(200, 35))
-	ok = ok and not _is_blocked(Vector2(494, 358))
+	ok = ok and not _is_blocked(START_POSITION)
 	ok = ok and _move_with_collision(Vector2(640, 300), Vector2(10, 0)).x == 640.0
+	ok = ok and state.day == 1 and state.minute_of_day == 360
 	# All four plots: planting alone must not grow a crop.
 	for i in range(PLOTS.size()):
 		player = PLOTS[i]
 		ok = ok and _target() == i
 		_interact()
-		ok = ok and crop_states[i] == CropState.PLANTED
-	ok = ok and seeds == 0
-	_tick_crops(GROW_SECONDS * 2)
+		ok = ok and state.crop_states[i] == GameState.CropState.PLANTED
+	ok = ok and state.seeds == 0
+	state.tick(GameState.GROW_SECONDS * 2)
+	ok = ok and state.day == 1 and state.minute_of_day > 360
 	for i in range(PLOTS.size()):
-		ok = ok and crop_states[i] == CropState.PLANTED
+		ok = ok and state.crop_states[i] == GameState.CropState.PLANTED
 		player = PLOTS[i]
 		_interact()
-		ok = ok and crop_states[i] == CropState.WATERED
-	_tick_crops(GROW_SECONDS - 0.5)
+		ok = ok and state.crop_states[i] == GameState.CropState.WATERED
+	state.tick(GameState.GROW_SECONDS - 0.5)
 	for i in range(PLOTS.size()):
 		player = PLOTS[i]
 		_interact()
-		ok = ok and crop_states[i] == CropState.WATERED
-	ok = ok and carrots == 0
-	_tick_crops(0.5)
+		ok = ok and state.crop_states[i] == GameState.CropState.WATERED
+	ok = ok and state.carrots == 0
+	state.tick(0.5)
 	for i in range(PLOTS.size()):
 		player = PLOTS[i]
-		ok = ok and crop_states[i] == CropState.RIPE
+		ok = ok and state.crop_states[i] == GameState.CropState.RIPE
 		_interact()
-		ok = ok and crop_states[i] == CropState.EMPTY
+		ok = ok and state.crop_states[i] == GameState.CropState.EMPTY
 		_interact() # empty and no seeds: no duplicate harvest or negative inventory
-		ok = ok and crop_states[i] == CropState.EMPTY and seeds == 0
-	ok = ok and carrots == 4
+		ok = ok and state.crop_states[i] == GameState.CropState.EMPTY and state.seeds == 0
+	ok = ok and state.carrots == 4
 	player = SELL
 	_interact()
-	ok = ok and coins == 80 and carrots == 0
+	ok = ok and state.coins == 80 and state.carrots == 0
 	_interact()
-	ok = ok and coins == 80
+	ok = ok and state.coins == 80
 	player = SEEDS
 	_interact()
-	ok = ok and coins == 72 and seeds == 1
-	coins = 0
+	ok = ok and state.coins == 72 and state.seeds == 1
+	state.coins = 0
 	_interact()
-	ok = ok and coins == 0 and seeds == 1
-	_apply_action(99)
-	ok = ok and coins == 0 and seeds == 1
+	ok = ok and state.coins == 0 and state.seeds == 1
+	state.perform_action(99)
+	ok = ok and state.coins == 0 and state.seeds == 1
+
+	# Real save/load helpers, isolated unique test slot; never touch the normal save.
+	player = PLOTS[0]
+	_interact()
+	_interact()
+	state.tick(1.0)
+	var saved_day: int = state.day
+	var saved_minute: int = state.minute_of_day
+	var saved_timer: float = state.crop_timers[0]
+	var test_path := "user://integration_test_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_msec()]
+	var save_ok := _save_game(test_path)
+	ok = ok and save_ok
+	state.tick(5.0)
+	state.coins = 31
+	player = START_POSITION
+	var load_ok := _load_game(test_path)
+	ok = ok and load_ok
+	ok = ok and player == PLOTS[0] and state.coins == 0 and state.seeds == 0
+	ok = ok and state.day == saved_day and state.minute_of_day == saved_minute
+	ok = ok and state.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(state.crop_timers[0], saved_timer)
+	# A valid save location may become obstructed after a future map edit.
+	player = Vector2(700, 300)
+	save_ok = _save_game(test_path)
+	ok = ok and save_ok
+	load_ok = _load_game(test_path)
+	ok = ok and load_ok and player == START_POSITION
+	for suffix in ["", ".tmp", ".bak", ".rollback"]:
+		var cleanup_path: String = test_path + suffix
+		if FileAccess.file_exists(cleanup_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
 	if ok:
-		print("LittleVillage self-test PASS: collision, map boundary, four plots, watering/growth gates, harvest, repeat-sale guard, seed purchase and insufficient resources.")
+		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, isolated save/load roundtrip, blocked-position fallback.")
 		get_tree().quit(0)
 	else:
-		push_error("LittleVillage self-test FAILED.")
+		push_error("LittleVillage integration self-test FAILED.")
 		get_tree().quit(1)
