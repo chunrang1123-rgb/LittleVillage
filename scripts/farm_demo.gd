@@ -12,7 +12,20 @@ const START_POSITION := Vector2(494, 358)
 const PLOTS := [Vector2(424, 280), Vector2(472, 280), Vector2(424, 328), Vector2(472, 328)]
 const SELL := Vector2(572, 332)
 const SEEDS := Vector2(572, 282)
+const FEED := Vector2(360, 310)
+const COW := Vector2(266, 346)
+const FOREST_PLOTS := [Vector2(425, 466), Vector2(510, 466)]
+const COMPOST := Vector2(334, 466)
+const BARN_STATION := Vector2(256, 294)
+const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION]
 const HOUSE := Rect2(296, 132, 152, 72)
+const BARN := Rect2(190, 210, 132, 68)
+# Fence rails leave 48-pixel gates at north and south.
+const FENCES := [
+	Rect2(196, 309, 40, 5), Rect2(284, 309, 44, 5),
+	Rect2(196, 373, 40, 5), Rect2(284, 373, 44, 5),
+	Rect2(196, 309, 5, 69), Rect2(323, 309, 5, 69)
+]
 const POND := Rect2(650, 250, 184, 126)
 const TREES := [Vector2(114, 156), Vector2(192, 240), Vector2(101, 342), Vector2(232, 101), Vector2(582, 123), Vector2(745, 142), Vector2(866, 190), Vector2(865, 440), Vector2(743, 508), Vector2(166, 512), Vector2(306, 530), Vector2(527, 532)]
 var state := GameState.new()
@@ -23,17 +36,22 @@ var walk_phase := 0.0
 var obstacles: Array[Rect2] = []
 var camera: Camera2D
 var hud_stats: Label
+var hud_materials: Label
+var guide_panel: Control
 var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
 var hud_message: Label
-var message := "Welcome! Plant your first carrot."
+var message := "Welcome! Plant carrots or saplings. Press I for the production guide."
 var message_time := 4.0
 
 func _ready() -> void:
 	# Feet-based collision, independent of the taller visual sprites.
 	obstacles.append(HOUSE)
 	obstacles.append(POND)
+	obstacles.append(BARN)
+	for fence in FENCES:
+		obstacles.append(fence)
 	for tree in TREES:
 		obstacles.append(Rect2(tree - Vector2(9, 10), Vector2(18, 16)))
 	camera = Camera2D.new()
@@ -50,6 +68,11 @@ func _ready() -> void:
 		_run_self_test.call_deferred()
 
 func _physics_process(delta: float) -> void:
+	if guide_panel.visible:
+		walking = false
+		_update_hud()
+		queue_redraw()
+		return
 	var direction := Vector2(
 		int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 		int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
@@ -75,9 +98,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if key == KEY_I:
+		guide_panel.visible = not guide_panel.visible
+		get_viewport().set_input_as_handled()
+		return
+	if guide_panel.visible:
+		return
 	match key:
 		KEY_E:
 			_interact()
+		KEY_F:
+			_fertilize()
 		KEY_K:
 			_save_game()
 		KEY_L:
@@ -136,25 +167,24 @@ func _move_with_collision(from: Vector2, amount: Vector2) -> Vector2:
 		at = vertical
 	return at
 
-func _target() -> int:
-	# 0..3 = plots, 4 = seed stall, 5 = sales basket, -1 = not nearby.
+func _target_at(at: Vector2) -> int:
 	var best := -1
 	var distance := REACH
-	for i in range(PLOTS.size()):
-		var d: float = player.distance_to(PLOTS[i])
+	for i in range(TARGET_POINTS.size()):
+		var d: float = at.distance_to(TARGET_POINTS[i])
 		if d < distance:
 			best = i
 			distance = d
-	var seed_d := player.distance_to(SEEDS)
-	if seed_d < distance:
-		best = 4
-		distance = seed_d
-	if player.distance_to(SELL) < distance:
-		best = 5
 	return best
+
+func _target() -> int:
+	return _target_at(player)
 
 func _interact() -> void:
 	_notify(state.perform_action(_target()))
+
+func _fertilize() -> void:
+	_notify(state.fertilize_plot(_target()))
 
 func _notify(text: String) -> void:
 	message = text
@@ -167,18 +197,38 @@ func _make_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	_panel(root, Rect2(10, 8, 620, 60), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage / Spring Farm")
+	_panel(root, Rect2(10, 8, 620, 78), Color("#263d30"), Color("#b0b789"))
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.4")
 	hud_clock = _label(root, Vector2(376, 13), 14, Color("#f7e7af"), "")
 	hud_clock.size.x = 235.0
 	hud_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hud_stats = _label(root, Vector2(23, 31), 13, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 49), 10, Color("#bde3b3"), "WASD / Arrows: move   Shift: run   E: interact   K: save   L: load")
+	hud_stats = _label(root, Vector2(23, 31), 12, Color("#f7e7af"), "")
+	hud_materials = _label(root, Vector2(23, 47), 12, Color("#f7e7af"), "")
+	hud_tip = _label(root, Vector2(23, 65), 10, Color("#bde3b3"), "WASD / Arrows: move   Shift: run   E: interact   F: fertilize   K: save   L: load   I: guide")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
+	hud_action.size.x = 594.0
+	hud_action.clip_text = true
 	hud_message = _label(root, Vector2(23, 329), 10, Color("#bde3b3"), "")
 	hud_message.size.x = 594.0
 	hud_message.clip_text = true
+	_make_guide(root)
+
+func _make_guide(root: Control) -> void:
+	guide_panel = Control.new()
+	guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(guide_panel)
+	_panel(guide_panel, Rect2(83, 96, 474, 200), Color("#243c32"), Color("#b0b789"))
+	_label(guide_panel, Vector2(100, 106), 17, Color("#f7e7af"), "ONE FARM, THREE CONNECTED INDUSTRIES")
+	_label(guide_panel, Vector2(100, 135), 12, Color("#c6e5a3"), "1  FARM: Plant carrot seeds, water, then harvest (E).")
+	_label(guide_panel, Vector2(100, 153), 12, Color("#c6e5a3"), "2  FEED MILL: Turn carrots into feed (E).")
+	_label(guide_panel, Vector2(100, 171), 12, Color("#f7e7af"), "3  COW: Feed, wait, collect milk and manure (E).")
+	_label(guide_panel, Vector2(100, 189), 12, Color("#bde3b3"), "4  FOREST: Plant saplings, grow trees, harvest wood (E).")
+	_label(guide_panel, Vector2(100, 207), 12, Color("#f7e7af"), "5  BIN: Build with wood, convert manure to compost (E).")
+	_label(guide_panel, Vector2(100, 225), 12, Color("#c6e5a3"), "6  FARM: Fertilize planted carrots with compost (F).")
+	_label(guide_panel, Vector2(100, 243), 12, Color("#f7e7af"), "7  BARN: Upgrade with wood. Sell crops, milk, wood.")
+	_label(guide_panel, Vector2(100, 272), 11, Color("#bde3b3"), "I: Close guide (simulation paused while reading)")
+	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> void:
 	var panel := Panel.new()
@@ -205,21 +255,11 @@ func _label(parent: Control, at: Vector2, font_size: int, tint: Color, value: St
 
 func _update_hud() -> void:
 	hud_clock.text = state.time_text()
-	hud_stats.text = "Coins %d   Seeds %d   Carrots %d" % [state.coins, state.seeds, state.carrots]
+	hud_stats.text = "Coins %d   Seeds %d   Carrots %d   Feed %d   Milk %d" % [state.coins, state.seeds, state.carrots, state.item_count("feed"), state.item_count("milk")]
+	hud_materials.text = "Manure %d   Compost %d   Saplings %d   Wood %d" % [state.item_count("manure"), state.item_count("compost"), state.item_count("sapling"), state.item_count("wood")]
 	var target := _target()
-	if target == -1:
-		hud_action.text = "Explore your farm"
-	elif target == 4:
-		hud_action.text = "E  Buy carrot seed (%d coins)" % GameState.SEED_PRICE
-	elif target == 5:
-		hud_action.text = "E  Sell all carrots (%d coins each)" % GameState.CROP_PRICE
-	else:
-		match state.crop_states[target]:
-			GameState.CropState.EMPTY: hud_action.text = "E  Plant carrot seed"
-			GameState.CropState.PLANTED: hud_action.text = "E  Water the seed"
-			GameState.CropState.WATERED: hud_action.text = "Growing... %d sec" % ceili(state.crop_timers[target])
-			GameState.CropState.RIPE: hud_action.text = "E  Harvest carrot"
-	hud_message.text = message if message_time > 0.0 else "Green crate: buy seeds   |   Orange crate: sell harvest"
+	hud_action.text = state.action_hint(target) if target >= 0 else "Explore the farm or press I for the production guide."
+	hud_message.text = message if message_time > 0.0 else "Carrots > Feed > Cow > Manure > Compost > Crops  |  Wood > Bin / Barn"
 
 # Pixel-art primitives
 func _r(x: float, y: float, w: float, h: float, tint: String) -> void:
@@ -232,6 +272,12 @@ func _draw() -> void:
 	_draw_land()
 	_draw_cottage()
 	_draw_pond()
+	_draw_pasture()
+	_draw_barn()
+	_draw_forestry()
+	_draw_feed_mill()
+	_draw_compost_bin()
+	_draw_barn_station()
 	for i in range(PLOTS.size()):
 		_draw_plot(PLOTS[i], i)
 	_draw_crate(SEEDS, true)
@@ -240,16 +286,20 @@ func _draw() -> void:
 	var entities: Array[Dictionary] = []
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
+	entities.append({"y": COW.y, "position": COW, "cow": true, "player": false})
 	entities.append({"y": player.y, "position": player.round(), "player": true})
 	entities.sort_custom(func(a, b): return a["y"] < b["y"])
 	for entity in entities:
 		if entity["player"]:
 			_draw_player(entity["position"])
+		elif entity.get("cow", false):
+			_draw_cow(entity["position"])
 		else:
 			_draw_tree(entity["position"])
+	_draw_station_labels()
 	var target := _target()
 	if target >= 0:
-		var location: Vector2 = PLOTS[target] if target < 4 else (SEEDS if target == 4 else SELL)
+		var location: Vector2 = TARGET_POINTS[target]
 		draw_rect(Rect2(location - Vector2(18, 18), Vector2(36, 36)), Color("#fff0ad"), false, 1.0)
 
 func _draw_land() -> void:
@@ -271,12 +321,179 @@ func _draw_land() -> void:
 	_r(522, 235, 28, 145, "#dac78c")
 	for x in range(12, 960, 36):
 		_r(x, 389 + (x % 19), 3, 2, "#c5b178")
+	# Compact dirt lanes connect the barn, feed mill, compost bin and forest.
+	_r(246, 278, 22, 99, "#d4bc78")
+	_r(316, 311, 37, 23, "#c5ad73")
+	_r(321, 419, 26, 59, "#d4bc78")
+	_r(347, 454, 191, 31, "#cbb779")
 	# Garden border and natural meadow patches.
 	_r(392, 249, 112, 105, "#77a264")
 	_r(397, 253, 102, 96, "#6e9757")
 	for x in range(36, 930, 52):
 		_r(x, 574 + (x % 13), 3, 4, "#f1d685")
 		_r(x + 3, 578 + (x % 13), 2, 3, "#608f49")
+
+func _draw_pasture() -> void:
+	_r(193, 306, 138, 75, "#6f9d5c")
+	_r(201, 314, 122, 59, "#90bc73")
+	for p in [Vector2(212, 324), Vector2(306, 347), Vector2(214, 360)]:
+		_at(p, 0, 0, 3, 5, "#639957")
+		_at(p, 4, 2, 3, 5, "#75a95e")
+	for rail in FENCES:
+		_r(rail.position.x, rail.position.y, rail.size.x, rail.size.y, "#88684a")
+		_r(rail.position.x, rail.position.y - 2, rail.size.x, 2, "#cfb27b")
+		var length: float = maxf(rail.size.x, rail.size.y)
+		for i in range(0, int(length), 12):
+			var p: Vector2 = rail.position + (Vector2(i, 0) if rail.size.x > rail.size.y else Vector2(0, i))
+			_at(p, 0, -3, 4, 9, "#9b7952")
+			_at(p, 0, -3, 4, 2, "#d3bc8b")
+	# Water trough.
+	_r(299, 318, 19, 9, "#8f714b")
+	_r(301, 319, 15, 5, "#79b6c4")
+	_r(302, 319, 11, 1, "#b3d4d0")
+
+func _draw_barn() -> void:
+	var p := BARN.position
+	var roof := "#4a7271" if state.barn_upgraded else "#8a4d41"
+	var highlight := "#6c9990" if state.barn_upgraded else "#aa6550"
+	_at(p, 4, 5, 132, 70, "#67965b")
+	_at(p, 0, 15, 132, 53, "#a7644e")
+	_at(p, 3, 23, 126, 40, "#d8a77b")
+	for x in range(7, 127, 12):
+		_at(p, x, 28, 1, 34, "#bd8b63")
+	_at(p, -7, -15, 146, 39, roof)
+	_at(p, 1, -23, 130, 10, highlight)
+	_at(p, -7, 12, 146, 5, highlight)
+	for x in range(3, 130, 14):
+		_at(p, x, -13, 2, 25, "#634c49")
+	_at(p, 48, 33, 36, 35, "#634536")
+	_at(p, 51, 36, 30, 31, "#76513d")
+	_at(p, 65, 35, 2, 32, "#4f3e31")
+	_at(p, 50, 37, 30, 3, "#b68b5d")
+	_at(p, 50, 62, 30, 3, "#b68b5d")
+	for x in [13, 103]:
+		_at(p, x, 37, 16, 16, "#6e624d")
+		_at(p, x+2, 39, 12, 12, "#a9c6b5")
+		_at(p, x+7, 39, 2, 12, "#766c55")
+	_at(p, 8, 64, 116, 4, "#9d7652")
+
+func _draw_feed_mill() -> void:
+	var p := FEED
+	_at(p, -16, 2, 35, 9, "#72965b")
+	_at(p, -14, -23, 28, 28, "#917548")
+	_at(p, -11, -21, 22, 23, "#d4ad73")
+	_at(p, -17, -27, 34, 7, "#507a81")
+	_at(p, -13, -26, 26, 3, "#77a4a3")
+	_at(p, -8, -16, 16, 15, "#644d3b")
+	_at(p, -6, -14, 12, 11, "#d9bf66")
+	_at(p, -8, -10, 17, 2, "#735849")
+	_at(p, -2, -16, 2, 14, "#735849")
+	_at(p, 10, -1, 4, 7, "#70513b")
+
+func _draw_cow(p: Vector2) -> void:
+	_at(p, -19, -3, 38, 6, "#649457")
+	_at(p, -17, -19, 29, 16, "#494b43")
+	_at(p, -15, -21, 29, 17, "#f7ebce")
+	_at(p, -13, -21, 7, 9, "#5d5c52")
+	_at(p, 3, -21, 6, 7, "#6d665a")
+	_at(p, -17, -5, 5, 8, "#68584a")
+	_at(p, -7, -5, 4, 8, "#68584a")
+	_at(p, 7, -5, 4, 8, "#68584a")
+	_at(p, 12, -5, 4, 8, "#68584a")
+	_at(p, -6, -6, 9, 4, "#ce9990")
+	_at(p, 11, -20, 12, 13, "#e9d9bb")
+	_at(p, 10, -23, 4, 6, "#6d665a")
+	_at(p, 20, -22, 4, 6, "#6d665a")
+	_at(p, 12, -13, 13, 6, "#ccaaa0")
+	_at(p, 15, -18, 2, 2, "#443e37")
+	_at(p, 22, -18, 2, 2, "#443e37")
+	_at(p, -19, -20, 3, 10, "#696050")
+	_at(p, -20, -14, 4, 4, "#5a5143")
+	match state.cow_state:
+		0:
+			_at(p, -4, -32, 8, 7, "#e7c97a")
+			_at(p, -1, -31, 2, 4, "#7b633d")
+		1:
+			_at(p, -9, -30, 18, 4, "#43584a")
+			_at(p, -8, -29, clampi(roundi(16.0 * (1.0 - state.cow_timer / GameState.COW_SECONDS)), 0, 16), 2, "#a9cf76")
+		2:
+			_at(p, -4, -33, 9, 9, "#cbe8d8")
+			_at(p, -2, -34, 5, 2, "#e6eddc")
+			_at(p, -2, -30, 5, 4, "#ffffff")
+
+func _draw_forestry() -> void:
+	_r(397, 434, 143, 65, "#719954")
+	_r(402, 439, 133, 55, "#8fa96c")
+	for i in range(FOREST_PLOTS.size()):
+		var p: Vector2 = FOREST_PLOTS[i]
+		_at(p, -23, -18, 46, 36, "#697a4c")
+		_at(p, -20, -15, 40, 30, "#a07850")
+		_at(p, -18, -13, 36, 26, "#b48e5b")
+		_at(p, -13, 5, 6, 2, "#8d6f48")
+		_at(p, 7, -6, 8, 2, "#957149")
+		match state.tree_states[i]:
+			0:
+				_at(p, -2, -4, 4, 4, "#72513c")
+				_at(p, 4, 1, 4, 3, "#a98b59")
+			1:
+				_at(p, -2, -17, 4, 18, "#7a523a")
+				_at(p, -7, -18, 14, 4, "#4c9254")
+				_at(p, -5, -24, 10, 9, "#70b76b")
+				_at(p, -1, -28, 4, 8, "#85c678")
+				_at(p, -13, -33, 26, 4, "#43584a")
+				_at(p, -12, -32, clampi(roundi(24.0 * (1.0 - state.tree_timers[i] / GameState.TREE_SECONDS)), 0, 24), 2, "#b0d17c")
+			2:
+				_draw_tree(p)
+				_at(p, 10, -15, 8, 8, "#c49851")
+				_at(p, 12, -17, 4, 3, "#edcc80")
+
+func _draw_compost_bin() -> void:
+	var p := COMPOST
+	_at(p, -23, -13, 46, 30, "#718d57")
+	_at(p, -18, -9, 36, 23, "#9c7952")
+	if not state.compost_built:
+		_at(p, -17, -9, 34, 2, "#d4b87c")
+		_at(p, -17, 11, 34, 2, "#d4b87c")
+		_at(p, -17, -9, 2, 23, "#d4b87c")
+		_at(p, 15, -9, 2, 23, "#d4b87c")
+		_at(p, -7, -1, 16, 4, "#7b573d")
+		_at(p, -3, -6, 5, 13, "#a07b52")
+		return
+	_at(p, -18, -20, 36, 29, "#674f38")
+	_at(p, -15, -17, 30, 20, "#a57948")
+	_at(p, -12, -15, 24, 13, "#57583b")
+	_at(p, -10, -13, 12, 4, "#798444")
+	_at(p, 4, -11, 6, 6, "#9d9a52")
+	_at(p, -12, -4, 24, 3, "#795838")
+	_at(p, -14, 3, 28, 3, "#cfaa6c")
+
+func _draw_barn_station() -> void:
+	var p := BARN_STATION
+	_at(p, -13, -5, 26, 11, "#a89064")
+	_at(p, -12, -12, 24, 13, "#77563c")
+	_at(p, -10, -14, 20, 8, "#527f87" if state.barn_upgraded else "#a37a51")
+	_at(p, -5, -11, 10, 3, "#d6bd76")
+	_at(p, -2, -17, 4, 8, "#c2c9b3")
+
+func _station_label(p: Vector2, text: String, tint: String = "#fff1c0") -> void:
+	var font: Font = ThemeDB.fallback_font
+	var size := 10
+	var w := ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 7.0
+	var x := roundf(p.x - w * 0.5)
+	_r(x, p.y, w, 14, "#304c3c")
+	_r(x, p.y, w, 1, "#a7b77f")
+	draw_string(font, Vector2(x + 3, p.y + 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint))
+
+func _draw_station_labels() -> void:
+	_station_label(SEEDS + Vector2(0, 12), "Seeds", "#c9ea9d")
+	_station_label(SELL + Vector2(0, 12), "Sell", "#ffcd8f")
+	_station_label(FEED + Vector2(0, 12), "Feed mill")
+	_station_label(COW + Vector2(0, 10), "Cow - " + ["Hungry", "Fed", "Ready"][clampi(state.cow_state, 0, 2)])
+	_station_label(BARN_STATION + Vector2(0, -20), "Barn upgrade" if not state.barn_upgraded else "Barn upgraded")
+	_station_label(COMPOST + Vector2(0, -38), "Compost bin" if state.compost_built else "Build bin")
+	for i in range(FOREST_PLOTS.size()):
+		var p: Vector2 = FOREST_PLOTS[i]
+		_station_label(p + Vector2(0, -66), "Tree %d" % (i + 1), "#c9ea9d")
 
 func _draw_cottage() -> void:
 	_at(HOUSE.position, -6, 7, 162, 71, "#699557")
@@ -334,6 +551,9 @@ func _draw_plot(p: Vector2, i: int) -> void:
 		_at(p, -16, -16, 32, 32, "#786048")
 	for y in [-11, -1, 10]:
 		_at(p, -15, y, 30, 2, "#946544")
+	if state.fertilized[i]:
+		_at(p, -16, -16, 5, 3, "#b8d877")
+		_at(p, 11, 13, 5, 3, "#b8d877")
 	if state.crop_states[i] == GameState.CropState.PLANTED:
 		_at(p, -3, -2, 6, 3, "#e3bf7c")
 	elif state.crop_states[i] == GameState.CropState.WATERED:
@@ -396,6 +616,31 @@ func _draw_player(p: Vector2) -> void:
 		_at(p, -4, -25, 2, 2, "#403731")
 		_at(p, 2, -25, 2, 2, "#403731")
 
+func _targets_accessible() -> bool:
+	# Walk a coarse 8-pixel grid through the actual collision map. Each
+	# interaction must be discoverable from a reachable location, not just
+	# by teleporting a test player into a target center.
+	var found: Array[bool] = []
+	found.resize(TARGET_POINTS.size())
+	found.fill(false)
+	var queue: Array[Vector2] = [START_POSITION]
+	var visited: Dictionary = {START_POSITION: true}
+	var cursor := 0
+	var remaining := TARGET_POINTS.size()
+	while cursor < queue.size() and remaining > 0:
+		var at: Vector2 = queue[cursor]
+		cursor += 1
+		var target := _target_at(at)
+		if target >= 0 and not found[target]:
+			found[target] = true
+			remaining -= 1
+		for direction in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var next: Vector2 = at + direction * 8.0
+			if not visited.has(next) and not _is_blocked(next):
+				visited[next] = true
+				queue.append(next)
+	return remaining == 0
+
 func _run_self_test() -> void:
 	state = GameState.new()
 	var ok := true
@@ -407,6 +652,9 @@ func _run_self_test() -> void:
 	ok = ok and not _is_blocked(START_POSITION)
 	ok = ok and _move_with_collision(Vector2(640, 300), Vector2(10, 0)).x == 640.0
 	ok = ok and state.day == 1 and state.minute_of_day == 360
+	ok = ok and _targets_accessible()
+	ok = ok and _is_blocked(BARN.get_center())
+	ok = ok and _is_blocked(Vector2(198, 338))
 	# All four plots: planting alone must not grow a crop.
 	for i in range(PLOTS.size()):
 		player = PLOTS[i]
@@ -475,12 +723,99 @@ func _run_self_test() -> void:
 	ok = ok and save_ok
 	load_ok = _load_game(test_path)
 	ok = ok and load_ok and player == START_POSITION
+	# Cross-industry production through actual world interaction locations.
+	state = GameState.new()
+	player = PLOTS[0]
+	_interact()
+	_interact()
+	state.tick(GameState.GROW_SECONDS)
+	_interact()
+	ok = ok and state.carrots == 1
+	player = FEED
+	ok = ok and _target() == 6
+	_interact()
+	ok = ok and state.carrots == 0 and state.item_count("feed") == 2
+	player = COW
+	ok = ok and _target() == 7
+	_interact()
+	ok = ok and state.cow_state == 1 and state.item_count("feed") == 1
+	for i in range(FOREST_PLOTS.size()):
+		player = FOREST_PLOTS[i]
+		ok = ok and _target() == 8 + i
+		_interact()
+		ok = ok and state.tree_states[i] == 1
+	state.tick(GameState.TREE_SECONDS)
+	for i in range(FOREST_PLOTS.size()):
+		player = FOREST_PLOTS[i]
+		ok = ok and state.tree_states[i] == 2
+		_interact()
+		ok = ok and state.tree_states[i] == 0
+	ok = ok and state.item_count("wood") == 4 and state.item_count("sapling") == 2
+	player = COW
+	ok = ok and state.cow_state == 2
+	_interact()
+	ok = ok and state.item_count("milk") == 1 and state.item_count("manure") == 1 and state.cow_state == 0
+	player = COMPOST
+	ok = ok and _target() == 10
+	_interact()
+	ok = ok and state.compost_built and state.item_count("wood") == 2
+	_interact()
+	ok = ok and state.item_count("manure") == 0 and state.item_count("compost") == 1
+	player = BARN_STATION
+	ok = ok and _target() == 11
+	_interact()
+	ok = ok and state.barn_upgraded and state.item_count("wood") == 0
+	player = PLOTS[1]
+	_interact()
+	var f_event := InputEventKey.new()
+	f_event.physical_keycode = KEY_F
+	f_event.pressed = true
+	_unhandled_key_input(f_event)
+	ok = ok and state.fertilized[1] and state.item_count("compost") == 0
+	_interact()
+	state.tick(GameState.GROW_SECONDS)
+	_interact()
+	ok = ok and state.carrots == 2 and not state.fertilized[1]
+	player = COW
+	_interact()
+	state.tick(GameState.COW_SECONDS)
+	_interact()
+	ok = ok and state.item_count("milk") == 3 and state.item_count("manure") == 1
+	player = FOREST_PLOTS[0]
+	_interact()
+	state.tick(GameState.TREE_SECONDS)
+	_interact()
+	ok = ok and state.item_count("wood") == 2 and state.item_count("sapling") == 2
+	player = SELL
+	_interact()
+	ok = ok and state.coins == 128 and state.carrots == 0 and state.item_count("milk") == 0 and state.item_count("wood") == 0
+	# Persist the expanded states through scene-level save/load, not just core serialization.
+	player = COMPOST
+	_interact()
+	player = FOREST_PLOTS[1]
+	_interact()
+	state.tick(1.0)
+	saved_timer = state.tree_timers[1]
+	save_ok = _save_game(test_path)
+	ok = ok and save_ok
+	state = GameState.new()
+	load_ok = _load_game(test_path)
+	ok = ok and load_ok and player == FOREST_PLOTS[1] and state.compost_built and state.barn_upgraded
+	ok = ok and state.coins == 128 and state.item_count("compost") == 1 and state.tree_states[1] == 1
+	ok = ok and is_equal_approx(state.tree_timers[1], saved_timer)
+	var i_event := InputEventKey.new()
+	i_event.physical_keycode = KEY_I
+	i_event.pressed = true
+	_unhandled_key_input(i_event)
+	ok = ok and guide_panel.visible
+	_unhandled_key_input(i_event)
+	ok = ok and not guide_panel.visible
 	for suffix in ["", ".tmp", ".bak", ".rollback"]:
 		var cleanup_path: String = test_path + suffix
 		if FileAccess.file_exists(cleanup_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
 	if ok:
-		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, isolated save/load roundtrip, blocked-position fallback.")
+		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 12 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, guide toggle.")
 		get_tree().quit(0)
 	else:
 		push_error("LittleVillage integration self-test FAILED.")

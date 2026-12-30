@@ -6,6 +6,12 @@ const PLOT_COUNT := 4
 const GROW_SECONDS := 5.0
 const SEED_PRICE := 8
 const CROP_PRICE := 16
+const MILK_PRICE := 20
+const WOOD_PRICE := 10
+const COW_SECONDS := 6.0
+const TREE_SECONDS := 10.0
+const SCHEMA_VERSION := 2
+const FOREST_PLOT_COUNT := 2
 const MINUTES_PER_DAY := 1440
 const GAME_MINUTES_PER_SECOND := 10.0
 const MAX_COINS := 1_000_000_000
@@ -14,8 +20,16 @@ const MAX_ITEM_TYPES := 128
 const MAX_DAY := 1_000_000
 const SEED_ID := "carrot_seed"
 const CROP_ID := "carrot"
+const FEED_ID := "feed"
+const MILK_ID := "milk"
+const MANURE_ID := "manure"
+const COMPOST_ID := "compost"
+const SAPLING_ID := "sapling"
+const WOOD_ID := "wood"
 
 enum CropState { EMPTY, PLANTED, WATERED, RIPE }
+enum TreeState { EMPTY, GROWING, MATURE }
+enum CowState { HUNGRY, PROCESSING, READY }
 
 var coins: int = 16
 var crop_states: Array[int] = [CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY]
@@ -23,7 +37,14 @@ var crop_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var day: int = 1
 var minute_of_day: int = 360
 var _clock_fraction: float = 0.0
-var _inventory: Dictionary = {SEED_ID: 4}
+var _inventory: Dictionary = {SEED_ID: 4, SAPLING_ID: 2}
+var tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
+var tree_timers: Array[float] = [0.0, 0.0]
+var cow_state: int = CowState.HUNGRY
+var cow_timer: float = 0.0
+var compost_built: bool = false
+var barn_upgraded: bool = false
+var fertilized: Array[bool] = [false, false, false, false]
 
 var seeds: int:
 	get:
@@ -60,10 +81,83 @@ func remove_item(id: String, amount: int) -> bool:
 		_inventory[id] = remaining
 	return true
 
+# Apply any linked resource exchange against a detached inventory first. A
+# missing input, full stack, or exhausted item-type budget leaves everything unchanged.
+func _exchange(inputs: Dictionary, outputs: Dictionary) -> bool:
+	var next_inventory := _inventory.duplicate()
+	for raw_id in inputs:
+		var id: String = raw_id
+		var amount: int = inputs[id]
+		if amount <= 0 or int(next_inventory.get(id, 0)) < amount:
+			return false
+		var remaining := int(next_inventory[id]) - amount
+		if remaining == 0:
+			next_inventory.erase(id)
+		else:
+			next_inventory[id] = remaining
+	for raw_id in outputs:
+		var id: String = raw_id
+		var amount: int = outputs[id]
+		if not _valid_item_id(id) or amount <= 0 or amount > MAX_ITEM_COUNT:
+			return false
+		var current := int(next_inventory.get(id, 0))
+		if current > MAX_ITEM_COUNT - amount:
+			return false
+		next_inventory[id] = current + amount
+	if next_inventory.size() > MAX_ITEM_TYPES:
+		return false
+	_inventory = next_inventory
+	return true
+
+func action_hint(target: int) -> String:
+	match target:
+		4:
+			return "E  Buy carrot seed (%d coins)" % SEED_PRICE
+		5:
+			return "E  Sell carrots / milk / wood"
+		6:
+			return "E  Mill 1 carrot into 2 feed"
+		7:
+			match cow_state:
+				CowState.HUNGRY: return "E  Feed cow (1 feed)"
+				CowState.PROCESSING: return "Cow resting... %d sec" % ceili(cow_timer)
+				CowState.READY: return "E  Collect milk + manure"
+		8, 9:
+			var index := target - 8
+			match tree_states[index]:
+				TreeState.EMPTY: return "E  Plant sapling"
+				TreeState.GROWING: return "Tree growing... %d sec" % ceili(tree_timers[index])
+				TreeState.MATURE: return "E  Harvest wood + sapling"
+		10:
+			return "E  Make compost (1 manure)" if compost_built else "E  Build compost bin (2 wood)"
+		11:
+			return "Barn upgraded" if barn_upgraded else "E  Upgrade barn (2 wood)"
+	if target >= 0 and target < PLOT_COUNT:
+		var fertilizer_hint := "   F  Fertilize" if not fertilized[target] else "   [Fertilized]"
+		match crop_states[target]:
+			CropState.EMPTY: return "E  Plant carrot seed"
+			CropState.PLANTED: return "E  Water the seed" + fertilizer_hint
+			CropState.WATERED: return "Growing... %d sec" % ceili(crop_timers[target]) + fertilizer_hint
+			CropState.RIPE: return "E  Harvest %d carrot(s)" % (2 if fertilized[target] else 1)
+	return "Explore your farm"
+
+func fertilize_plot(index: int) -> String:
+	if index < 0 or index >= PLOT_COUNT:
+		return "Stand near a planted crop."
+	if crop_states[index] != CropState.PLANTED and crop_states[index] != CropState.WATERED:
+		return "Only planted or watered crops can be fertilized."
+	if fertilized[index]:
+		return "This crop is already fertilized."
+	if not remove_item(COMPOST_ID, 1):
+		return "You need 1 compost."
+	fertilized[index] = true
+	return "Crop fertilized! It will yield 2 carrots."
+
 func perform_action(target: int) -> String:
-	# 0..3 plots, 4 seed stall, 5 sales basket.
-	if target < 0 or target > 5:
-		return "Walk to a garden bed or the market crates."
+	# 0..3 plots; 4 seeds; 5 sale; 6 feed mill; 7 cow; 8..9 trees;
+	# 10 compost bin; 11 barn. New actions are prototypes, not final balance.
+	if target < 0 or target > 11:
+		return "Approach a farm activity."
 	if target == 4:
 		if coins < SEED_PRICE:
 			return "Not enough coins for seeds."
@@ -72,15 +166,82 @@ func perform_action(target: int) -> String:
 		coins -= SEED_PRICE
 		return "Bought 1 carrot seed."
 	if target == 5:
-		var count := carrots
-		if count == 0:
-			return "Harvest a carrot before selling."
-		var earned := count * CROP_PRICE
+		var sale: Dictionary = {}
+		var earned := 0
+		for id in [CROP_ID, MILK_ID, WOOD_ID]:
+			var count := item_count(id)
+			if count > 0:
+				sale[id] = count
+				var price: int = {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}[id]
+				earned += count * price
+		if earned == 0:
+			return "Harvest carrots, milk or wood before selling."
 		if coins > MAX_COINS - earned:
 			return "Coin limit reached."
-		remove_item(CROP_ID, count)
+		if not _exchange(sale, {}):
+			return "Sale could not be completed."
 		coins += earned
-		return "Sold harvest! +" + str(earned) + " coins."
+		return "Sold goods! +" + str(earned) + " coins."
+	if target == 6:
+		if item_count(CROP_ID) < 1:
+			return "You need 1 carrot to make feed."
+		if not _exchange({CROP_ID: 1}, {FEED_ID: 2}):
+			return "Feed inventory is full."
+		return "Made 2 feed from 1 carrot."
+	if target == 7:
+		match cow_state:
+			CowState.HUNGRY:
+				if not remove_item(FEED_ID, 1):
+					return "You need 1 feed for the cow."
+				cow_state = CowState.PROCESSING
+				cow_timer = COW_SECONDS
+				return "Cow fed. Come back in 6 seconds."
+			CowState.PROCESSING:
+				return "Cow is resting."
+			CowState.READY:
+				var milk_count := 2 if barn_upgraded else 1
+				if not _exchange({}, {MILK_ID: milk_count, MANURE_ID: 1}):
+					return "Milk or manure inventory is full."
+				cow_state = CowState.HUNGRY
+				cow_timer = 0.0
+				return "Collected %d milk and 1 manure." % milk_count
+		return "Invalid cow state."
+	if target == 8 or target == 9:
+		var index := target - 8
+		match tree_states[index]:
+			TreeState.EMPTY:
+				if not remove_item(SAPLING_ID, 1):
+					return "You need 1 sapling."
+				tree_states[index] = TreeState.GROWING
+				tree_timers[index] = TREE_SECONDS
+				return "Sapling planted. Come back in 10 seconds."
+			TreeState.GROWING:
+				return "Tree is growing."
+			TreeState.MATURE:
+				if not _exchange({}, {WOOD_ID: 2, SAPLING_ID: 1}):
+					return "Wood or sapling inventory is full."
+				tree_states[index] = TreeState.EMPTY
+				tree_timers[index] = 0.0
+				return "Harvested 2 wood and 1 sapling."
+		return "Invalid tree state."
+	if target == 10:
+		if not compost_built:
+			if not remove_item(WOOD_ID, 2):
+				return "You need 2 wood to build the compost bin."
+			compost_built = true
+			return "Compost bin built."
+		if item_count(MANURE_ID) < 1:
+			return "You need 1 manure to make compost."
+		if not _exchange({MANURE_ID: 1}, {COMPOST_ID: 1}):
+			return "Compost inventory is full."
+		return "Made 1 compost from manure."
+	if target == 11:
+		if barn_upgraded:
+			return "Barn is already upgraded."
+		if not remove_item(WOOD_ID, 2):
+			return "You need 2 wood to upgrade the barn."
+		barn_upgraded = true
+		return "Barn upgraded! The cow now yields 2 milk."
 	match crop_states[target]:
 		CropState.EMPTY:
 			if not remove_item(SEED_ID, 1):
@@ -94,11 +255,13 @@ func perform_action(target: int) -> String:
 		CropState.WATERED:
 			return "Growing. Give it a moment."
 		CropState.RIPE:
-			if not add_item(CROP_ID, 1):
+			var yield_count := 2 if fertilized[target] else 1
+			if not add_item(CROP_ID, yield_count):
 				return "Harvest inventory is full."
 			crop_states[target] = CropState.EMPTY
 			crop_timers[target] = 0.0
-			return "Carrot harvested! Sell at the orange crate."
+			fertilized[target] = false
+			return "Harvested %d carrot(s)! Use for feed or sell." % yield_count
 	return "Invalid crop state."
 
 func tick(delta: float) -> void:
@@ -109,6 +272,15 @@ func tick(delta: float) -> void:
 			crop_timers[i] = maxf(0.0, crop_timers[i] - delta)
 			if crop_timers[i] <= 0.0:
 				crop_states[i] = CropState.RIPE
+	for i in range(FOREST_PLOT_COUNT):
+		if tree_states[i] == TreeState.GROWING:
+			tree_timers[i] = maxf(0.0, tree_timers[i] - delta)
+			if tree_timers[i] <= 0.0:
+				tree_states[i] = TreeState.MATURE
+	if cow_state == CowState.PROCESSING:
+		cow_timer = maxf(0.0, cow_timer - delta)
+		if cow_timer <= 0.0:
+			cow_state = CowState.READY
 	# Clamp very large time jumps before converting to int, to avoid overflow.
 	var bounded_delta := minf(delta, float(MAX_DAY * MINUTES_PER_DAY) / GAME_MINUTES_PER_SECOND)
 	var elapsed := bounded_delta * GAME_MINUTES_PER_SECOND + _clock_fraction
@@ -126,6 +298,7 @@ func time_text() -> String:
 func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
 	return {
+		"schema_version": SCHEMA_VERSION,
 		"inventory": _inventory.duplicate(true),
 		"coins": coins,
 		"crop_states": crop_states.duplicate(),
@@ -133,6 +306,15 @@ func snapshot() -> Dictionary:
 		"day": day,
 		"minute_of_day": minute_of_day,
 		"clock_fraction": _clock_fraction,
+		"industry": {
+			"tree_states": tree_states.duplicate(),
+			"tree_timers": tree_timers.duplicate(),
+			"cow_state": cow_state,
+			"cow_timer": cow_timer,
+			"compost_built": compost_built,
+			"barn_upgraded": barn_upgraded,
+			"fertilized": fertilized.duplicate(),
+		},
 	}
 
 func _number_in_range(value: Variant, low: float, high: float) -> bool:
@@ -194,6 +376,71 @@ func restore(data: Dictionary) -> bool:
 			return false
 		next_states.append(state)
 		next_timers.append(timer)
+	var next_tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
+	var next_tree_timers: Array[float] = [0.0, 0.0]
+	var next_cow_state := int(CowState.HUNGRY)
+	var next_cow_timer := 0.0
+	var next_compost_built := false
+	var next_barn_upgraded := false
+	var next_fertilized: Array[bool] = [false, false, false, false]
+	# Only the old, unversioned schema with no industry data is migrated.
+	# Re-saving writes schema 2, so loading that save cannot grant saplings again.
+	if not data.has("schema_version") and not data.has("industry"):
+		var old_saplings := int(next_inventory.get(SAPLING_ID, 0))
+		if old_saplings > MAX_ITEM_COUNT - 2:
+			return false
+		next_inventory[SAPLING_ID] = old_saplings + 2
+		if next_inventory.size() > MAX_ITEM_TYPES:
+			return false
+	else:
+		if not data.has("schema_version") or not _whole_in_range(data["schema_version"], SCHEMA_VERSION, SCHEMA_VERSION):
+			return false
+		if not data.has("industry") or typeof(data["industry"]) != TYPE_DICTIONARY:
+			return false
+		var industry: Dictionary = data["industry"]
+		for key in ["tree_states", "tree_timers", "cow_state", "cow_timer", "compost_built", "barn_upgraded", "fertilized"]:
+			if not industry.has(key):
+				return false
+		if typeof(industry["tree_states"]) != TYPE_ARRAY or typeof(industry["tree_timers"]) != TYPE_ARRAY:
+			return false
+		var saved_tree_states: Array = industry["tree_states"]
+		var saved_tree_timers: Array = industry["tree_timers"]
+		if saved_tree_states.size() != FOREST_PLOT_COUNT or saved_tree_timers.size() != FOREST_PLOT_COUNT:
+			return false
+		for i in range(FOREST_PLOT_COUNT):
+			if not _whole_in_range(saved_tree_states[i], TreeState.EMPTY, TreeState.MATURE):
+				return false
+			if not _number_in_range(saved_tree_timers[i], 0.0, TREE_SECONDS):
+				return false
+			var tree_status := int(saved_tree_states[i])
+			var timer := float(saved_tree_timers[i])
+			if (tree_status == TreeState.GROWING and timer <= 0.0) or (tree_status != TreeState.GROWING and timer != 0.0):
+				return false
+			next_tree_states[i] = tree_status
+			next_tree_timers[i] = timer
+		if not _whole_in_range(industry["cow_state"], CowState.HUNGRY, CowState.READY):
+			return false
+		if not _number_in_range(industry["cow_timer"], 0.0, COW_SECONDS):
+			return false
+		next_cow_state = int(industry["cow_state"])
+		next_cow_timer = float(industry["cow_timer"])
+		if (next_cow_state == CowState.PROCESSING and next_cow_timer <= 0.0) or (next_cow_state != CowState.PROCESSING and next_cow_timer != 0.0):
+			return false
+		if typeof(industry["compost_built"]) != TYPE_BOOL or typeof(industry["barn_upgraded"]) != TYPE_BOOL:
+			return false
+		next_compost_built = industry["compost_built"]
+		next_barn_upgraded = industry["barn_upgraded"]
+		if typeof(industry["fertilized"]) != TYPE_ARRAY:
+			return false
+		var saved_fertilized: Array = industry["fertilized"]
+		if saved_fertilized.size() != PLOT_COUNT:
+			return false
+		for i in range(PLOT_COUNT):
+			if typeof(saved_fertilized[i]) != TYPE_BOOL:
+				return false
+			if saved_fertilized[i] and next_states[i] == CropState.EMPTY:
+				return false
+			next_fertilized[i] = saved_fertilized[i]
 	_inventory = next_inventory
 	coins = int(data["coins"])
 	crop_states = next_states
@@ -201,4 +448,11 @@ func restore(data: Dictionary) -> bool:
 	day = int(data["day"])
 	minute_of_day = int(data["minute_of_day"])
 	_clock_fraction = float(data["clock_fraction"])
+	tree_states = next_tree_states
+	tree_timers = next_tree_timers
+	cow_state = next_cow_state
+	cow_timer = next_cow_timer
+	compost_built = next_compost_built
+	barn_upgraded = next_barn_upgraded
+	fertilized = next_fertilized
 	return true
