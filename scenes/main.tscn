@@ -2,15 +2,5 @@
 
 [ext_resource type="Script" path="res://scripts/farm_demo.gd" id="1"]
 
-[node name="Main" type="Node2D"]
+[node name="LittleVillage" type="Node2D"]
 script = ExtResource("1")
-
-[node name="HUD" type="CanvasLayer" parent="."]
-
-[node name="Instructions" type="Label" parent="HUD"]
-offset_left = 12.0
-offset_top = 8.0
-text = "LittleVillage v0.0.1 | WASD / Arrows | Shift: Run"
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
