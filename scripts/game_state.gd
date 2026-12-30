@@ -10,7 +10,8 @@ const MILK_PRICE := 20
 const WOOD_PRICE := 10
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 3
+const PREVIOUS_SCHEMA_VERSION := 2
 const FOREST_PLOT_COUNT := 2
 const MINUTES_PER_DAY := 1440
 const GAME_MINUTES_PER_SECOND := 10.0
@@ -26,6 +27,18 @@ const MANURE_ID := "manure"
 const COMPOST_ID := "compost"
 const SAPLING_ID := "sapling"
 const WOOD_ID := "wood"
+
+# Each extra animal has its own ownership, timer and output. These are
+# temporary gameplay values for testing the diverse livestock economy.
+const LIVESTOCK := {
+	12: {"name": "Chicken", "product": "egg", "label": "egg", "price": 7, "feed": 1, "seconds": 4.0, "yield": 2, "manure": 1, "wood": 0, "verb": "gather"},
+	13: {"name": "Sheep", "product": "wool", "label": "wool", "price": 24, "feed": 1, "seconds": 9.0, "yield": 1, "manure": 1, "wood": 2, "verb": "shear"},
+	14: {"name": "Goat", "product": "goat_milk", "label": "goat milk", "price": 22, "feed": 1, "seconds": 7.0, "yield": 1, "manure": 1, "wood": 2, "verb": "milk"},
+	15: {"name": "Duck", "product": "duck_egg", "label": "duck egg", "price": 9, "feed": 1, "seconds": 6.0, "yield": 2, "manure": 1, "wood": 2, "verb": "gather"},
+	16: {"name": "Angora rabbit", "product": "angora_wool", "label": "angora wool", "price": 24, "feed": 1, "seconds": 8.0, "yield": 1, "manure": 1, "wood": 2, "verb": "shear"},
+	17: {"name": "Alpaca", "product": "alpaca_fiber", "label": "alpaca fiber", "price": 19, "feed": 2, "seconds": 12.0, "yield": 2, "manure": 1, "wood": 4, "verb": "shear"},
+	18: {"name": "Pig", "product": "truffle", "label": "truffle", "price": 44, "feed": 2, "seconds": 14.0, "yield": 1, "manure": 2, "wood": 4, "verb": "collect"},
+}
 
 enum CropState { EMPTY, PLANTED, WATERED, RIPE }
 enum TreeState { EMPTY, GROWING, MATURE }
@@ -45,6 +58,7 @@ var cow_timer: float = 0.0
 var compost_built: bool = false
 var barn_upgraded: bool = false
 var fertilized: Array[bool] = [false, false, false, false]
+var _livestock: Dictionary = _default_livestock()
 
 var seeds: int:
 	get:
@@ -109,12 +123,81 @@ func _exchange(inputs: Dictionary, outputs: Dictionary) -> bool:
 	_inventory = next_inventory
 	return true
 
+static func _default_livestock() -> Dictionary:
+	var entries: Dictionary = {}
+	for target in LIVESTOCK:
+		entries[str(target)] = {"owned": target == 12, "state": CowState.HUNGRY, "timer": 0.0}
+	return entries
+
+func animal_owned(target: int) -> bool:
+	if target == 7:
+		return true
+	if not LIVESTOCK.has(target):
+		return false
+	return _livestock[str(target)]["owned"]
+
+func animal_state(target: int) -> int:
+	if target == 7:
+		return cow_state
+	if not LIVESTOCK.has(target):
+		return -1
+	return _livestock[str(target)]["state"]
+
+func animal_timer(target: int) -> float:
+	if target == 7:
+		return cow_timer
+	if not LIVESTOCK.has(target):
+		return 0.0
+	return _livestock[str(target)]["timer"]
+
+func _animal_hint(target: int) -> String:
+	var spec: Dictionary = LIVESTOCK[target]
+	if not animal_owned(target):
+		return "E  Build %s pen (%d wood)" % [spec.name.to_lower(), spec.wood]
+	match animal_state(target):
+		CowState.HUNGRY: return "E  Feed %s (%d feed)" % [spec.name.to_lower(), spec.feed]
+		CowState.PROCESSING: return "%s resting... %d sec" % [spec.name, ceili(animal_timer(target))]
+		CowState.READY: return "E  %s %s + manure" % [spec.verb.capitalize(), spec.label]
+	return "Invalid livestock state."
+
+func _animal_action(target: int) -> String:
+	var spec: Dictionary = LIVESTOCK[target]
+	var entry: Dictionary = _livestock[str(target)]
+	if not entry.owned:
+		var wood_cost: int = spec.wood
+		if wood_cost > 0 and not remove_item(WOOD_ID, wood_cost):
+			return "You need %d wood to build the %s pen." % [wood_cost, spec.name.to_lower()]
+		entry.owned = true
+		return "Built %s pen! A new %s joined the farm." % [spec.name.to_lower(), spec.name.to_lower()]
+	match int(entry.state):
+		CowState.HUNGRY:
+			if not remove_item(FEED_ID, int(spec.feed)):
+				return "You need %d feed for the %s." % [spec.feed, spec.name.to_lower()]
+			entry.state = CowState.PROCESSING
+			entry.timer = float(spec.seconds)
+			return "%s fed. Come back in %d seconds." % [spec.name, int(spec.seconds)]
+		CowState.PROCESSING:
+			return "%s is resting." % spec.name
+		CowState.READY:
+			var product: String = spec.product
+			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0)
+			var manure_count: int = spec.manure
+			if not _exchange({}, {product: quantity, MANURE_ID: manure_count}):
+				return "%s or manure inventory is full." % spec.label.capitalize()
+			entry.state = CowState.HUNGRY
+			entry.timer = 0.0
+			var finished: String = {"gather": "Gathered", "collect": "Collected", "shear": "Sheared", "milk": "Milked"}[spec.verb]
+			return "%s %s: %d %s and %d manure." % [finished, spec.name.to_lower(), quantity, spec.label, manure_count]
+	return "Invalid livestock state."
+
 func action_hint(target: int) -> String:
+	if LIVESTOCK.has(target):
+		return _animal_hint(target)
 	match target:
 		4:
 			return "E  Buy carrot seed (%d coins)" % SEED_PRICE
 		5:
-			return "E  Sell carrots / milk / wood"
+			return "E  Sell crops / livestock products / wood"
 		6:
 			return "E  Mill 1 carrot into 2 feed"
 		7:
@@ -155,7 +238,9 @@ func fertilize_plot(index: int) -> String:
 
 func perform_action(target: int) -> String:
 	# 0..3 plots; 4 seeds; 5 sale; 6 feed mill; 7 cow; 8..9 trees;
-	# 10 compost bin; 11 barn. New actions are prototypes, not final balance.
+	# 10 compost bin; 11 barn; 12..18 livestock. Provisional balance.
+	if LIVESTOCK.has(target):
+		return _animal_action(target)
 	if target < 0 or target > 11:
 		return "Approach a farm activity."
 	if target == 4:
@@ -168,14 +253,17 @@ func perform_action(target: int) -> String:
 	if target == 5:
 		var sale: Dictionary = {}
 		var earned := 0
-		for id in [CROP_ID, MILK_ID, WOOD_ID]:
+		var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}
+		for spec in LIVESTOCK.values():
+			prices[spec.product] = int(spec.price)
+		for id in prices:
 			var count := item_count(id)
 			if count > 0:
 				sale[id] = count
-				var price: int = {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}[id]
+				var price: int = prices[id]
 				earned += count * price
 		if earned == 0:
-			return "Harvest carrots, milk or wood before selling."
+			return "Harvest crops, livestock products or wood before selling."
 		if coins > MAX_COINS - earned:
 			return "Coin limit reached."
 		if not _exchange(sale, {}):
@@ -241,7 +329,7 @@ func perform_action(target: int) -> String:
 		if not remove_item(WOOD_ID, 2):
 			return "You need 2 wood to upgrade the barn."
 		barn_upgraded = true
-		return "Barn upgraded! The cow now yields 2 milk."
+		return "Barn upgraded! Each animal now yields one extra product."
 	match crop_states[target]:
 		CropState.EMPTY:
 			if not remove_item(SEED_ID, 1):
@@ -281,6 +369,11 @@ func tick(delta: float) -> void:
 		cow_timer = maxf(0.0, cow_timer - delta)
 		if cow_timer <= 0.0:
 			cow_state = CowState.READY
+	for entry in _livestock.values():
+		if entry.owned and entry.state == CowState.PROCESSING:
+			entry.timer = maxf(0.0, float(entry.timer) - delta)
+			if float(entry.timer) <= 0.0:
+				entry.state = CowState.READY
 	# Clamp very large time jumps before converting to int, to avoid overflow.
 	var bounded_delta := minf(delta, float(MAX_DAY * MINUTES_PER_DAY) / GAME_MINUTES_PER_SECOND)
 	var elapsed := bounded_delta * GAME_MINUTES_PER_SECOND + _clock_fraction
@@ -314,6 +407,7 @@ func snapshot() -> Dictionary:
 			"compost_built": compost_built,
 			"barn_upgraded": barn_upgraded,
 			"fertilized": fertilized.duplicate(),
+			"livestock": _livestock.duplicate(true),
 		},
 	}
 
@@ -383,8 +477,10 @@ func restore(data: Dictionary) -> bool:
 	var next_compost_built := false
 	var next_barn_upgraded := false
 	var next_fertilized: Array[bool] = [false, false, false, false]
-	# Only the old, unversioned schema with no industry data is migrated.
-	# Re-saving writes schema 2, so loading that save cannot grant saplings again.
+	var next_livestock := _default_livestock()
+	# The old, unversioned schema with no industry data receives saplings.
+	# Schema 2 receives the initial animal ownership only. Schema 3 must carry
+	# all current fields; re-saving never grants legacy resources again.
 	if not data.has("schema_version") and not data.has("industry"):
 		var old_saplings := int(next_inventory.get(SAPLING_ID, 0))
 		if old_saplings > MAX_ITEM_COUNT - 2:
@@ -393,8 +489,9 @@ func restore(data: Dictionary) -> bool:
 		if next_inventory.size() > MAX_ITEM_TYPES:
 			return false
 	else:
-		if not data.has("schema_version") or not _whole_in_range(data["schema_version"], SCHEMA_VERSION, SCHEMA_VERSION):
+		if not data.has("schema_version") or not _whole_in_range(data["schema_version"], PREVIOUS_SCHEMA_VERSION, SCHEMA_VERSION):
 			return false
+		var version := int(data["schema_version"])
 		if not data.has("industry") or typeof(data["industry"]) != TYPE_DICTIONARY:
 			return false
 		var industry: Dictionary = data["industry"]
@@ -441,6 +538,39 @@ func restore(data: Dictionary) -> bool:
 			if saved_fertilized[i] and next_states[i] == CropState.EMPTY:
 				return false
 			next_fertilized[i] = saved_fertilized[i]
+		if version == PREVIOUS_SCHEMA_VERSION:
+			if industry.has("livestock"):
+				return false
+		else:
+			if not industry.has("livestock") or typeof(industry["livestock"]) != TYPE_DICTIONARY:
+				return false
+			var saved_livestock: Dictionary = industry["livestock"]
+			if saved_livestock.size() != LIVESTOCK.size():
+				return false
+			for target in LIVESTOCK:
+				var target_key := str(target)
+				if not saved_livestock.has(target_key) or typeof(saved_livestock[target_key]) != TYPE_DICTIONARY:
+					return false
+				var entry: Dictionary = saved_livestock[target_key]
+				if entry.size() != 3 or not entry.has("owned") or not entry.has("state") or not entry.has("timer"):
+					return false
+				if typeof(entry["owned"]) != TYPE_BOOL:
+					return false
+				var owned: bool = entry["owned"]
+				if target == 12 and not owned:
+					return false
+				if not _whole_in_range(entry["state"], CowState.HUNGRY, CowState.READY):
+					return false
+				var spec: Dictionary = LIVESTOCK[target]
+				if not _number_in_range(entry["timer"], 0.0, float(spec.seconds)):
+					return false
+				var animal_status := int(entry["state"])
+				var timer := float(entry["timer"])
+				if not owned and animal_status != CowState.HUNGRY:
+					return false
+				if (animal_status == CowState.PROCESSING and timer <= 0.0) or (animal_status != CowState.PROCESSING and timer != 0.0):
+					return false
+				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
 	_inventory = next_inventory
 	coins = int(data["coins"])
 	crop_states = next_states
@@ -455,4 +585,5 @@ func restore(data: Dictionary) -> bool:
 	compost_built = next_compost_built
 	barn_upgraded = next_barn_upgraded
 	fertilized = next_fertilized
+	_livestock = next_livestock
 	return true

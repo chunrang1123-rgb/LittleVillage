@@ -2,7 +2,7 @@ extends Node2D
 ## Farm presentation and input. Authoritative single-player simulation lives in GameState.
 ## All art is original, drawn with pixel-aligned primitives.
 
-const MAP := Vector2(960, 640)
+const MAP := Vector2(1460, 640)
 const WALK_SPEED := 86.0
 const RUN_SPEED := 144.0
 const REACH := 36.0
@@ -17,7 +17,12 @@ const COW := Vector2(266, 346)
 const FOREST_PLOTS := [Vector2(425, 466), Vector2(510, 466)]
 const COMPOST := Vector2(334, 466)
 const BARN_STATION := Vector2(256, 294)
-const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION]
+# East ranch expansion: old positions/target IDs are unchanged.
+const ANIMAL_PLOTS := [
+	Vector2(1000, 292), Vector2(1115, 292), Vector2(1230, 292), Vector2(1345, 292),
+	Vector2(1057, 491), Vector2(1172, 491), Vector2(1287, 491)
+]
+const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6]]
 const HOUSE := Rect2(296, 132, 152, 72)
 const BARN := Rect2(190, 210, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
@@ -37,12 +42,13 @@ var obstacles: Array[Rect2] = []
 var camera: Camera2D
 var hud_stats: Label
 var hud_materials: Label
+var hud_livestock: Label
 var guide_panel: Control
 var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
 var hud_message: Label
-var message := "Welcome! Plant carrots or saplings. Press I for the production guide."
+var message := "Welcome! Ranch expansion is east. Press I for the production guide."
 var message_time := 4.0
 
 func _ready() -> void:
@@ -147,6 +153,14 @@ func _load_game(path: String = "") -> bool:
 	queue_redraw()
 	return true
 
+func _ranch_rails(p: Vector2) -> Array[Rect2]:
+	# Open north/south gates, wide enough for the player collider.
+	return [
+		Rect2(p.x - 46, p.y - 43, 27, 5), Rect2(p.x + 19, p.y - 43, 27, 5),
+		Rect2(p.x - 46, p.y + 43, 27, 5), Rect2(p.x + 19, p.y + 43, 27, 5),
+		Rect2(p.x - 46, p.y - 43, 5, 91), Rect2(p.x + 41, p.y - 43, 5, 91)
+	]
+
 func _is_blocked(at: Vector2) -> bool:
 	var feet := Rect2(at - Vector2(6, 5), Vector2(12, 7))
 	if at.x < 10.0 or at.y < 36.0 or at.x > MAP.x - 10.0 or at.y > MAP.y - 8.0:
@@ -154,6 +168,14 @@ func _is_blocked(at: Vector2) -> bool:
 	for obstacle in obstacles:
 		if feet.intersects(obstacle):
 			return true
+	# A newly constructed pen starts colliding only after ownership commits.
+	for i in range(ANIMAL_PLOTS.size()):
+		var p: Vector2 = ANIMAL_PLOTS[i]
+		if absf(at.x - p.x) > 54.0 or absf(at.y - p.y) > 54.0 or not state.animal_owned(12 + i):
+			continue
+		for rail in _ranch_rails(p):
+			if feet.intersects(rail):
+				return true
 	return false
 
 func _move_with_collision(from: Vector2, amount: Vector2) -> Vector2:
@@ -181,7 +203,13 @@ func _target() -> int:
 	return _target_at(player)
 
 func _interact() -> void:
-	_notify(state.perform_action(_target()))
+	var target := _target()
+	var was_owned: bool = state.animal_owned(target) if target >= 12 else false
+	_notify(state.perform_action(target))
+	# Never strand a player if a newly built pen's rail appears beneath them.
+	if target >= 12 and not was_owned and state.animal_owned(target) and _is_blocked(player):
+		player = TARGET_POINTS[target]
+		camera.position = player.round()
 
 func _fertilize() -> void:
 	_notify(state.fertilize_plot(_target()))
@@ -197,14 +225,15 @@ func _make_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	_panel(root, Rect2(10, 8, 620, 78), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.4")
+	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.5")
 	hud_clock = _label(root, Vector2(376, 13), 14, Color("#f7e7af"), "")
 	hud_clock.size.x = 235.0
 	hud_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hud_stats = _label(root, Vector2(23, 31), 12, Color("#f7e7af"), "")
-	hud_materials = _label(root, Vector2(23, 47), 12, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 65), 10, Color("#bde3b3"), "WASD / Arrows: move   Shift: run   E: interact   F: fertilize   K: save   L: load   I: guide")
+	hud_stats = _label(root, Vector2(23, 29), 11, Color("#f7e7af"), "")
+	hud_materials = _label(root, Vector2(23, 45), 11, Color("#f7e7af"), "")
+	hud_livestock = _label(root, Vector2(23, 61), 11, Color("#f7e7af"), "")
+	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD / Arrows: move   Shift: run   E: interact   F: fertilize   K: save   L: load   I: guide")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_action.size.x = 594.0
@@ -218,16 +247,17 @@ func _make_guide(root: Control) -> void:
 	guide_panel = Control.new()
 	guide_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(guide_panel)
-	_panel(guide_panel, Rect2(83, 96, 474, 200), Color("#243c32"), Color("#b0b789"))
-	_label(guide_panel, Vector2(100, 106), 17, Color("#f7e7af"), "ONE FARM, THREE CONNECTED INDUSTRIES")
-	_label(guide_panel, Vector2(100, 135), 12, Color("#c6e5a3"), "1  FARM: Plant carrot seeds, water, then harvest (E).")
-	_label(guide_panel, Vector2(100, 153), 12, Color("#c6e5a3"), "2  FEED MILL: Turn carrots into feed (E).")
-	_label(guide_panel, Vector2(100, 171), 12, Color("#f7e7af"), "3  COW: Feed, wait, collect milk and manure (E).")
-	_label(guide_panel, Vector2(100, 189), 12, Color("#bde3b3"), "4  FOREST: Plant saplings, grow trees, harvest wood (E).")
-	_label(guide_panel, Vector2(100, 207), 12, Color("#f7e7af"), "5  BIN: Build with wood, convert manure to compost (E).")
-	_label(guide_panel, Vector2(100, 225), 12, Color("#c6e5a3"), "6  FARM: Fertilize planted carrots with compost (F).")
-	_label(guide_panel, Vector2(100, 243), 12, Color("#f7e7af"), "7  BARN: Upgrade with wood. Sell crops, milk, wood.")
-	_label(guide_panel, Vector2(100, 272), 11, Color("#bde3b3"), "I: Close guide (simulation paused while reading)")
+	_panel(guide_panel, Rect2(83, 101, 474, 198), Color("#243c32"), Color("#b0b789"))
+	_label(guide_panel, Vector2(100, 109), 16, Color("#f7e7af"), "ONE FARM, THREE CONNECTED INDUSTRIES")
+	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "1  FARM: Plant, water and harvest carrots (E).")
+	_label(guide_panel, Vector2(100, 151), 12, Color("#c6e5a3"), "2  FEED MILL: Turn carrots into animal feed (E).")
+	_label(guide_panel, Vector2(100, 169), 12, Color("#f7e7af"), "3  COW + EAST RANCH: Follow Ranch signs. Chicken is owned.")
+	_label(guide_panel, Vector2(100, 187), 12, Color("#f7e7af"), "4  PENS: Build locked pens (E), then feed, wait, collect (E).")
+	_label(guide_panel, Vector2(100, 205), 12, Color("#bde3b3"), "5  FOREST: Plant saplings, grow trees, harvest wood (E).")
+	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "6  BIN: Build with wood; turn manure into compost (E).")
+	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "7  FARM / BARN: Fertilize (F), upgrade all yields with wood.")
+	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "8  SELL: Carrots, wood and eight livestock products (E).")
+	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I: Close guide (simulation paused while reading)")
 	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> void:
@@ -253,13 +283,25 @@ func _label(parent: Control, at: Vector2, font_size: int, tint: Color, value: St
 	parent.add_child(label)
 	return label
 
+func _quantity(value: int) -> String:
+	# Keep high stock counts readable in a 640-pixel-wide HUD.
+	if value >= 1000000:
+		return "%dM" % floori(float(value) / 1000000.0)
+	if value >= 10000:
+		return "%dK" % floori(float(value) / 1000.0)
+	return str(value)
+
+func _stock(id: String) -> String:
+	return _quantity(state.item_count(id))
+
 func _update_hud() -> void:
 	hud_clock.text = state.time_text()
-	hud_stats.text = "Coins %d   Seeds %d   Carrots %d   Feed %d   Milk %d" % [state.coins, state.seeds, state.carrots, state.item_count("feed"), state.item_count("milk")]
-	hud_materials.text = "Manure %d   Compost %d   Saplings %d   Wood %d" % [state.item_count("manure"), state.item_count("compost"), state.item_count("sapling"), state.item_count("wood")]
+	hud_stats.text = "Coins %s  Seeds %s  Carrots %s  Feed %s  Manure %s  Compost %s  Saplings %s  Wood %s" % [_quantity(state.coins), _stock("carrot_seed"), _stock("carrot"), _stock("feed"), _stock("manure"), _stock("compost"), _stock("sapling"), _stock("wood")]
+	hud_materials.text = "Milk %s       Eggs %s       Wool %s       Goat milk %s" % [_stock("milk"), _stock("egg"), _stock("wool"), _stock("goat_milk")]
+	hud_livestock.text = "Duck eggs %s       Angora wool %s       Alpaca fiber %s       Truffle %s" % [_stock("duck_egg"), _stock("angora_wool"), _stock("alpaca_fiber"), _stock("truffle")]
 	var target := _target()
-	hud_action.text = state.action_hint(target) if target >= 0 else "Explore the farm or press I for the production guide."
-	hud_message.text = message if message_time > 0.0 else "Carrots > Feed > Cow > Manure > Compost > Crops  |  Wood > Bin / Barn"
+	hud_action.text = state.action_hint(target) if target >= 0 else "Explore or follow the Ranch signs east. Press I for the production guide."
+	hud_message.text = message if message_time > 0.0 else "Carrots > Feed > Animals > Manure > Compost > Crops  |  Wood > Pens / Bin / Barn"
 
 # Pixel-art primitives
 func _r(x: float, y: float, w: float, h: float, tint: String) -> void:
@@ -278,6 +320,7 @@ func _draw() -> void:
 	_draw_feed_mill()
 	_draw_compost_bin()
 	_draw_barn_station()
+	_draw_ranch()
 	for i in range(PLOTS.size()):
 		_draw_plot(PLOTS[i], i)
 	_draw_crate(SEEDS, true)
@@ -287,6 +330,9 @@ func _draw() -> void:
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
 	entities.append({"y": COW.y, "position": COW, "cow": true, "player": false})
+	for i in range(ANIMAL_PLOTS.size()):
+		var p: Vector2 = ANIMAL_PLOTS[i]
+		entities.append({"y": p.y, "position": p, "animal": 12 + i, "player": false})
 	entities.append({"y": player.y, "position": player.round(), "player": true})
 	entities.sort_custom(func(a, b): return a["y"] < b["y"])
 	for entity in entities:
@@ -294,9 +340,12 @@ func _draw() -> void:
 			_draw_player(entity["position"])
 		elif entity.get("cow", false):
 			_draw_cow(entity["position"])
+		elif entity.has("animal"):
+			_draw_ranch_animal(entity["animal"], entity["position"])
 		else:
 			_draw_tree(entity["position"])
 	_draw_station_labels()
+	_draw_ranch_labels()
 	var target := _target()
 	if target >= 0:
 		var location: Vector2 = TARGET_POINTS[target]
@@ -315,12 +364,19 @@ func _draw_land() -> void:
 	# Paths with dark edging and a light worn center.
 	_r(354, 204, 38, 175, "#a9a06a")
 	_r(357, 204, 32, 175, "#d9c585")
-	_r(0, 374, 960, 48, "#a9a06a")
-	_r(0, 378, 960, 40, "#dac78c")
+	_r(0, 374, MAP.x, 48, "#a9a06a")
+	_r(0, 378, MAP.x, 40, "#dac78c")
 	_r(518, 234, 36, 145, "#a9a06a")
 	_r(522, 235, 28, 145, "#dac78c")
-	for x in range(12, 960, 36):
+	for x in range(12, int(MAP.x), 36):
 		_r(x, 389 + (x % 19), 3, 2, "#c5b178")
+	# East ranch lanes link each gate to the existing road.
+	for i in range(ANIMAL_PLOTS.size()):
+		var p: Vector2 = ANIMAL_PLOTS[i]
+		if i < 4:
+			_r(p.x - 15, p.y + 44, 30, 374 - p.y - 44, "#cebb81")
+		else:
+			_r(p.x - 15, 422, 30, p.y - 43 - 422, "#cebb81")
 	# Compact dirt lanes connect the barn, feed mill, compost bin and forest.
 	_r(246, 278, 22, 99, "#d4bc78")
 	_r(316, 311, 37, 23, "#c5ad73")
@@ -332,6 +388,191 @@ func _draw_land() -> void:
 	for x in range(36, 930, 52):
 		_r(x, 574 + (x % 13), 3, 4, "#f1d685")
 		_r(x + 3, 578 + (x % 13), 2, 3, "#608f49")
+
+func _draw_ranch() -> void:
+	# A cohesive east pasture district, clearly connected to the original farm.
+	_r(944, 213, 465, 144, "#7ea768")
+	_r(999, 421, 349, 134, "#7ea768")
+	for i in range(ANIMAL_PLOTS.size()):
+		var p: Vector2 = ANIMAL_PLOTS[i]
+		_draw_ranch_pen(12 + i, p)
+	# Direction signs are inside the original camera view and along the east road.
+	for p in [Vector2(611, 397), Vector2(902, 397), Vector2(1010, 397)]:
+		_at(p, -2, 2, 4, 12, "#71513e")
+		_station_label(p + Vector2(0, -10), "Ranch >" if p.x < 1000 else "East Ranch")
+
+func _draw_ranch_pen(target: int, p: Vector2) -> void:
+	var owned: bool = state.animal_owned(target)
+	_at(p, -48, -45, 96, 94, "#6e995c")
+	_at(p, -44, -41, 88, 86, "#98bc76" if owned else "#91a779")
+	for o in [Vector2(-33, -20), Vector2(30, 21), Vector2(-31, 29), Vector2(26, -27)]:
+		_at(p + o, 0, 0, 3, 5, "#6f995c")
+		_at(p + o, 5, 3, 2, 3, "#82a967")
+	if owned:
+		for rail in _ranch_rails(p):
+			_r(rail.position.x, rail.position.y, rail.size.x, rail.size.y, "#88684a")
+			_r(rail.position.x, rail.position.y - 2, rail.size.x, 2, "#c5a66c")
+			var length := int(maxf(rail.size.x, rail.size.y))
+			for j in range(0, length, 16):
+				var post := rail.position + (Vector2(j, 0) if rail.size.x > rail.size.y else Vector2(0, j))
+				_at(post, 0, -3, 4, 8, "#9b7952")
+				_at(post, 0, -3, 4, 2, "#d3bc8b")
+		# Little water trough on the east side.
+		_at(p, 25, -21, 13, 9, "#8d6b4a")
+		_at(p, 27, -19, 9, 5, "#78b6c4")
+		_at(p, 28, -19, 7, 1, "#b8d7d4")
+	else:
+		# Locked sites are construction footprints, not invisible obstacles.
+		for x in range(-44, 45, 8):
+			_at(p, x, -43, 5, 2, "#d8c997")
+			_at(p, x, 43, 5, 2, "#d8c997")
+		for y in range(-40, 41, 8):
+			_at(p, -44, y, 2, 5, "#d8c997")
+			_at(p, 43, y, 2, 5, "#d8c997")
+		_at(p, -34, 23, 19, 6, "#aa8252")
+		_at(p, -30, 20, 15, 4, "#c5a36b")
+		_at(p, -25, 17, 13, 3, "#886840")
+
+func _draw_ranch_animal(target: int, p: Vector2) -> void:
+	_at(p, -17, -2, 34, 6, "#719b61")
+	match target:
+		12: _draw_chicken(p)
+		13: _draw_sheep(p)
+		14: _draw_goat(p)
+		15: _draw_duck(p)
+		16: _draw_angora(p)
+		17: _draw_alpaca(p)
+		18: _draw_pig(p)
+	if not state.animal_owned(target):
+		# Muted preview plus lock icon: no animal is active until the pen is built.
+		draw_rect(Rect2(p - Vector2(24, 41), Vector2(48, 44)), Color(0.57, 0.66, 0.47, 0.5))
+		_at(p, -7, 9, 14, 11, "#4d674e")
+		_at(p, -5, 5, 10, 5, "#4d674e")
+		_at(p, -3, 6, 6, 4, "#9cb480")
+		_at(p, -1, 12, 2, 4, "#ddc782")
+		return
+	var info: Dictionary = GameState.LIVESTOCK[target]
+	var animal_status := state.animal_state(target)
+	match animal_status:
+		0:
+			_at(p, -4, 10, 9, 7, "#e2c77a")
+			_at(p, -1, 11, 3, 4, "#806741")
+		1:
+			_at(p, -13, 10, 26, 4, "#43584a")
+			var progress := clampi(roundi(24.0 * (1.0 - state.animal_timer(target) / float(info["seconds"]))), 0, 24)
+			_at(p, -12, 11, progress, 2, "#b0d17c")
+		2:
+			_at(p, -5, 8, 10, 10, "#cce8b2")
+			_at(p, -2, 10, 4, 5, "#4f8660")
+			_at(p, -1, 15, 2, 2, "#4f8660")
+
+func _draw_chicken(p: Vector2) -> void:
+	_at(p, -11, -15, 20, 13, "#e8ddbd")
+	_at(p, -8, -17, 16, 15, "#fff3d9")
+	_at(p, -14, -17, 6, 8, "#e5d8b4")
+	_at(p, 5, -20, 8, 10, "#fff3d9")
+	_at(p, 6, -23, 3, 6, "#aa5342")
+	_at(p, 10, -22, 3, 5, "#b64f40")
+	_at(p, 12, -16, 5, 3, "#e7ad52")
+	_at(p, 9, -18, 2, 2, "#524538")
+	_at(p, -2, -3, 2, 5, "#c58942")
+	_at(p, 4, -3, 2, 5, "#c58942")
+	_at(p, -5, -11, 8, 5, "#eadbb9")
+
+func _draw_sheep(p: Vector2) -> void:
+	_at(p, -16, -20, 31, 16, "#bcb8a5")
+	_at(p, -13, -23, 25, 18, "#eee5cd")
+	_at(p, -17, -18, 7, 10, "#e8dfc5")
+	_at(p, -8, -25, 14, 8, "#f6ecd6")
+	_at(p, 7, -21, 11, 13, "#766b5f")
+	_at(p, 4, -22, 5, 4, "#998777")
+	_at(p, 16, -22, 5, 4, "#998777")
+	_at(p, 14, -18, 2, 2, "#332f2a")
+	_at(p, 14, -12, 6, 4, "#9c8773")
+	for x in [-13, -5, 6, 13]:
+		_at(p, x, -6, 4, 8, "#705d4e")
+
+func _draw_goat(p: Vector2) -> void:
+	_at(p, -16, -19, 29, 15, "#c49c70")
+	_at(p, -14, -21, 25, 15, "#e1c093")
+	_at(p, -18, -21, 5, 7, "#c49c70")
+	_at(p, 9, -22, 10, 14, "#d8b789")
+	_at(p, 9, -27, 3, 7, "#7d7163")
+	_at(p, 16, -28, 3, 7, "#7d7163")
+	_at(p, 14, -20, 2, 2, "#51483f")
+	_at(p, 17, -13, 5, 4, "#b59773")
+	_at(p, 16, -9, 3, 5, "#d3c5ab")
+	for x in [-13, -6, 7, 12]:
+		_at(p, x, -5, 3, 8, "#7d614d")
+
+func _draw_duck(p: Vector2) -> void:
+	_at(p, -15, -13, 27, 11, "#afb4a2")
+	_at(p, -12, -15, 22, 12, "#ddd9ba")
+	_at(p, -17, -15, 6, 7, "#6f7566")
+	_at(p, 7, -22, 12, 11, "#4f8c64")
+	_at(p, 10, -24, 8, 6, "#6aa574")
+	_at(p, 17, -17, 7, 3, "#e8ad55")
+	_at(p, 13, -20, 2, 2, "#3a4437")
+	_at(p, 7, -12, 11, 3, "#f4efdc")
+	_at(p, -5, -11, 9, 6, "#8a9a8a")
+	_at(p, -4, -3, 6, 4, "#d29648")
+	_at(p, 4, -3, 6, 4, "#d29648")
+
+func _draw_angora(p: Vector2) -> void:
+	_at(p, -14, -12, 28, 13, "#e4d9bf")
+	_at(p, -11, -15, 23, 14, "#fff1d8")
+	_at(p, -17, -13, 7, 8, "#f5ead3")
+	_at(p, 5, -19, 10, 13, "#f7ecd3")
+	_at(p, 6, -30, 4, 14, "#eee6ce")
+	_at(p, 12, -28, 4, 13, "#eee6ce")
+	_at(p, 7, -28, 2, 9, "#cb9a91")
+	_at(p, 13, -26, 2, 8, "#cb9a91")
+	_at(p, 12, -16, 2, 2, "#6b514e")
+	_at(p, 15, -10, 3, 2, "#cf9e98")
+	_at(p, -10, 0, 8, 3, "#ddd0b3")
+	_at(p, 7, 0, 7, 3, "#ddd0b3")
+
+func _draw_alpaca(p: Vector2) -> void:
+	_at(p, -16, -19, 28, 15, "#b68f6d")
+	_at(p, -14, -22, 25, 17, "#d8b88e")
+	_at(p, -12, -23, 19, 5, "#e7caa1")
+	_at(p, 7, -32, 8, 22, "#cba87e")
+	_at(p, 7, -34, 12, 9, "#e6c9a2")
+	_at(p, 8, -39, 3, 8, "#b08b6a")
+	_at(p, 16, -38, 3, 8, "#b08b6a")
+	_at(p, 16, -31, 2, 2, "#4c4035")
+	_at(p, 17, -27, 5, 3, "#aa8b70")
+	_at(p, -18, -19, 5, 6, "#bc9672")
+	for x in [-13, -6, 5, 11]:
+		_at(p, x, -6, 3, 9, "#79614b")
+
+func _draw_pig(p: Vector2) -> void:
+	_at(p, -17, -17, 32, 14, "#c99092")
+	_at(p, -14, -20, 28, 15, "#e3aaa5")
+	_at(p, -10, -21, 17, 5, "#e9b9b1")
+	_at(p, 10, -19, 12, 13, "#eab6af")
+	_at(p, 9, -24, 5, 8, "#c78988")
+	_at(p, 18, -23, 5, 7, "#c78988")
+	_at(p, 15, -16, 2, 2, "#6b4c45")
+	_at(p, 18, -12, 8, 6, "#c48a8e")
+	_at(p, 20, -10, 2, 2, "#785e5a")
+	_at(p, 24, -10, 1, 2, "#785e5a")
+	_at(p, -20, -17, 4, 3, "#c58d8a")
+	_at(p, -21, -20, 3, 4, "#c58d8a")
+	for x in [-13, -5, 6, 12]:
+		_at(p, x, -5, 4, 7, "#a87976")
+
+func _draw_ranch_labels() -> void:
+	for i in range(ANIMAL_PLOTS.size()):
+		var p: Vector2 = ANIMAL_PLOTS[i]
+		var target := 12 + i
+		var info: Dictionary = GameState.LIVESTOCK[target]
+		_station_label(p + Vector2(0, -70), str(info["name"]))
+		if not state.animal_owned(target):
+			_station_label(p + Vector2(0, -54), "Build %d wood" % int(info["wood"]), "#e6c989")
+		else:
+			var status := state.animal_state(target)
+			_station_label(p + Vector2(0, -54), ["Hungry", "Feeding", "Ready"][clampi(status, 0, 2)], "#c9ea9d" if status == 2 else "#fff1c0")
 
 func _draw_pasture() -> void:
 	_r(193, 306, 138, 75, "#6f9d5c")
@@ -652,7 +893,7 @@ func _run_self_test() -> void:
 	ok = ok and not _is_blocked(START_POSITION)
 	ok = ok and _move_with_collision(Vector2(640, 300), Vector2(10, 0)).x == 640.0
 	ok = ok and state.day == 1 and state.minute_of_day == 360
-	ok = ok and _targets_accessible()
+	ok = ok and TARGET_POINTS.size() == 19 and _targets_accessible()
 	ok = ok and _is_blocked(BARN.get_center())
 	ok = ok and _is_blocked(Vector2(198, 338))
 	# All four plots: planting alone must not grow a crop.
@@ -803,6 +1044,95 @@ func _run_self_test() -> void:
 	ok = ok and load_ok and player == FOREST_PLOTS[1] and state.compost_built and state.barn_upgraded
 	ok = ok and state.coins == 128 and state.item_count("compost") == 1 and state.tree_states[1] == 1
 	ok = ok and is_equal_approx(state.tree_timers[1], saved_timer)
+	# Every new species is exercised through its actual map station. A full
+	# forestry cycle funds the pens; farm carrots fund feed, not test cheats.
+	state = GameState.new()
+	ok = ok and state.animal_owned(12)
+	player = ANIMAL_PLOTS[1]
+	_interact()
+	ok = ok and not state.animal_owned(13)
+	for cycle in range(4):
+		for i in range(FOREST_PLOTS.size()):
+			player = FOREST_PLOTS[i]
+			_interact()
+		state.tick(GameState.TREE_SECONDS)
+		for i in range(FOREST_PLOTS.size()):
+			player = FOREST_PLOTS[i]
+			_interact()
+	ok = ok and state.item_count("wood") == 16
+	for i in range(PLOTS.size()):
+		player = PLOTS[i]
+		_interact()
+		_interact()
+	state.tick(GameState.GROW_SECONDS)
+	for i in range(PLOTS.size()):
+		player = PLOTS[i]
+		_interact()
+	player = SEEDS
+	_interact()
+	player = PLOTS[0]
+	_interact()
+	_interact()
+	state.tick(GameState.GROW_SECONDS)
+	_interact()
+	ok = ok and state.carrots == 5 and state.coins == 8
+	player = FEED
+	for i in range(5):
+		_interact()
+	ok = ok and state.item_count("feed") == 10 and state.carrots == 0
+	for i in range(ANIMAL_PLOTS.size()):
+		player = ANIMAL_PLOTS[i]
+		var id := i + 12
+		ok = ok and _target() == id
+		if not state.animal_owned(id):
+			_interact()
+		ok = ok and state.animal_owned(id)
+		_interact()
+		ok = ok and state.animal_state(id) == GameState.CowState.PROCESSING
+	ok = ok and state.item_count("wood") == 0 and state.item_count("feed") == 1
+	ok = ok and _targets_accessible() # New fences have been constructed.
+	for p in ANIMAL_PLOTS:
+		ok = ok and _is_blocked(p + Vector2(-44, 0))
+	state.tick(2.0)
+	var pig_timer: float = state.animal_timer(18)
+	save_ok = _save_game(test_path)
+	ok = ok and save_ok
+	state = GameState.new()
+	load_ok = _load_game(test_path)
+	ok = ok and load_ok and player == ANIMAL_PLOTS[6]
+	for id in range(12, 19):
+		ok = ok and state.animal_owned(id) and state.animal_state(id) == GameState.CowState.PROCESSING
+	ok = ok and is_equal_approx(state.animal_timer(18), pig_timer)
+	state.tick(14.0)
+	for i in range(ANIMAL_PLOTS.size()):
+		player = ANIMAL_PLOTS[i]
+		var id := 12 + i
+		ok = ok and state.animal_state(id) == GameState.CowState.READY
+		_interact()
+		var info: Dictionary = GameState.LIVESTOCK[id]
+		ok = ok and state.item_count(info["product"]) == int(info["yield"])
+	ok = ok and state.item_count("manure") == 8
+	player = SELL
+	_interact()
+	ok = ok and state.coins == 192
+	for id in range(12, 19):
+		ok = ok and state.item_count(GameState.LIVESTOCK[id]["product"]) == 0
+	# Upgrade applies to the new chicken as well as the original cow.
+	player = FOREST_PLOTS[0]
+	_interact()
+	state.tick(GameState.TREE_SECONDS)
+	_interact()
+	player = BARN_STATION
+	_interact()
+	ok = ok and state.barn_upgraded
+	player = ANIMAL_PLOTS[0]
+	_interact()
+	state.tick(float(GameState.LIVESTOCK[12]["seconds"]))
+	_interact()
+	ok = ok and state.item_count("egg") == 3 and state.item_count("feed") == 0
+	player = SELL
+	_interact()
+	ok = ok and state.coins == 213
 	var i_event := InputEventKey.new()
 	i_event.physical_keycode = KEY_I
 	i_event.pressed = true
@@ -810,12 +1140,22 @@ func _run_self_test() -> void:
 	ok = ok and guide_panel.visible
 	_unhandled_key_input(i_event)
 	ok = ok and not guide_panel.visible
+	# Verify the longest legitimate stock-display counts fit at 640x360.
+	state = GameState.new()
+	state.coins = GameState.MAX_COINS
+	for id in ["carrot_seed", "carrot", "feed", "manure", "compost", "sapling", "wood", "milk", "egg", "wool", "goat_milk", "duck_egg", "angora_wool", "alpaca_fiber", "truffle"]:
+		state.add_item(id, GameState.MAX_ITEM_COUNT - 1 - state.item_count(id))
+	_update_hud()
+	for label in [hud_stats, hud_materials, hud_livestock, hud_tip]:
+		var font: Font = label.get_theme_font("font")
+		var text_width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+		ok = ok and text_width <= 594.0
 	for suffix in ["", ".tmp", ".bak", ".rollback"]:
 		var cleanup_path: String = test_path + suffix
 		if FileAccess.file_exists(cleanup_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
 	if ok:
-		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 12 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, guide toggle.")
+		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 19 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, maximum stock HUD width.")
 		get_tree().quit(0)
 	else:
 		push_error("LittleVillage integration self-test FAILED.")

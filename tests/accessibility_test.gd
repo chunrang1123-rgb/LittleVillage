@@ -3,7 +3,7 @@ extends SceneTree
 ## and keyboard-handler dispatch for planting/fertilizing. Uses NO save files.
 
 const MainScene = preload("res://scenes/main.tscn")
-const EXPECTED_TARGETS := 12
+const EXPECTED_TARGETS := 19
 const STEP := 8
 
 func _initialize() -> void:
@@ -19,8 +19,8 @@ func _run() -> void:
 	var queue: Array[Vector2i] = [start]
 	var reachable: Dictionary = {}
 	var cursor := 0
-	# The 960x640 map has fewer than 10,000 nodes on this grid.
-	while cursor < queue.size() and cursor < 20000:
+	# Keep an upper bound even when more pastures are added.
+	while cursor < queue.size() and cursor < 60000:
 		var current: Vector2i = queue[cursor]
 		cursor += 1
 		world.set("player", Vector2(current))
@@ -60,8 +60,35 @@ func _run() -> void:
 		_press(world, KEY_E)
 		if state.crop_states[0] != 2:
 			failures.append("E did not water the crop")
+	# Actual E key on every species: no debug unlock or direct state mutation.
+	# We add inputs only so this is a keyboard-dispatch test, not an economy test.
+	state.add_item("wood", 20)
+	state.add_item("feed", 20)
+	for target in range(12, EXPECTED_TARGETS):
+		if not reachable.has(target):
+			continue
+		world.set("player", Vector2(reachable[target]))
+		if not state.animal_owned(target):
+			_press(world, KEY_E)
+			if not state.animal_owned(target):
+				failures.append("E did not build animal pen %d" % target)
+		_press(world, KEY_E)
+		if state.animal_state(target) != 1:
+			failures.append("E did not feed animal %d" % target)
+		var stock: int = state.item_count("feed")
+		_press(world, KEY_E, true)
+		if stock != state.item_count("feed"):
+			failures.append("repeat consumed feed at animal %d" % target)
+	state.tick(30.0)
+	for target in range(12, EXPECTED_TARGETS):
+		if not reachable.has(target):
+			continue
+		world.set("player", Vector2(reachable[target]))
+		_press(world, KEY_E)
+		if state.animal_state(target) != 0:
+			failures.append("E did not collect animal product %d" % target)
 	if failures.is_empty():
-		print("ACCESSIBILITY TEST PASS: reached all %d targets via collision-safe path (%d reachable grid samples), E/F dispatch and repeat-key guard." % [EXPECTED_TARGETS, seen.size()])
+		print("ACCESSIBILITY TEST PASS: reached all %d targets via collision-safe path (%d reachable grid samples), E/F dispatch, every livestock pen and repeat-key guard." % [EXPECTED_TARGETS, seen.size()])
 		quit(0)
 	else:
 		for message in failures:

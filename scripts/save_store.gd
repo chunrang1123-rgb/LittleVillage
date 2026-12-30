@@ -5,9 +5,9 @@ extends RefCounted
 const GameState := preload("res://scripts/game_state.gd")
 # Preserve the original slot path to automatically discover existing v0.0.3 saves.
 const DEFAULT_PATH := "user://littlevillage_save_v1.json"
-const FORMAT_VERSION := 2
+const FORMAT_VERSION := 3
 const LEGACY_FORMAT_VERSION := 1
-const STATE_SCHEMA_VERSION := 2
+const INDUSTRY_FORMAT_VERSION := 2
 const MAX_BYTES := 1024 * 1024
 const MAX_COORDINATE := 100000.0
 
@@ -122,7 +122,7 @@ static func _read_envelope(path: String) -> Dictionary:
 	if not (value is Dictionary):
 		return _failure("Save format is invalid.")
 	var version = value.get("version")
-	if not _is_number(version) or (float(version) != float(FORMAT_VERSION) and float(version) != float(LEGACY_FORMAT_VERSION)):
+	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(FORMAT_VERSION)]:
 		return _failure("Save version is not supported.")
 	var position = value.get("position")
 	if not _valid_position(position):
@@ -130,17 +130,25 @@ static func _read_envelope(path: String) -> Dictionary:
 	var data = value.get("state")
 	if not (data is Dictionary):
 		return _failure("Saved game state is invalid.")
-	# v1 was written with the schema-less v0.0.3 GameState snapshot.
-	# Only a genuinely legacy envelope may trigger migration defaults.
-	if float(version) == float(LEGACY_FORMAT_VERSION):
+	# A genuine v1 file has neither schema nor industry. A v2 file has
+	# the original industry dictionary but no livestock dictionary.
+	# Current v3 always has the livestock dictionary. An envelope/schema
+	# mismatch must not be mistaken for a migration opportunity.
+	if int(version) == LEGACY_FORMAT_VERSION:
 		if data.has("schema_version") or data.has("industry"):
 			return _failure("Legacy save does not match its state schema.")
 	else:
 		var schema = data.get("schema_version")
-		if not _is_number(schema) or float(schema) != float(STATE_SCHEMA_VERSION):
+		if not _is_number(schema) or float(schema) != float(version):
 			return _failure("Saved state schema is not supported.")
-		if not (data.get("industry") is Dictionary):
+		var industry = data.get("industry")
+		if not (industry is Dictionary):
 			return _failure("Saved industry state is missing or invalid.")
+		if int(version) == INDUSTRY_FORMAT_VERSION:
+			if industry.has("livestock"):
+				return _failure("Previous industry save does not match its state schema.")
+		elif not (industry.get("livestock") is Dictionary):
+			return _failure("Saved livestock state is missing or invalid.")
 	return {
 		"ok": true,
 		"position": Vector2(float(position.x), float(position.y)),
@@ -152,7 +160,7 @@ static func _is_valid_generation(path: String) -> bool:
 	var parsed := _read_envelope(path)
 	if not parsed.ok:
 		return false
-	# Both supported game-state schemas are checked with a fresh, independent
+	# All supported game-state schemas are checked with a fresh, independent
 	# instance so validation can never mutate the running game.
 	var validator := GameState.new()
 	return validator.restore(parsed.state)
