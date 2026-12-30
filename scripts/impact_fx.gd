@@ -1,0 +1,83 @@
+extends Node2D
+## Short, original procedural work feedback. No resource or progress mutations.
+const DURATION := 0.34
+var remaining := 0.0
+var origin := Vector2.ZERO
+var tint := Color("#e9c77f")
+var force := 0.0
+var tool := ""
+var _sound: AudioStreamPlayer
+var _streams: Dictionary = {}
+
+func _ready() -> void:
+	z_index = 30
+	_sound = AudioStreamPlayer.new()
+	_sound.volume_db = -12.0
+	add_child(_sound)
+
+func strike(at: Vector2, id: String) -> void:
+	origin = at
+	tool = id
+	remaining = DURATION
+	force = 2.2 if id in ["axe", "build", "pickaxe"] else 0.65
+	tint = {
+		"water": Color("#91e6f8"), "seed": Color("#e2c179"),
+		"sapling": Color("#acd27e"), "sickle": Color("#eae59a"),
+		"axe": Color("#f3b773"), "fertilizer": Color("#a7d88b"),
+		"feed": Color("#e5c678"), "collect": Color("#fff4d4")
+	}.get(id, Color("#f6d58b"))
+	if DisplayServer.get_name() != "headless":
+		var strong := force > 1.0
+		var key := "water" if id == "water" else ("strong" if strong else "soft")
+		if not _streams.has(key):
+			_streams[key] = _make_sound(key)
+		_sound.stream = _streams[key]
+		_sound.play()
+	queue_redraw()
+
+func advance(delta: float) -> void:
+	if remaining <= 0.0:
+		return
+	remaining = maxf(0.0, remaining - delta)
+	queue_redraw()
+
+func shake() -> Vector2:
+	var ratio := remaining / DURATION
+	return Vector2(sin(remaining * 140.0), cos(remaining * 103.0)) * force * ratio * ratio
+
+func _draw() -> void:
+	if remaining <= 0.0:
+		return
+	var t := 1.0 - remaining / DURATION
+	var center := origin - Vector2(0, 8)
+	var fade := 1.0 - t
+	var ring := Color(tint, fade * 0.78)
+	draw_arc(center, 5.0 + t * 14.0, 0, TAU, 20, ring, 1.0, true)
+	for i in range(9):
+		var angle := TAU * float(i) / 9.0 + 0.35
+		var travel := 6.0 + t * (14.0 + float(i % 3) * 5.0)
+		var p := center + Vector2.from_angle(angle) * travel + Vector2(0, t * t * 8.0)
+		var s := 2.0 if i % 3 == 0 else 1.5
+		draw_rect(Rect2(p.round(), Vector2(s, s)), Color(tint, fade))
+	if t < 0.24:
+		draw_line(center - Vector2(5, 0), center + Vector2(5, 0), Color("#fff8da"), 2)
+		draw_line(center - Vector2(0, 5), center + Vector2(0, 5), Color("#fff8da"), 2)
+
+func _make_sound(kind: String) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 22050
+	var count := int(0.115 * stream.mix_rate)
+	var samples := PackedByteArray()
+	samples.resize(count * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8921
+	for i in range(count):
+		var t := float(i) / stream.mix_rate
+		var env := exp(-t * (48.0 if kind == "strong" else 34.0))
+		var freq := 96.0 if kind == "strong" else (430.0 if kind == "water" else 210.0)
+		var wave := rng.randf_range(-1.0, 1.0) * 0.58 + sin(TAU * freq * t) * 0.42
+		var sample := int(clampf(wave * env * 0.7, -1.0, 1.0) * 32767.0)
+		samples.encode_s16(i * 2, sample)
+	stream.data = samples
+	return stream

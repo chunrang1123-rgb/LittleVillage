@@ -408,6 +408,49 @@ func skill_harvest(target: int, success: bool) -> String:
 		result += " Skill bonus +1!"
 	return result
 
+# The contextual interaction uses the same underlying operation as an
+# explicitly selected tool. Ongoing work has no second tool action.
+func contextual_tool(target: int) -> String:
+	if target >= 0 and target < PLOT_COUNT:
+		match crop_states[target]:
+			CropState.EMPTY: return "seed"
+			CropState.PLANTED: return "water"
+			CropState.RIPE: return "sickle"
+		return "hand"
+	if target == 8 or target == 9:
+		match tree_states[target - 8]:
+			TreeState.EMPTY: return "sapling"
+			TreeState.MATURE: return "axe"
+		return "hand"
+	if target == 7 or LIVESTOCK.has(target):
+		if not animal_owned(target):
+			return "build"
+		match animal_state(target):
+			CowState.HUNGRY: return "feed"
+			CowState.READY: return "collect"
+		return "hand"
+	match target:
+		6: return "mill"
+		10: return "compost" if compost_built else "build"
+		11: return "hand" if barn_upgraded else "build"
+	# The farm world handles market, sleep, and mine entry separately.
+	return "hand"
+
+func use_tool(tool: String, target: int) -> String:
+	# Contextual hand uses the legacy interaction, whereas a selected tool
+	# may only perform its one permitted state transition. In particular,
+	# stale tools can never harvest, plant, feed, buy or build accidentally.
+	match tool:
+		"": return "Select a tool first."
+		"hand": return perform_action(target)
+		"fertilizer": return fertilize_plot(target)
+		"pickaxe": return "Use the pickaxe on a mine vein."
+		"seed", "water", "sickle", "feed", "collect", "axe", "sapling", "mill", "compost", "build":
+			if contextual_tool(target) == tool:
+				return perform_action(target)
+			return "This tool cannot be used here right now."
+	return "Unknown tool."
+
 func perform_action(target: int) -> String:
 	return _perform_action(target, 0)
 

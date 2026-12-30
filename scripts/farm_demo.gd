@@ -2,6 +2,9 @@ extends Node2D
 ## Farm presentation and input. Authoritative single-player simulation lives in GameState.
 ## All art is original, drawn with pixel-aligned primitives.
 
+const Toolbelt = preload("res://scripts/toolbelt.gd")
+const ToolbeltView = preload("res://scripts/toolbelt_view.gd")
+const ImpactFX = preload("res://scripts/impact_fx.gd")
 const MineView = preload("res://scripts/mine_view.gd")
 const MINE_GATE := Vector2(610, 212)
 var mine_view: Control
@@ -40,6 +43,13 @@ const FENCES := [
 const POND := Rect2(650, 250, 184, 126)
 const TREES := [Vector2(114, 156), Vector2(192, 240), Vector2(101, 342), Vector2(232, 101), Vector2(582, 123), Vector2(745, 142), Vector2(866, 190), Vector2(865, 440), Vector2(743, 508), Vector2(166, 512), Vector2(306, 530), Vector2(527, 532)]
 var state := GameState.new()
+var toolbelt := Toolbelt.new()
+var toolbelt_view: Control
+var impact: ImpactFX
+var title_screen: Control
+var title_notice: Label
+var zoom_target := 1.0
+var move_velocity := Vector2.ZERO
 var player := START_POSITION
 var facing := Vector2.DOWN
 var walking := false
@@ -60,7 +70,7 @@ var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
 var hud_message: Label
-var message := "Welcome! J opens your farm book in Korean. Ranch expansion is east."
+var message := "작은 마을에 오신 것을 환영합니다. J로 농장 수첩을 열 수 있어요."
 var message_time := 4.0
 
 func _ready() -> void:
@@ -80,44 +90,100 @@ func _ready() -> void:
 	camera.limit_bottom = int(MAP.y)
 	add_child(camera)
 	camera.make_current()
+	impact = ImpactFX.new()
+	add_child(impact)
+	if DisplayServer.get_name() != "headless":
+		toolbelt.load_layout()
 	_make_hud()
 	_setup_music()
 	_update_hud()
 	# First-time orientation is modal only in a real interactive window.
 	if DisplayServer.get_name() != "headless" and not "--self-test" in OS.get_cmdline_user_args():
-		_open_book(0)
+		title_screen.show()
 	if "--self-test" in OS.get_cmdline_user_args():
 		_run_self_test.call_deferred()
 
 func _physics_process(delta: float) -> void:
-	if guide_panel.visible or book.visible or challenge.visible or mine_view.visible:
+	if _modal_open():
 		walking = false
+		move_velocity = Vector2.ZERO
+		impact.advance(delta)
+		camera.offset = Vector2.ZERO
+		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible)
 		_update_hud()
 		queue_redraw()
 		return
+	toolbelt_view.show()
 	var direction := Vector2(
 		int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
 		int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 	)
-	walking = direction.length_squared() > 0.0
-	if walking:
+	if direction.length_squared() > 0.0:
 		direction = direction.normalized()
 		facing = direction
-		var speed := RUN_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED
-		var next := _move_with_collision(player, direction * speed * delta)
-		if next != player:
-			walk_phase += delta * 13.0
-		player = next
+	var speed := RUN_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED
+	move_velocity = move_velocity.move_toward(direction * speed, delta * 1150.0)
+	var next := _move_with_collision(player, move_velocity * delta)
+	walking = next.distance_squared_to(player) > 0.001
+	if walking:
+		walk_phase += delta * (16.0 if speed == RUN_SPEED else 12.0)
 	else:
 		walk_phase = 0.0
+	player = next
 	state.tick(delta)
 	ambience_phase = fmod(ambience_phase + delta, 3600.0)
 	message_time = maxf(0.0, message_time - delta)
 	camera.position = player.round()
+	impact.advance(delta)
+	camera.offset = impact.shake()
+	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom_target, minf(1.0, delta * 12.0))
 	_update_hud()
 	queue_redraw()
 
+func _modal_open() -> bool:
+	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or toolbelt_view.editor_open
+
 func _input(event: InputEvent) -> void:
+	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
+		return
+	if title_screen.visible:
+		if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.physical_keycode == KEY_ENTER):
+			_start_from_title(false)
+			get_viewport().set_input_as_handled()
+		return
+	if not (guide_panel.visible or book.visible or challenge.visible):
+		if event is InputEventKey and event.pressed and not event.echo:
+			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if toolbelt_view.handle_key(hotkey):
+				toolbelt_view.refresh()
+				get_viewport().set_input_as_handled()
+				return
+			if toolbelt_view.editor_open:
+				get_viewport().set_input_as_handled()
+				return
+			if hotkey in [KEY_EQUAL, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT]:
+				_adjust_zoom(1 if hotkey in [KEY_EQUAL, KEY_KP_ADD] else -1)
+				get_viewport().set_input_as_handled()
+				return
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT and toolbelt_view.handle_click(event.position):
+				toolbelt_view.refresh()
+				get_viewport().set_input_as_handled()
+				return
+			if toolbelt_view.editor_open:
+				get_viewport().set_input_as_handled()
+				return
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_adjust_zoom(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+				get_viewport().set_input_as_handled()
+				return
+			if event.button_index == MOUSE_BUTTON_LEFT and event.position.y > 97 and event.position.y < 258:
+				# Only a clicked nearby station is actionable; a UI click cannot spend stock.
+				var target := _target_at(get_global_transform_with_canvas().affine_inverse() * event.position)
+				if target >= 0 and target == _target():
+					_use_selected()
+					get_viewport().set_input_as_handled()
+					return
 	if book == null or challenge == null or mine_view == null or mine_view.visible or challenge.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
@@ -188,7 +254,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible or challenge.visible or mine_view.visible:
+	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or toolbelt_view.editor_open:
 		return
 	if key == KEY_I:
 		guide_panel.visible = not guide_panel.visible
@@ -199,6 +265,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match key:
 		KEY_E:
 			_interact()
+		KEY_R:
+			_use_selected()
 		KEY_F:
 			_fertilize()
 		KEY_SPACE:
@@ -230,6 +298,7 @@ func _load_game(path: String = "") -> bool:
 	var blocked := _is_blocked(restored_position)
 	player = START_POSITION if blocked else restored_position
 	walking = false
+	move_velocity = Vector2.ZERO
 	walk_phase = 0.0
 	camera.position = player.round()
 	camera.reset_smoothing()
@@ -290,6 +359,43 @@ func _target_at(at: Vector2) -> int:
 func _target() -> int:
 	return _target_at(player)
 
+func _adjust_zoom(direction: int) -> void:
+	zoom_target = clampf(zoom_target + float(direction) * 0.15, 0.85, 1.6)
+
+func _use_selected() -> void:
+	var target := _target()
+	var tool: String = toolbelt.selected_tool()
+	if tool == "hand":
+		_interact()
+		return
+	_apply_work(target, tool, false)
+
+func _apply_work(target: int, tool: String, contextual: bool) -> void:
+	var before: Dictionary = state.snapshot()
+	var was_owned: bool = state.animal_owned(target) if target >= 12 else false
+	var result: String = state.perform_action(target) if contextual else state.use_tool(tool, target)
+	var localized := {
+		"Select a tool first.": "도구를 먼저 선택하세요.",
+		"This tool cannot be used here right now.": "지금은 이곳에서 해당 도구를 사용할 수 없어요.",
+		"Use the pickaxe on a mine vein.": "곡괭이는 광산의 광맥에서 사용하세요.",
+		"Unknown tool.": "알 수 없는 도구입니다."
+	}
+	_notify(localized.get(result, result))
+	if before != state.snapshot() and target >= 0 and target < TARGET_POINTS.size():
+		_play_work_effect(target, tool)
+	# Never strand a player if a newly built pen appears beneath them.
+	if target >= 12 and target <= 18 and not was_owned and state.animal_owned(target) and _is_blocked(player):
+		player = TARGET_POINTS[target]
+		camera.position = player.round()
+
+func _play_work_effect(target: int, tool: String) -> void:
+	var at: Vector2 = TARGET_POINTS[target]
+	var direction := at - player
+	if direction.length_squared() > 1.0:
+		facing = direction.normalized()
+	impact.strike(at, tool)
+	queue_redraw()
+
 func _interact() -> void:
 	var target := _target()
 	if target == 20:
@@ -302,12 +408,7 @@ func _interact() -> void:
 	if target == 19:
 		_notify(state.sleep_until_morning())
 		return
-	var was_owned: bool = state.animal_owned(target) if target >= 12 else false
-	_notify(state.perform_action(target))
-	# Never strand a player if a newly built pen's rail appears beneath them.
-	if target >= 12 and not was_owned and state.animal_owned(target) and _is_blocked(player):
-		player = TARGET_POINTS[target]
-		camera.position = player.round()
+	_apply_work(target, state.contextual_tool(target), true)
 
 func _start_challenge() -> void:
 	if challenge.visible or challenge_target >= 0 or not state.harvest_ready(_target()):
@@ -334,7 +435,11 @@ func _challenge_completed(success: bool) -> void:
 	if target < 0:
 		return
 	if target == _target() and state.harvest_ready(target):
+		var tool: String = state.contextual_tool(target)
+		var before: Dictionary = state.snapshot()
 		_notify(state.skill_harvest(target, success))
+		if before != state.snapshot():
+			_play_work_effect(target, tool)
 	else:
 		_notify("Harvest no longer available.")
 	_update_hud()
@@ -347,7 +452,7 @@ func _challenge_cancelled() -> void:
 	queue_redraw()
 
 func _fertilize() -> void:
-	_notify(state.fertilize_plot(_target()))
+	_apply_work(_target(), "fertilizer", false)
 
 func _notify(text: String) -> void:
 	message = text
@@ -358,10 +463,16 @@ func _make_hud() -> void:
 	add_child(layer)
 	var root := Control.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
+	font.allow_system_fallback = true
+	var hud_theme := Theme.new()
+	hud_theme.default_font = font
+	root.theme = hud_theme
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.8")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.9")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
@@ -369,7 +480,7 @@ func _make_hud() -> void:
 	hud_stats = _label(root, Vector2(23, 29), 11, Color("#f7e7af"), "")
 	hud_materials = _label(root, Vector2(23, 45), 11, Color("#f7e7af"), "")
 	hud_livestock = _label(root, Vector2(23, 61), 11, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD/Arrows Move | Shift Run | E Act | Space Skill | F Fertilize | K/L Save/Load | I Guide | J Book | Esc | M Music")
+	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD 이동 · Shift 달리기 · E 상호작용 · R 도구 · Space 숙련 · J 수첩 · 휠 확대/축소")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_action.size.x = 594.0
@@ -377,6 +488,9 @@ func _make_hud() -> void:
 	hud_message = _label(root, Vector2(23, 329), 10, Color("#bde3b3"), "")
 	hud_message.size.x = 594.0
 	hud_message.clip_text = true
+	toolbelt_view = ToolbeltView.new()
+	root.add_child(toolbelt_view)
+	toolbelt_view.setup(toolbelt)
 	_make_guide(root)
 	book = FarmBook.new()
 	root.add_child(book)
@@ -393,6 +507,46 @@ func _make_hud() -> void:
 	mine_view = MineView.new()
 	root.add_child(mine_view)
 	mine_view.returned.connect(_returned_from_mine)
+	mine_view.set_toolbelt(toolbelt)
+	_make_title(root)
+
+func _make_title(root: Control) -> void:
+	title_screen = Control.new()
+	title_screen.mouse_filter = Control.MOUSE_FILTER_STOP
+	title_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(title_screen)
+	_panel(title_screen, Rect2(0, 0, 640, 360), Color(0.07, 0.13, 0.11, 0.70), Color("#365b41"))
+	_panel(title_screen, Rect2(126, 63, 388, 235), Color("#263d30"), Color("#e2c17b"))
+	var heading := _label(title_screen, Vector2(145, 86), 35, Color("#ffe0a0"), "LittleVillage")
+	heading.size.x = 350
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var subtitle := _label(title_screen, Vector2(145, 132), 14, Color("#c9e6b5"), "숲과 들판, 나만의 작은 마을")
+	subtitle.size.x = 350
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for i in range(3):
+		var button := Button.new()
+		button.position = Vector2(215, 165 + i * 32)
+		button.size = Vector2(210, 27)
+		button.text = ["새로 시작", "이어 하기", "종료"][i]
+		button.focus_mode = Control.FOCUS_NONE
+		if i == 2:
+			button.pressed.connect(func(): get_tree().quit())
+		else:
+			button.pressed.connect(_start_from_title.bind(i == 1))
+		title_screen.add_child(button)
+	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "개발 체험판 · v0.0.9")
+	title_notice.size.x = 350
+	title_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_screen.hide()
+
+func _start_from_title(continue_game: bool) -> void:
+	if continue_game and not _load_game():
+		title_notice.text = "저장된 게임을 불러올 수 없습니다."
+		return
+	title_screen.hide()
+	toolbelt_view.show()
+	if not continue_game:
+		_open_book(0)
 
 func _returned_from_mine() -> void:
 	_notify("Mine trip ended. J: Workshop   |   K: Save your haul")
@@ -452,17 +606,17 @@ func _stock(id: String) -> String:
 
 func _update_hud() -> void:
 	hud_clock.text = "%s %d  |  %s  |  %s" % [state.season_name(), state.season_day(), state.weather_name(), state.time_text()]
-	hud_stats.text = "Coins %s  Seeds %s  Carrots %s  Feed %s  Manure %s  Compost %s  Saplings %s  Wood %s" % [_quantity(state.coins), _stock("carrot_seed"), _stock("carrot"), _stock("feed"), _stock("manure"), _stock("compost"), _stock("sapling"), _stock("wood")]
-	hud_materials.text = "Milk %s       Eggs %s       Wool %s       Goat milk %s" % [_stock("milk"), _stock("egg"), _stock("wool"), _stock("goat_milk")]
-	hud_livestock.text = "Duck eggs %s       Angora wool %s       Alpaca fiber %s       Truffle %s" % [_stock("duck_egg"), _stock("angora_wool"), _stock("alpaca_fiber"), _stock("truffle")]
+	hud_stats.text = "코인 %s  씨앗 %s  당근 %s  사료 %s  분뇨 %s  퇴비 %s  묘목 %s  목재 %s" % [_quantity(state.coins), _stock("carrot_seed"), _stock("carrot"), _stock("feed"), _stock("manure"), _stock("compost"), _stock("sapling"), _stock("wood")]
+	hud_materials.text = "우유 %s      달걀 %s      양털 %s      염소젖 %s" % [_stock("milk"), _stock("egg"), _stock("wool"), _stock("goat_milk")]
+	hud_livestock.text = "오리알 %s      앙고라털 %s      알파카털 %s      트러플 %s" % [_stock("duck_egg"), _stock("angora_wool"), _stock("alpaca_fiber"), _stock("truffle")]
 	var target := _target()
-	hud_action.text = "E: Sleep until tomorrow morning" if target == 19 else (state.action_hint(target) if target >= 0 else "Mine: north of Market  |  Ranch: east  |  J: Workshop")
+	hud_action.text = "E: Sleep until tomorrow morning" if target == 19 else (state.action_hint(target) if target >= 0 else "광산: 판매소 북쪽 · 목장: 동쪽 · J: 공방 수첩")
 	if target == 20:
-		hud_action.text = "E: Enter mine  |  Food: carrots / milk  |  Combat optional"
+		hud_action.text = "E: 광산 입장 · 회복 물품: 당근 / 우유 · 전투는 선택"
 	elif target == 5:
-		hud_action.text = "E: Market - choose goods and quantities to sell"
+		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
 	elif state.harvest_ready(target):
-		hud_action.text += "  |  Space: Skill harvest (+1 bonus)"
+		hud_action.text += "  |  Space: 숙련 수확 (+1)"
 	hud_message.text = message if message_time > 0.0 else "Carrots > Feed > Animals > Manure > Compost > Crops  |  Wood > Pens / Bin / Barn"
 
 # Pixel-art primitives
@@ -1097,6 +1251,8 @@ func _draw_tree(p: Vector2) -> void:
 
 func _draw_player(p: Vector2) -> void:
 	var step := roundi(sin(walk_phase) * 2.0) if walking else 0
+	var side := absf(facing.x) >= absf(facing.y)
+	var sign_x := 1 if facing.x >= 0 else -1
 	_at(p, -8, -3, 16, 4, "#608d51")
 	_at(p, -6, -10 + step, 5, 9, "#334e55")
 	_at(p, 1, -10 - step, 5, 9, "#334e55")
@@ -1110,9 +1266,28 @@ func _draw_player(p: Vector2) -> void:
 	_at(p, -7, -32, 14, 6, "#704e39")
 	_at(p, -10, -31, 20, 3, "#e1bc61")
 	_at(p, -7, -36, 14, 6, "#c99a4f")
-	if facing.y >= 0.0:
+	if side:
+		_at(p, -7 if sign_x > 0 else 2, -28, 5, 9, "#704e39")
+		_at(p, 3 if sign_x > 0 else -5, -25, 2, 2, "#403731")
+		_at(p, 5 if sign_x > 0 else -7, -23, 2, 3, "#edc398")
+	elif facing.y >= 0.0:
 		_at(p, -4, -25, 2, 2, "#403731")
 		_at(p, 2, -25, 2, 2, "#403731")
+		_at(p, -1, -22, 2, 1, "#a66e54")
+	else:
+		_at(p, -6, -29, 12, 10, "#704e39")
+		_at(p, -4, -22, 8, 4, "#95674b")
+	if impact != null and impact.remaining > 0.0:
+		var phase := 1.0 - impact.remaining / ImpactFX.DURATION
+		var aim := facing.angle()
+		var arm := Vector2.from_angle(aim + lerpf(-0.9, 0.8, phase)) * 13.0
+		var shoulder := p - Vector2(0, 15)
+		draw_line(shoulder, shoulder + arm, Color("#956c46"), 3.0)
+		if impact.tool in ["axe", "sickle", "build", "pickaxe"]:
+			var perp := arm.normalized().orthogonal() * 4.0
+			draw_line(shoulder + arm - perp, shoulder + arm + perp, Color("#e3dfc5"), 3.0)
+		elif impact.tool == "water":
+			draw_rect(Rect2(shoulder + arm - Vector2(3, 3), Vector2(6, 6)), Color("#73b3c5"))
 
 func _targets_accessible() -> bool:
 	# Walk a coarse 8-pixel grid through the actual collision map. Each
