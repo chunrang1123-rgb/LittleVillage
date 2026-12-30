@@ -93,6 +93,23 @@ func _run() -> void:
 		_press(world, KEY_E)
 		if state.day != old_day + 1 or state.minute_of_day != 360:
 			failures.append("E at home did not advance day to 06:00")
+	# Import must make the original looping soundtrack available; the
+	# headless driver intentionally does not physically play it.
+	var audio_player: AudioStreamPlayer = world.get("music")
+	if audio_player == null or not audio_player.stream is AudioStreamOggVorbis:
+		failures.append("game music asset did not import")
+	elif not audio_player.stream.loop or absf(audio_player.stream.get_length() - 32.0) > 0.5:
+		failures.append("game music duration/loop not configured")
+	var music_before: bool = world.get("music_enabled")
+	var music_event := InputEventKey.new()
+	music_event.physical_keycode = KEY_M
+	music_event.pressed = true
+	world.call("_input", music_event)
+	if bool(world.get("music_enabled")) == music_before:
+		failures.append("M did not change music toggle")
+	world.call("_input", music_event)
+	if bool(world.get("music_enabled")) != music_before:
+		failures.append("M did not restore music toggle")
 	if failures.is_empty():
 		print("ACCESSIBILITY TEST PASS: reached all %d targets via collision-safe path (%d reachable grid samples), E/F dispatch, every livestock pen and repeat-key guard." % [EXPECTED_TARGETS, seen.size()])
 		quit(0)

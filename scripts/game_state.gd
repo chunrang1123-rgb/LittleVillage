@@ -186,7 +186,7 @@ func _animal_hint(target: int) -> String:
 		CowState.READY: return "E  %s %s + manure" % [spec.verb.capitalize(), spec.label]
 	return "Invalid livestock state."
 
-func _animal_action(target: int) -> String:
+func _animal_action(target: int, bonus: int = 0) -> String:
 	var spec: Dictionary = LIVESTOCK[target]
 	var entry: Dictionary = _livestock[str(target)]
 	if not entry.owned:
@@ -206,7 +206,7 @@ func _animal_action(target: int) -> String:
 			return "%s is resting." % spec.name
 		CowState.READY:
 			var product: String = spec.product
-			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0)
+			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus
 			var manure_count: int = spec.manure
 			if not _exchange({}, {product: quantity, MANURE_ID: manure_count}):
 				return "%s or manure inventory is full." % spec.label.capitalize()
@@ -282,7 +282,7 @@ func action_hint(target: int) -> String:
 		4:
 			return "E  Buy carrot seed (%d coins)" % SEED_PRICE
 		5:
-			return "E  Sell crops / livestock products / wood"
+			return "E  Open market - choose goods"
 		6:
 			return "E  Mill 1 carrot into 2 feed"
 		7:
@@ -326,11 +326,67 @@ func fertilize_plot(index: int) -> String:
 	fertilized[index] = true
 	return "Crop fertilized! It will yield 2 carrots."
 
+# A detached catalog shared by selective and legacy sell-all transactions.
+func sale_prices() -> Dictionary:
+	var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}
+	for id in SPECIAL_CROPS:
+		prices[id] = SPECIAL_CROPS[id]
+	for spec in LIVESTOCK.values():
+		prices[spec.product] = int(spec.price)
+	return prices
+
+func sell_goods(request: Dictionary) -> String:
+	if request.is_empty():
+		return "Harvest crops, livestock products or wood before selling."
+	var prices := sale_prices()
+	var sale: Dictionary = {}
+	var earned := 0
+	for raw_id in request:
+		if typeof(raw_id) != TYPE_STRING or not prices.has(raw_id):
+			return "Only harvested products and wood can be sold."
+		var id: String = raw_id
+		if not _whole_in_range(request[id], 1, MAX_ITEM_COUNT):
+			return "Enter a positive whole sale quantity."
+		var quantity := int(request[id])
+		if quantity > item_count(id):
+			return "Not enough %s to sell." % id.replace("_", " ")
+		var price: int = prices[id]
+		var value := quantity * price
+		# Bound arithmetic before addition, independent of dictionary ordering.
+		if coins > MAX_COINS - earned - value:
+			return "Coin limit reached."
+		earned += value
+		sale[id] = quantity
+	if not _exchange(sale, {}):
+		return "Sale could not be completed."
+	coins += earned
+	return "Sold goods! +" + str(earned) + " coins."
+
+func harvest_ready(target: int) -> bool:
+	if target >= 0 and target < PLOT_COUNT:
+		return crop_states[target] == CropState.RIPE
+	if target == 8 or target == 9:
+		return tree_states[target - 8] == TreeState.MATURE
+	return animal_owned(target) and animal_state(target) == CowState.READY
+
+func skill_harvest(target: int, success: bool) -> String:
+	# A skill challenge only claims an already available harvest. A stale
+	# completion event must never plant, feed, build or buy anything.
+	if not harvest_ready(target):
+		return "Harvest is not ready."
+	var result := _perform_action(target, 1 if success else 0)
+	if success and not harvest_ready(target):
+		result += " Skill bonus +1!"
+	return result
+
 func perform_action(target: int) -> String:
+	return _perform_action(target, 0)
+
+func _perform_action(target: int, bonus: int) -> String:
 	# 0..3 plots; 4 seeds; 5 sale; 6 feed mill; 7 cow; 8..9 trees;
 	# 10 compost bin; 11 barn; 12..18 livestock. Provisional balance.
 	if LIVESTOCK.has(target):
-		return _animal_action(target)
+		return _animal_action(target, bonus)
 	if target < 0 or target > 11:
 		return "Approach a farm activity."
 	if target == 4:
@@ -342,26 +398,11 @@ func perform_action(target: int) -> String:
 		return "Bought 1 carrot seed."
 	if target == 5:
 		var sale: Dictionary = {}
-		var earned := 0
-		var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE}
-		for id in SPECIAL_CROPS:
-			prices[id] = SPECIAL_CROPS[id]
-		for spec in LIVESTOCK.values():
-			prices[spec.product] = int(spec.price)
-		for id in prices:
+		for id in sale_prices():
 			var count := item_count(id)
 			if count > 0:
 				sale[id] = count
-				var price: int = prices[id]
-				earned += count * price
-		if earned == 0:
-			return "Harvest crops, livestock products or wood before selling."
-		if coins > MAX_COINS - earned:
-			return "Coin limit reached."
-		if not _exchange(sale, {}):
-			return "Sale could not be completed."
-		coins += earned
-		return "Sold goods! +" + str(earned) + " coins."
+		return sell_goods(sale)
 	if target == 6:
 		if item_count(CROP_ID) < 1:
 			return "You need 1 carrot to make feed."
@@ -379,7 +420,7 @@ func perform_action(target: int) -> String:
 			CowState.PROCESSING:
 				return "Cow is resting."
 			CowState.READY:
-				var milk_count := 2 if barn_upgraded else 1
+				var milk_count := (2 if barn_upgraded else 1) + bonus
 				if not _exchange({}, {MILK_ID: milk_count, MANURE_ID: 1}):
 					return "Milk or manure inventory is full."
 				cow_state = CowState.HUNGRY
@@ -398,11 +439,12 @@ func perform_action(target: int) -> String:
 			TreeState.GROWING:
 				return "Tree is growing."
 			TreeState.MATURE:
-				if not _exchange({}, {WOOD_ID: 2, SAPLING_ID: 1}):
+				var wood_count := 2 + bonus
+				if not _exchange({}, {WOOD_ID: wood_count, SAPLING_ID: 1}):
 					return "Wood or sapling inventory is full."
 				tree_states[index] = TreeState.EMPTY
 				tree_timers[index] = 0.0
-				return "Harvested 2 wood and 1 sapling."
+				return "Harvested %d wood and 1 sapling." % wood_count
 		return "Invalid tree state."
 	if target == 10:
 		if not compost_built:
@@ -439,7 +481,7 @@ func perform_action(target: int) -> String:
 		CropState.WATERED:
 			return "Growing. Give it a moment."
 		CropState.RIPE:
-			var yield_count := 2 if fertilized[target] else 1
+			var yield_count := (2 if fertilized[target] else 1) + bonus
 			var special := _special_crop_id()
 			var harvest := {CROP_ID: yield_count}
 			if not special.is_empty():

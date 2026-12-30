@@ -9,6 +9,7 @@ const REACH := 36.0
 const GameState = preload("res://scripts/game_state.gd")
 const SaveStore = preload("res://scripts/save_store.gd")
 const FarmBook = preload("res://scripts/farm_book.gd")
+const WorkChallenge = preload("res://scripts/work_challenge.gd")
 const START_POSITION := Vector2(494, 358)
 const PLOTS := [Vector2(424, 280), Vector2(472, 280), Vector2(424, 328), Vector2(472, 328)]
 const SELL := Vector2(572, 332)
@@ -47,6 +48,8 @@ var hud_materials: Label
 var hud_livestock: Label
 var guide_panel: Control
 var book: Control
+var challenge: Control
+var challenge_target := -1
 var ambience_phase := 0.0
 var music: AudioStreamPlayer
 var music_enabled := true
@@ -79,12 +82,12 @@ func _ready() -> void:
 	_update_hud()
 	# First-time orientation is modal only in a real interactive window.
 	if DisplayServer.get_name() != "headless" and not "--self-test" in OS.get_cmdline_user_args():
-		book.open_book(state, 0)
+		_open_book(0)
 	if "--self-test" in OS.get_cmdline_user_args():
 		_run_self_test.call_deferred()
 
 func _physics_process(delta: float) -> void:
-	if guide_panel.visible or book.visible:
+	if guide_panel.visible or book.visible or challenge.visible:
 		walking = false
 		_update_hud()
 		queue_redraw()
@@ -112,7 +115,7 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
-	if book == null or not event is InputEventKey or not event.pressed or event.echo:
+	if book == null or challenge == null or challenge.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	if key == KEY_M:
@@ -127,7 +130,7 @@ func _input(event: InputEvent) -> void:
 		guide_panel.hide()
 	else:
 		guide_panel.hide()
-		book.open_book(state, 4 if key == KEY_ESCAPE else 0)
+		_open_book(4 if key == KEY_ESCAPE else 0)
 		walking = false
 	get_viewport().set_input_as_handled()
 
@@ -152,6 +155,11 @@ func _toggle_music() -> void:
 	if book.visible:
 		book.set_notice("배경음악 켜짐" if music_enabled else "배경음악 꺼짐")
 
+func _open_book(page: int) -> void:
+	book.set_market_allowed(_target() == 5)
+	book.open_book(state, page)
+	walking = false
+
 func _close_book() -> void:
 	book.close_book()
 	_update_hud()
@@ -161,8 +169,15 @@ func _book_save(path: String = "") -> void:
 	var ok := _save_game(path)
 	book.set_notice("저장했습니다." if ok else message)
 
+func _book_quit() -> void:
+	if _save_game():
+		get_tree().quit()
+	else:
+		book.set_notice("저장 실패: " + message)
+
 func _book_load(path: String = "") -> void:
 	var ok := _load_game(path)
+	book.set_market_allowed(_target() == 5)
 	book.refresh()
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
@@ -170,7 +185,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible:
+	if book.visible or challenge.visible:
 		return
 	if key == KEY_I:
 		guide_panel.visible = not guide_panel.visible
@@ -183,6 +198,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_interact()
 		KEY_F:
 			_fertilize()
+		KEY_SPACE:
+			_start_challenge()
 		KEY_K:
 			_save_game()
 		KEY_L:
@@ -272,6 +289,9 @@ func _target() -> int:
 
 func _interact() -> void:
 	var target := _target()
+	if target == 5:
+		_open_book(5)
+		return
 	if target == 19:
 		_notify(state.sleep_until_morning())
 		return
@@ -281,6 +301,43 @@ func _interact() -> void:
 	if target >= 12 and not was_owned and state.animal_owned(target) and _is_blocked(player):
 		player = TARGET_POINTS[target]
 		camera.position = player.round()
+
+func _start_challenge() -> void:
+	if challenge.visible or challenge_target >= 0 or not state.harvest_ready(_target()):
+		return
+	var target := _target()
+	var kind := ""
+	if target >= 0 and target < 4:
+		kind = "crop"
+	elif target == 7 or (target >= 12 and target <= 18):
+		kind = "animal"
+	elif target == 8 or target == 9:
+		kind = "forest"
+	if kind.is_empty():
+		return
+	challenge_target = target
+	walking = false
+	challenge.start_challenge(kind)
+
+func _challenge_completed(success: bool) -> void:
+	# Consume the pending target before awarding anything; duplicate callbacks
+	# are harmless, and an interrupted or moved player cannot harvest remotely.
+	var target := challenge_target
+	challenge_target = -1
+	if target < 0:
+		return
+	if target == _target() and state.harvest_ready(target):
+		_notify(state.skill_harvest(target, success))
+	else:
+		_notify("Harvest no longer available.")
+	_update_hud()
+	queue_redraw()
+
+func _challenge_cancelled() -> void:
+	challenge_target = -1
+	_notify("Skill harvest cancelled. Use E or try again with Space.")
+	_update_hud()
+	queue_redraw()
 
 func _fertilize() -> void:
 	_notify(state.fertilize_plot(_target()))
@@ -297,7 +354,7 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.6")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.0.7")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
@@ -305,7 +362,7 @@ func _make_hud() -> void:
 	hud_stats = _label(root, Vector2(23, 29), 11, Color("#f7e7af"), "")
 	hud_materials = _label(root, Vector2(23, 45), 11, Color("#f7e7af"), "")
 	hud_livestock = _label(root, Vector2(23, 61), 11, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD/Arrows Move | Shift Run | E Interact | F Fertilize | K/L Save/Load | I Guide | J Book | Esc Menu | M Music")
+	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD/Arrows Move | Shift Run | E Act | Space Skill | F Fertilize | K/L Save/Load | I Guide | J Book | Esc | M Music")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_action.size.x = 594.0
@@ -321,6 +378,11 @@ func _make_hud() -> void:
 	book.load_requested.connect(_book_load)
 	book.toast_requested.connect(_notify)
 	book.music_toggle_requested.connect(_toggle_music)
+	book.quit_requested.connect(_book_quit)
+	challenge = WorkChallenge.new()
+	root.add_child(challenge)
+	challenge.completed.connect(_challenge_completed)
+	challenge.cancelled.connect(_challenge_cancelled)
 
 func _make_guide(root: Control) -> void:
 	guide_panel = Control.new()
@@ -328,14 +390,14 @@ func _make_guide(root: Control) -> void:
 	root.add_child(guide_panel)
 	_panel(guide_panel, Rect2(83, 101, 474, 198), Color("#243c32"), Color("#b0b789"))
 	_label(guide_panel, Vector2(100, 109), 16, Color("#f7e7af"), "ONE FARM, THREE CONNECTED INDUSTRIES")
-	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "1  FARM: Plant, water and harvest carrots (E).")
+	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "1  FARM: Plant, water, harvest (E); Space for skill harvest.")
 	_label(guide_panel, Vector2(100, 151), 12, Color("#c6e5a3"), "2  FEED MILL: Turn carrots into animal feed (E).")
 	_label(guide_panel, Vector2(100, 169), 12, Color("#f7e7af"), "3  COW + EAST RANCH: Follow Ranch signs. Chicken is owned.")
 	_label(guide_panel, Vector2(100, 187), 12, Color("#f7e7af"), "4  PENS: Build locked pens (E), then feed, wait, collect (E).")
 	_label(guide_panel, Vector2(100, 205), 12, Color("#bde3b3"), "5  FOREST: Plant saplings, grow trees, harvest wood (E).")
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "6  BIN: Build with wood; turn manure into compost (E).")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "7  FARM / BARN: Fertilize (F), upgrade all yields with wood.")
-	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "8  SELL or complete orders (J); rest until morning at home (E).")
+	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "8  SELL (E): choose goods. J: orders. Rest at home (E).")
 	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I / Esc Close guide  |  J Farm book  |  Time paused while reading")
 	guide_panel.hide()
 
@@ -380,6 +442,10 @@ func _update_hud() -> void:
 	hud_livestock.text = "Duck eggs %s       Angora wool %s       Alpaca fiber %s       Truffle %s" % [_stock("duck_egg"), _stock("angora_wool"), _stock("alpaca_fiber"), _stock("truffle")]
 	var target := _target()
 	hud_action.text = "E: Sleep until tomorrow morning" if target == 19 else (state.action_hint(target) if target >= 0 else "Explore east or open J for inventory, orders and a farm guide.")
+	if target == 5:
+		hud_action.text = "E: Market - choose goods and quantities to sell"
+	elif state.harvest_ready(target):
+		hud_action.text += "  |  Space: Skill harvest (+1 bonus)"
 	hud_message.text = message if message_time > 0.0 else "Carrots > Feed > Animals > Manure > Compost > Crops  |  Wood > Pens / Bin / Barn"
 
 # Pixel-art primitives
@@ -856,7 +922,7 @@ func _station_label(p: Vector2, text: String, tint: String = "#fff1c0") -> void:
 func _draw_station_labels() -> void:
 	_station_label(SLEEP + Vector2(0, 12), "Home / Rest", "#ffe29a")
 	_station_label(SEEDS + Vector2(0, 12), "Seeds", "#c9ea9d")
-	_station_label(SELL + Vector2(0, 12), "Sell", "#ffcd8f")
+	_station_label(SELL + Vector2(0, 12), "Market", "#ffcd8f")
 	_station_label(FEED + Vector2(0, 12), "Feed mill")
 	_station_label(COW + Vector2(0, 10), "Cow - " + ["Hungry", "Fed", "Ready"][clampi(state.cow_state, 0, 2)])
 	_station_label(BARN_STATION + Vector2(0, -20), "Barn upgrade" if not state.barn_upgraded else "Barn upgraded")
@@ -1069,9 +1135,13 @@ func _run_self_test() -> void:
 		ok = ok and state.crop_states[i] == GameState.CropState.EMPTY and state.seeds == 0
 	ok = ok and state.carrots == 4
 	player = SELL
+	var market_snapshot: Dictionary = state.snapshot()
 	_interact()
+	ok = ok and book.visible and state.snapshot() == market_snapshot
+	_close_book()
+	state.perform_action(5)
 	ok = ok and state.coins == 80 and state.carrots == 0
-	_interact()
+	state.perform_action(5)
 	ok = ok and state.coins == 80
 	player = SEEDS
 	_interact()
@@ -1171,7 +1241,7 @@ func _run_self_test() -> void:
 	_interact()
 	ok = ok and state.item_count("wood") == 2 and state.item_count("sapling") == 2
 	player = SELL
-	_interact()
+	state.perform_action(5)
 	ok = ok and state.coins == 128 and state.carrots == 0 and state.item_count("milk") == 0 and state.item_count("wood") == 0
 	# Persist the expanded states through scene-level save/load, not just core serialization.
 	player = COMPOST
@@ -1256,7 +1326,7 @@ func _run_self_test() -> void:
 		ok = ok and state.item_count(info["product"]) == int(info["yield"])
 	ok = ok and state.item_count("manure") == 8
 	player = SELL
-	_interact()
+	state.perform_action(5)
 	ok = ok and state.coins == 192
 	for id in range(12, 19):
 		ok = ok and state.item_count(GameState.LIVESTOCK[id]["product"]) == 0
@@ -1274,7 +1344,7 @@ func _run_self_test() -> void:
 	_interact()
 	ok = ok and state.item_count("egg") == 3 and state.item_count("feed") == 0
 	player = SELL
-	_interact()
+	state.perform_action(5)
 	ok = ok and state.coins == 213
 	var i_event := InputEventKey.new()
 	i_event.physical_keycode = KEY_I
@@ -1322,6 +1392,65 @@ func _run_self_test() -> void:
 	ok = ok and book.visible
 	_input(esc_event)
 	ok = ok and not book.visible
+	# Optional challenge consumes only a ready target; pause and cancel are lossless.
+	state = GameState.new()
+	var space_event := InputEventKey.new()
+	space_event.physical_keycode = KEY_SPACE
+	space_event.pressed = true
+	player = PLOTS[0]
+	_unhandled_key_input(space_event)
+	ok = ok and not challenge.visible and challenge_target == -1
+	_interact()
+	_interact()
+	state.tick(GameState.GROW_SECONDS)
+	_unhandled_key_input(space_event)
+	ok = ok and challenge.visible and challenge_target == 0
+	var before_skill: Dictionary = state.snapshot()
+	_physics_process(2.0)
+	_unhandled_key_input(e_event)
+	_input(j_event)
+	ok = ok and not book.visible and state.snapshot() == before_skill and player == PLOTS[0]
+	challenge.close_challenge()
+	challenge.cancelled.emit()
+	ok = ok and challenge_target == -1 and state.snapshot() == before_skill
+	_unhandled_key_input(space_event)
+	ok = ok and challenge.visible
+	challenge.close_challenge()
+	challenge.completed.emit(true)
+	ok = ok and challenge_target == -1 and state.carrots == 2 and not state.harvest_ready(0)
+	challenge.completed.emit(true)
+	ok = ok and state.carrots == 2
+	# E stays the standard harvest path, and a failed skill grants base yield.
+	player = PLOTS[1]
+	_interact()
+	_interact()
+	state.tick(GameState.GROW_SECONDS)
+	_unhandled_key_input(space_event)
+	challenge.close_challenge()
+	challenge.completed.emit(false)
+	ok = ok and state.carrots == 3
+	player = FOREST_PLOTS[0]
+	_interact()
+	state.tick(GameState.TREE_SECONDS)
+	_unhandled_key_input(space_event)
+	ok = ok and challenge.visible and challenge_target == 8
+	challenge.close_challenge()
+	challenge.completed.emit(true)
+	ok = ok and state.item_count("wood") == 3
+	player = FEED
+	_interact()
+	player = COW
+	_interact()
+	state.tick(GameState.COW_SECONDS)
+	_unhandled_key_input(space_event)
+	ok = ok and challenge.visible and challenge_target == 7
+	challenge.close_challenge()
+	challenge.completed.emit(true)
+	ok = ok and state.item_count("milk") == 2 and state.item_count("manure") == 1
+	player = SELL
+	_unhandled_key_input(e_event)
+	ok = ok and book.visible and state.item_count("milk") == 2 and state.item_count("wood") == 3
+	_close_book()
 	# Verify the longest legitimate stock-display counts fit at 640x360.
 	state = GameState.new()
 	state.coins = GameState.MAX_COINS
@@ -1337,7 +1466,7 @@ func _run_self_test() -> void:
 		if FileAccess.file_exists(cleanup_path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
 	if ok:
-		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 20 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, cottage sleep, book input pause, save/load handlers and signals, maximum stock HUD width.")
+		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 20 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, cottage sleep, book input pause, save/load handlers and signals, optional skill harvest pause/cancel/success/failure for crops, animal and tree, market open without auto sale, maximum stock HUD width.")
 		get_tree().quit(0)
 	else:
 		push_error("LittleVillage integration self-test FAILED.")

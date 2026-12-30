@@ -5,6 +5,7 @@ const State = preload("res://scripts/game_state.gd")
 const Book = preload("res://scripts/farm_book.gd")
 var failures := 0
 var signal_count := 0
+var quit_count := 0
 var last_message := ""
 func _initialize() -> void:
 	_run.call_deferred()
@@ -19,7 +20,8 @@ func _run() -> void:
 	book.resume_requested.connect(func(): signal_count += 1)
 	book.save_requested.connect(func(): signal_count += 1)
 	book.load_requested.connect(func(): signal_count += 1)
-	for page in range(5):
+	book.quit_requested.connect(func(): quit_count += 1)
+	for page in range(6):
 		book.open_book(state, page)
 		await process_frame
 		await process_frame
@@ -52,10 +54,45 @@ func _run() -> void:
 		if button:
 			button.pressed.emit()
 	check(signal_count == 3, "settings actions signal the world")
+	var quit_button := _find_enabled_button(book.get("_content"), "저장 후 종료")
+	check(quit_button != null, "save and quit button")
+	if quit_button:
+		quit_button.pressed.emit()
+		check(quit_count == 0, "quit first press requires confirmation")
+		quit_button.pressed.emit()
+		check(quit_count == 1, "quit second press requests safe save and exit")
 	book.close_book()
 	check(not book.visible, "book closes")
+	# Selling outside the designated market is disabled; inside, one-unit
+	# sale leaves the rest of that item and other products for the orders.
+	state.add_item("carrot", 3)
+	state.add_item("wood", 4)
+	book.set_market_allowed(false)
+	book.open_book(state, 5)
+	await process_frame
+	check(_find_enabled_button(book.get("_content"), "판매") == null, "market unavailable away from crate")
+	book.set_market_allowed(true)
+	book.open_book(state, 5)
+	await process_frame
+	await process_frame
+	var sale := _find_enabled_button(book.get("_content"), "판매")
+	var sale_before := state.coins
+	check(sale != null, "selective market available at crate")
+	if sale:
+		sale.pressed.emit()
+	check(state.coins == sale_before + 16 and state.carrots == 2 and state.item_count("wood") == 4, "one carrot sold, reserved materials retained")
+	book.open_book(state, 5)
+	await process_frame
+	var bulk := _find_enabled_button(book.get("_content"), "전량 판매 (다시 확인)")
+	check(bulk != null, "bulk sale button")
+	if bulk:
+		var before_bulk := state.snapshot()
+		bulk.pressed.emit()
+		check(state.snapshot() == before_bulk, "bulk first press confirms without sale")
+		bulk.pressed.emit()
+		check(state.carrots == 0 and state.item_count("wood") == 0, "explicit second press sells rest")
 	if failures == 0:
-		print("BOOK TEST PASS: five tabs, Korean font/layout metrics, order UI transaction, menu and close signals.")
+		print("BOOK TEST PASS: six tabs, Korean font/layout metrics, order UI transaction, menu, close signals and guarded selective/bulk sale.")
 		quit(0)
 	else:
 		quit(1)

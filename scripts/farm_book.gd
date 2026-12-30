@@ -5,6 +5,7 @@ signal resume_requested
 signal save_requested
 signal load_requested
 signal music_toggle_requested
+signal quit_requested
 signal toast_requested(message: String)
 
 const GameState = preload("res://scripts/game_state.gd")
@@ -24,11 +25,14 @@ const ANIMALS := {7:"젖소",12:"닭",13:"양",14:"염소",15:"오리",16:"앙�
 const ORDER_NAMES := ["마을 채소 꾸러미", "정겨운 아침 식탁", "목재 배달", "마을 텃밭 지원", "초원의 장터", "호숫가 장터", "산자락 장터", "우리 마을 축제"]
 const WEATHER := {"Clear":"맑음","Rain":"비","Wind":"바람","Snow":"눈","Cloudy":"흐림"}
 const SEASONS := {"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}
-const TABS := ["농장 수첩", "보관함", "가축", "마을 주문", "설정·안내"]
+const TABS := ["농장 수첩", "보관함", "가축", "마을 주문", "설정·안내", "판매소"]
 
 var _state
 var _page := 0
 var _music_enabled := true
+var _market_allowed := false
+var _bulk_confirm := false
+var _quit_confirm := false
 var _content: VBoxContainer
 var _scroll: ScrollContainer
 var _tab_buttons: Array[Button] = []
@@ -67,7 +71,7 @@ func _ready() -> void:
 	tabs.add_theme_constant_override("separation", 3)
 	frame.add_child(tabs)
 	for i in range(TABS.size()):
-		var tab := _button(TABS[i], Vector2(110, 29))
+		var tab := _button(TABS[i], Vector2(90, 29))
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_page.bind(i))
@@ -143,6 +147,10 @@ func set_notice(value: String) -> void:
 	if is_instance_valid(_notice):
 		_notice.text = value
 
+func set_market_allowed(allowed: bool) -> void:
+	_market_allowed = allowed
+	_bulk_confirm = false
+
 func set_music_enabled(enabled: bool) -> void:
 	_music_enabled = enabled
 	if visible and _page == 4:
@@ -156,6 +164,8 @@ func _show_page(index: int) -> void:
 	if _state == null:
 		return
 	_page = index
+	_bulk_confirm = false
+	_quit_confirm = false
 	for i in range(_tab_buttons.size()):
 		_tab_buttons[i].set_pressed_no_signal(i == index)
 	for child in _content.get_children():
@@ -170,6 +180,7 @@ func _show_page(index: int) -> void:
 		2: _animals()
 		3: _orders()
 		4: _help()
+		5: _market()
 	_scroll.scroll_vertical = 0
 
 func _section(value: String) -> void:
@@ -225,11 +236,12 @@ func _overview() -> void:
 		if _state.order_completed(index):
 			completed += 1
 	_section("한 걸음씩 우리 마을을 일으켜요")
+	_row("농장으로", "수확하고 가축을 키우며 마을 주문에 도전하세요.", "플레이", func(): resume_requested.emit())
 	_row("동물 목장", "목재로 우리를 만들고 여덟 종의 생산물을 모아 보세요.", "%d / 8" % owned)
 	_row("생산 시설", "퇴비 시설 → 작물 수확 증가 · 축사 강화 → 생산량 증가", "%d / 2" % (int(_state.compost_built) + int(_state.barn_upgraded)))
-	_row("마을 주문", "이웃의 주문을 해결하고 마지막 마을 축제 주문까지 도전하세요.", "%d / %d" % [completed, GameState.ORDERS.size()])
+	_row("마을 주문", "마을 축제 준비를 모두 마쳤습니다!" if completed == GameState.ORDERS.size() else "이웃의 주문을 해결하고 마지막 마을 축제 주문까지 도전하세요.", "%d / %d" % [completed, GameState.ORDERS.size()])
 	_row("환경 탐구", "비, 맑음, 바람, 눈에 따라 계절의 특별한 작물을 거둘 수 있어요.")
-	_paragraph("TIP  목재와 작물은 모든 것을 팔기보다 사료·우리·주문에 쓸 재료를 남겨 두세요.")
+	_paragraph("TIP  판매소에서 원하는 수량만 판매하세요. 사료·우리·주문에 쓸 작물과 목재를 남길 수 있어요.")
 
 func _inventory() -> void:
 	_section("보관함")
@@ -294,13 +306,100 @@ func _submit_order(index: int) -> void:
 	toast_requested.emit(message)
 	set_notice(message)
 	_show_page(3)
+	var all_done := true
+	for i in range(GameState.ORDERS.size()):
+		all_done = all_done and _state.order_completed(i)
+	if all_done:
+		set_notice("축하합니다! 마을 축제 준비를 모두 완료했습니다.")
 
 func _help() -> void:
 	_section("저장과 조작")
 	_row("계속하기", "수첩을 닫고 농장으로 돌아갑니다.", "계속", func(): resume_requested.emit())
 	_row("저장하기", "현재 날짜, 재료, 시설, 동물, 진행 중인 작업, 마을 주문을 저장합니다.", "저장", func(): save_requested.emit())
 	_row("불러오기", "마지막 수동 저장 상태로 돌아갑니다.", "불러오기", func(): load_requested.emit())
+	_row("저장 후 종료", "현재 게임을 저장하고 종료합니다. 두 번 확인하세요.", "저장 후 종료", _confirm_quit)
 	_row("배경음악", "M 키로 언제든 음악을 켜거나 끌 수 있습니다.", "끄기" if _music_enabled else "켜기", func(): music_toggle_requested.emit())
-	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · F 퇴비 · I 안내 · J 수첩 · Esc 일시 정지 · K 저장 · L 불러오기 · M 음악.")
+	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · F 퇴비 · Space 숙련 작업 · I 안내 · J 수첩 · Esc 일시 정지 · K 저장 · L 불러오기 · M 음악.")
 	_paragraph("날이 바뀌면 날씨가 달라집니다. 집 앞의 휴식 지점에서도 다음 날 아침으로 이동할 수 있어요.")
 	_paragraph("시험용 버전: 계절은 7일 단위이며 작물과 가축의 시간·수익은 빠른 검증을 위해 압축되어 있습니다.")
+
+func _confirm_quit() -> void:
+	if not _quit_confirm:
+		_quit_confirm = true
+		set_notice("한 번 더 누르면 현재 게임을 저장하고 종료합니다.")
+		return
+	_quit_confirm = false
+	quit_requested.emit()
+
+func _market() -> void:
+	_section("판매소 · 수량별 선택 판매")
+	if not _market_allowed:
+		_paragraph("농장의 판매 상자 가까이 이동해 E를 누르면 판매할 수 있어요. 주문과 시설에 필요한 재료는 보관해 두세요.")
+		return
+	_paragraph("한 품목씩 원하는 수량만 판매하세요. 아래 전량 판매는 두 번 확인해야 실행됩니다.")
+	var prices: Dictionary = _state.sale_prices()
+	var available := 0
+	for id in prices:
+		var count: int = _state.item_count(id)
+		if count < 1:
+			continue
+		available += 1
+		var panel := PanelContainer.new()
+		panel.add_theme_stylebox_override("panel", _style(Color("#2e4839"), Color("#4a6752"), 5))
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_content.add_child(panel)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 7)
+		panel.add_child(h)
+		var labels := VBoxContainer.new()
+		labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(labels)
+		labels.add_child(_label("%s   ×%d" % [ITEMS.get(id, id), count], 13, CREAM))
+		labels.add_child(_label("단가 %d G" % int(prices[id]), 11, MUTED))
+		var amount := SpinBox.new()
+		amount.min_value = 1.0
+		amount.max_value = float(count)
+		amount.step = 1.0
+		amount.value = 1.0
+		amount.allow_greater = false
+		amount.allow_lesser = false
+		amount.custom_minimum_size = Vector2(104, 31)
+		h.add_child(amount)
+		var sell := _button("판매", Vector2(84, 31))
+		h.add_child(sell)
+		sell.pressed.connect(_sell_one.bind(str(id), amount))
+	if available == 0:
+		_paragraph("판매 가능한 수확물이 아직 없어요.")
+	else:
+		var bulk := _button("전량 판매 (다시 확인)", Vector2(200, 31))
+		bulk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bulk.pressed.connect(_sell_all.bind(bulk))
+		_content.add_child(bulk)
+
+func _sell_one(id: String, amount: SpinBox) -> void:
+	if not _market_allowed or not is_instance_valid(amount):
+		return
+	var before: int = _state.coins
+	var message: String = _state.sell_goods({id: int(amount.value)})
+	toast_requested.emit(message)
+	var gain: int = _state.coins - before
+	var scroll_y := _scroll.scroll_vertical
+	_show_page(5)
+	_scroll.set_deferred("scroll_vertical", scroll_y)
+	set_notice("판매 완료: +%d G" % gain if gain > 0 else message)
+
+func _sell_all(button: Button) -> void:
+	if not _market_allowed:
+		return
+	if not _bulk_confirm:
+		_bulk_confirm = true
+		button.text = "정말 모두 판매"
+		set_notice("주문과 시설 재료까지 판매될 수 있습니다. 한 번 더 누르면 실행합니다.")
+		return
+	_bulk_confirm = false
+	var before: int = _state.coins
+	var message: String = _state.perform_action(5)
+	toast_requested.emit(message)
+	var gain: int = _state.coins - before
+	_show_page(5)
+	set_notice("전량 판매 완료: +%d G" % gain if gain > 0 else message)
