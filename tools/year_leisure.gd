@@ -40,6 +40,18 @@ func play(r,id:int)->void:
 					cursor.mouse(r,slot,0)
 					await r.wait_frames(9)
 				r.verify(c._choice==[1,1,2],"비취빛 매화와 팥빛 테두리")
+			1:
+				await r.wait_frames(60)
+				for k in c._pattern():await r.press(KEY_1+k,7)
+				r.verify(c.progress==6,"장단 여섯 번")
+			2:
+				await r.wait_frames(68)
+				await r.press(KEY_2,80)
+				r.verify(c._target==1,"영화 속 여름 계곡")
+			5:
+				await r.press(KEY_1,22)
+				for i in 3:await r.press(KEY_ENTER,21)
+				r.verify(c.progress==3,"설화 한 권")
 			3:
 				for i in 12:
 					for f in 36:

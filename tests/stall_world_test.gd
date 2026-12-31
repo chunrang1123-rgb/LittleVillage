@@ -39,8 +39,12 @@ func run() -> void:
 	await process_frame
 	tap(KEY_ENTER)
 	tap(KEY_ENTER)
+	if world.guardians_view.choosing_friend:tap(KEY_ENTER)
 	farm = world.state
 	check(not world._modal_open(),"new game enters farm")
+	# A migrated farm keeps its eight existing western plots.
+	farm.fields.start(true)
+	farm.fields.fill(farm)
 	world.player = world.TARGET_POINTS[21]
 	check(world._target()==21,"western field target")
 	var before := farm.snapshot()

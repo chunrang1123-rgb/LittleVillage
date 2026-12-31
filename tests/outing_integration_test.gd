@@ -57,6 +57,7 @@ func run() -> void:
 	tap(KEY_ENTER)
 	check(w.guardians_view.visible and not w.title_screen.visible,"restored focus permits a new game")
 	tap(KEY_ENTER)
+	if w.guardians_view.choosing_friend:tap(KEY_ENTER)
 	check(not w._modal_open(),"the farm is ready")
 	farm_walk()
 	summer()

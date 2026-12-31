@@ -85,7 +85,7 @@ func trial_text(id: String) -> String:
 	if not SPECS.has(id):
 		return ""
 	if has_pet(id):
-		return "%s · %s" % [stage_name(id),"동행 중" if active == id else "휴식 중"]
+		return "%s · %s" % [stage_name(id),"가호를 받는 중" if active == id else "휴식 중"]
 	if not _trials.has(id):
 		return "수호석에서 시련 받기 · %s" % SPECS[id].trial
 	var count: int = _trials[id].days.size()
@@ -101,7 +101,7 @@ func trial(id: String, farm) -> String:
 		return "먼저 나와 함께 성장할 첫 수호신을 선택하세요."
 	if has_pet(id):
 		activate(id)
-		return "%s가 곁에 왔어요. %s" % [SPECS[id].name,stage_name(id)]
+		return "%s의 가호를 받아요. %s" % [SPECS[id].name,stage_name(id)]
 	if not _trials.has(id):
 		_trials[id] = {"start":day,"days":[]}
 		return "“%s의 기운을 느껴 보렴.” %s. 시련을 마치면 다시 이곳으로 오세요." % [SPECS[id].name,SPECS[id].trial]
@@ -110,7 +110,7 @@ func trial(id: String, farm) -> String:
 		return "%s의 시련 · %s · %d/%d일" % [SPECS[id].name,SPECS[id].activity,log.days.size(),TRIAL_DAYS]
 	_trials.erase(id)
 	_hatch(id,day)
-	return "%s의 수호석에서 아기 %s가 태어났어요. 목록에서 함께 다닐 친구를 선택하세요." % [SPECS[id].name,SPECS[id].name]
+	return "%s의 수호석에서 아기 %s가 태어났어요. 목록에서 가호를 받을 수호신을 선택하세요." % [SPECS[id].name,SPECS[id].name]
 
 func record(id: String, day: int) -> String:
 	if starter.is_empty() or not SPECS.has(id) or day < 1 or day > MAX_DAY:

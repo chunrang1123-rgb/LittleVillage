@@ -8,6 +8,7 @@ const TINT:=[Color("ffccbf"),Color("8de5cc"),Color("ffbf6a"),Color("bee9ff"),Col
 var face:=SystemFont.new()
 var part:=0
 var frame:=0
+var caption:Array=[]
 func _ready()->void:
 	mouse_filter=MOUSE_FILTER_IGNORE
 	face.font_names=PackedStringArray(["Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo","Arial"])
@@ -31,8 +32,8 @@ func _draw()->void:
 	draw_rect(Rect2(0,105,640,151),Color("102632e8"))
 	for y in [107,252]:
 		draw_rect(Rect2(0,y,640,1),Color(color,0.75))
-	line("솔내마을에서 보낸 1년     /     "+STAMPS[part],137,14,color)
-	line(TITLES[part],184,31,cream)
-	line(LINES[part],220,14,Color.WHITE)
+	line(caption[0] if caption else "솔내마을에서 보낸 1년     /     "+STAMPS[part],137,14,color)
+	line(caption[1] if caption else TITLES[part],184,31,cream)
+	line(caption[2] if caption else LINES[part],220,14,Color.WHITE)
 	draw_rect(Rect2(0,325,640,35),Color("122736ed"))
-	line("LittleVillage     ·     0.3.3      /      실제 게임 입력 재생     ·     날짜와 이동 구간을 줄여 담았습니다",347,11,cream)
+	line("LittleVillage    ·    0.3.4     /     게임 입력 재생     ·     반복 일과와 이동, 날짜를 줄여 담았습니다" if caption else "LittleVillage     ·     0.3.3      /      실제 게임 입력 재생     ·     날짜와 이동 구간을 줄여 담았습니다",347,11,cream)

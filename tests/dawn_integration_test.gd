@@ -47,6 +47,7 @@ func run() -> void:
 	key(KEY_ENTER)
 	check(world.guardians_view.visible and not menu.visible,"guardian choice shown")
 	key(KEY_ENTER)
+	if world.guardians_view.choosing_friend:key(KEY_ENTER)
 	check(not world.book.visible and not menu.visible and world.player==world.START_POSITION,"new game shows the home yard immediately")
 	key(KEY_J)
 	check(world.book.visible,"journal opens on demand")
@@ -66,8 +67,11 @@ func run() -> void:
 	check(before == farm.snapshot() and not FileAccess.file_exists(world.manual_path), "map freezes time, actions and hotkeys")
 	var origin:Vector2=world.player
 	var gates:={"솔내마을":"village","서쪽 일터":"westfield"}
-	for entry in Atlas.LANDMARKS:
-		if gates.has(entry[0]):
+	check(world.atlas.points[2][0]=="우물" and world.atlas.points[3][0]=="과수","new homestead points")
+	for entry in world.atlas.points:
+		if entry[0]=="서쪽 밭":
+			check(not world._is_blocked(entry[1]) and farm.fields.allowed(entry[1]) and world._target_at(entry[1])<0,"open meadow before clearing")
+		elif gates.has(entry[0]):
 			world.player=entry[1]
 			check(not world._is_blocked(entry[1]) and world._near_exit()==gates[entry[0]], "reachable map gate " + entry[0])
 		else:

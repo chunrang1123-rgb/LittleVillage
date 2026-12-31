@@ -45,6 +45,7 @@ func run()->void:
 	await process_frame
 	tap(KEY_ENTER)
 	tap(KEY_ENTER)
+	if w.guardians_view.choosing_friend:tap(KEY_ENTER)
 	farm=w.state
 	area=w.regions
 	check(not w._modal_open(),"at home")
@@ -97,7 +98,7 @@ func cross(code:int,side:int)->void:
 	key(code,false)
 	check(uninterrupted,"continuous camera and open road in "+id)
 	check((area.avatar.x-at.x)*side>D.OLD.size.x*1.8 and (previous.x-initial.x)*side>D.OLD.size.x,"held arrow scrolls more than a screen in "+id)
-	check(area.pet_position.distance_to(area.avatar)<38 and area.facing.x==side,"pet and facing follow scrolling avatar")
+	check(farm.companion.kind=="dog" and area.pet_position.distance_to(area.avatar)<96 and area.facing.x==side,"pet and facing follow scrolling avatar")
 	check(area.hint().contains("M ") or not area.hint().is_empty(),"region prompt survives scrolling")
 
 func frozen(context:String)->void:

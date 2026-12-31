@@ -36,6 +36,8 @@ var _hint: Label
 var _names: Array[Label] = []
 var _previous: Control
 
+var points:=LANDMARKS.duplicate(true)
+var current
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -53,7 +55,7 @@ func _ready() -> void:
 	_label(CONFIRM,"길 표시  [Enter]",14,INK,true)
 	_title = _label(Rect2(40,285,401,22),"",15,GOLD)
 	_hint = _label(Rect2(40,307,415,26),"",12,CREAM)
-	for entry in LANDMARKS:
+	for entry in points:
 		var center: Vector2 = entry[2]
 		var width := 14 + 12 * len(entry[0])
 		var bounds := Rect2(center - Vector2(width/2.0,9), Vector2(width,18))
@@ -74,7 +76,24 @@ func _label(bounds: Rect2, value: String, point_size: int, tint: Color, centered
 	add_child(l)
 	return l
 
-func open_map(player: Vector2) -> void:
+func open_map(player: Vector2,farm=null) -> void:
+	current=farm if farm!=null and farm.frontier else null
+	points=LANDMARKS.duplicate(true)
+	if current!=null:
+		points[2]=["우물",Vector2(230,257),Vector2(119,141),"우물이나 연못 가장자리에서 E로 물을 떠요."]
+		points[3]=["과수",Vector2(536,201),Vector2(257,123),"여름에는 복숭아, 가을에는 사과와 배를 따요."]
+		if current.buildings.in_yard(current):
+			points[7][1]=Vector2(298,300)
+			points[7][2]=Vector2(147,171)
+			points[7][3]="마당 안에서 닭장을 짓고 두 마리를 길러 보세요."
+		if current.fields.beds.size()>0:
+			points[9][1]=current.fields.beds[0]
+			points[9][0]="새 밭"
+		points[9][3]="첫 수확 후 F3으로 풀밭을 개간하고 묘목을 심어요."
+		points[15][3]="동쪽 마을의 마트와 철물점에서 사고팔 수 있어요."
+	for i in _names.size():
+		_names[i].text=points[i][0]
+		_names[i].position=points[i][2]-_names[i].size/2
 	if visible:
 		return
 	_player = player.clamp(Vector2.ZERO,Vector2(1460,640))
@@ -82,8 +101,8 @@ func open_map(player: Vector2) -> void:
 	show()
 	grab_focus()
 	var nearest := 0
-	for i in range(LANDMARKS.size()):
-		if _player.distance_squared_to(LANDMARKS[i][1]) < _player.distance_squared_to(LANDMARKS[nearest][1]):
+	for i in range(points.size()):
+		if _player.distance_squared_to(points[i][1]) < _player.distance_squared_to(points[nearest][1]):
 			nearest = i
 	_select(nearest)
 
@@ -96,9 +115,9 @@ func close_map() -> void:
 	_previous = null
 
 func _select(index: int) -> void:
-	choice = posmod(index, LANDMARKS.size())
-	_title.text = LANDMARKS[choice][0]
-	_hint.text = LANDMARKS[choice][3]
+	choice = posmod(index, points.size())
+	_title.text = points[choice][0]
+	_hint.text = points[choice][3]
 	for i in range(_names.size()):
 		_names[i].add_theme_color_override("font_color", INK if i == choice else CREAM)
 	queue_redraw()
@@ -106,8 +125,8 @@ func _select(index: int) -> void:
 func _direction(dir: Vector2) -> void:
 	var best := INF
 	var next := choice
-	for i in range(LANDMARKS.size()):
-		var diff: Vector2 = LANDMARKS[i][2] - LANDMARKS[choice][2]
+	for i in range(points.size()):
+		var diff: Vector2 = points[i][2] - points[choice][2]
 		var forward := diff.dot(dir)
 		if forward <= 0.0:
 			continue
@@ -118,7 +137,7 @@ func _direction(dir: Vector2) -> void:
 	_select(next)
 
 func _confirm() -> void:
-	var entry: Array = LANDMARKS[choice]
+	var entry: Array = points[choice]
 	close_map()
 	selected.emit(entry[1],entry[0])
 
@@ -155,7 +174,7 @@ func _input(event: InputEvent) -> void:
 				if _names[i].get_rect().has_point(point):
 					index = i
 					break
-				var distance := point.distance_to(_project(LANDMARKS[i][1]))
+				var distance := point.distance_to(_project(points[i][1]))
 				if distance < best:
 					index = i
 					best = distance
@@ -229,7 +248,7 @@ func _draw() -> void:
 	_block(317,184,17,12,"#916c4b")
 	_block(320,186,11,7,"#bb925d")
 	for row in range(2):
-		for col in range(4):
+		for col in range(4 if current==null else 0):
 			_block(61+18*col,209+16*row,15,13,"#855e43")
 			_block(63+18*col,211+16*row,11,9,"#bf8c56")
 		for col in range(2):
@@ -242,6 +261,12 @@ func _draw() -> void:
 	# Each building + yard is represented as one shared farm facility.
 	# World positions here match the selectable entrance markers.
 	for entry in [[Vector2(1020,292),true], [Vector2(1260,292),false], [Vector2(1057,491),true], [Vector2(1287,491),false]]:
+		if current!=null:
+			var id:String={1020:"coop",1260:"grazing",1057:"rabbit",1287:"pig"}[int(entry[0].x)]
+			if not current.housing_built(id):continue
+			if id=="coop" and current.buildings.in_yard(current):
+				_roof(154,144,true)
+				continue
 		var entrance := _project(entry[0])
 		var x := int(entrance.x)
 		var y := int(entrance.y)
@@ -250,16 +275,21 @@ func _draw() -> void:
 		_roof(x,y-14,entry[1])
 		_block(x-2,y-6,5,12,"#ebd29a")
 	_roof(183,123,false)
-	_roof(372,239,true)
-	_roof(267,220,true)
-	_roof(297,220,true)
+	if current==null or current.housing_built("cow"):_roof(372,239,true)
+	if current==null:
+		_roof(267,220,true)
+		_roof(297,220,true)
+	else:
+		for b in current.fields.beds:draw_rect(Rect2(_project(b)-Vector2(6,5),Vector2(12,10)),Color("855e43"))
+		for p in current.fields.wild:draw_circle(_project(p),4,Color("396855"))
+		for t in current.fields.trees:draw_circle(_project(t.at),4,Color("ffbd75"))
 	for i in range(5):
 		_block(329-i*3,114+i*4,15+i*6,5,"#536966")
 	_block(329,123,13,10,"#283a43")
 	_block(327,122,17,3,"#b48350")
 	for i in range(_names.size()):
-		var pos := _project(LANDMARKS[i][1])
-		var label_at: Vector2 = LANDMARKS[i][2]
+		var pos := _project(points[i][1])
+		var label_at: Vector2 = points[i][2]
 		var current := choice == i
 		var tint := GOLD if current else CREAM
 		draw_line(pos,label_at,INK,2.0)

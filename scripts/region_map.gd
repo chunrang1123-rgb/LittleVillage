@@ -101,6 +101,7 @@ const VILLAGE_PROPS := [
 
 const Actor = preload("res://scripts/rural_actor.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
+const FriendArt=preload("res://scripts/companion_art.gd")
 const PetArt = preload("res://scripts/guardian_art.gd")
 const Light = preload("res://scripts/seasonal_light.gd")
 const Shore = preload("res://scripts/shore_life.gd")
@@ -304,6 +305,7 @@ var message := ""
 var _farm
 var _font := SystemFont.new()
 var _keys: Dictionary = {}
+var trade:=preload("res://scripts/village_trade.gd").new()
 var _shop := ""
 var _shop_seed := "carrot"
 var _clock := 0.0
@@ -562,11 +564,6 @@ func _process(delta: float) -> void:
 	else:
 		walking = false
 		step_phase = 0.0
-	# Spirits follow at a short trailing distance, including while riding.
-	# They are companions, and do not block terrain or gates.
-	var pet_goal := avatar - facing * (32.0 if _farm.rider.mounted else 25.0)
-	var bounds:=District.limits(id)
-	pet_goal = pet_goal.clamp(bounds.position + Vector2(12,12),bounds.end - Vector2(12,12))
 	if wild.advance(self,delta):
 		var source:=id
 		close_region()
@@ -574,7 +571,13 @@ func _process(delta: float) -> void:
 		wild_rescued.emit()
 		return
 	if _extended: guide.follow()
-	pet_position = pet_position.move_toward(pet_goal,maxf(20.0,speed)*delta*1.6)
+	if _farm.frontier:
+		pet_position=_farm.companion.follow(pet_position,avatar,id,speed,delta,blocked)
+	else:
+		var pet_goal := avatar - facing * (32.0 if _farm.rider.mounted else 25.0)
+		var bounds:=District.limits(id)
+		pet_goal = pet_goal.clamp(bounds.position + Vector2(12,12),bounds.end - Vector2(12,12))
+		pet_position = pet_position.move_toward(pet_goal,maxf(20.0,speed)*delta*1.6)
 	queue_redraw()
 
 func _held(keys: Array) -> bool:
@@ -698,6 +701,11 @@ func _outings(key:int)->bool:
 
 func _input(event: InputEvent) -> void:
 	if not visible or not _active or suspended or _away:
+		return
+	if trade.active(self):
+		get_viewport().set_input_as_handled()
+		trade.input(self,event)
+		queue_redraw()
 		return
 	if park.playing:
 		get_viewport().set_input_as_handled()
@@ -892,6 +900,7 @@ func interact() -> void:
 					if _farm.CROPS[_shop_seed].source != "shop":
 						_shop_seed = "carrot"
 					message = "구입할 물건을 골라 주세요."
+					if trade.active(self):trade.start(self)
 				return
 	if id == "range" and _near(MINE):
 		close_region()
@@ -1127,6 +1136,13 @@ func _chief_line() -> String:
 		delivered.append(supplies.orders[index][0])
 	return "%s 잘 받았네. %s" % [", ".join(delivered),supplies.thanks]
 
+func serves(farm,shops:Array)->bool:
+	if not _active or not visible or suspended or _away or id!="village" or _farm!=farm or not _shop in shops:return false
+	if _shop=="market" and not market_day():return false
+	for shop in SHOPS:
+		if shop[2]==_shop and _near(shop[1]):return true
+	return false
+
 func _cycle_seed(step: int) -> void:
 	if _shop not in ["seeds","market"]:
 		return
@@ -1153,7 +1169,7 @@ func purchase(type: String) -> bool:
 		return false
 	if type == "seeds":
 		var before: int = _farm.coins
-		message = _farm.buy_seeds(_shop_seed, 1)
+		message = _farm.buy_seeds(_shop_seed, 1,self)
 		if _farm.coins < before:
 			_farm.select_crop(_shop_seed)
 			return true
@@ -1241,6 +1257,7 @@ func _outdoor_hint() -> String:
 					return "E  오일장 장보기   ·   F  우리 집 좌판 열기   ·   장날 덤 20%"+("   ·   B  장터 한마당" if _farm.market_class_open() else "")+("   ·   T  옥분" if _nearest().get("id","")=="market" else "")
 				if shop[2]=="market" and _farm.market_class_open(): return "B  첫날 마중   ·   장터 부엌과 풍물마당   ·   오후 6시까지"
 				var nearby:=_resident_hint()
+				if _farm.frontier and shop[2] in ["seeds","feed"]:return "E  "+("동네 마트 · 씨앗과 묘목 구입, 수확물 판매" if shop[2]=="seeds" else "철물점 · 사료와 도구 구입, 농기구 개량")+"    F  가게 일손 돕기"
 				return "E  %s" % shop[0]+("    T 대화 · "+nearby if nearby!="" else "")
 	if _near_fisher():
 		return "E  대화 · 어부 영수 아저씨"
@@ -2013,7 +2030,7 @@ func _town_labels() -> void:
 
 		for i in range(3):
 			var shop:Array=SHOPS[i]
-			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),shop[0],64,_near(shop[1]))
+			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),["마트 · 씨앗과 판매","철물점 · 도구와 사료"][i] if _farm.frontier and i<2 else shop[0],64,_near(shop[1]))
 		_tag(Vector2(902,244),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
 	# Draw at screen resolution so the dots stay distinct at 50% zoom.
 	draw_set_transform(Vector2.ZERO)
@@ -2060,11 +2077,17 @@ func _npc_cues()->Array:
 	return Cue.layout(items,PLAY.grow(-1),obstacles)
 
 func _draw_pet() -> void:
+	if _farm.frontier:
+		FriendArt.draw(self,(pet_position-view.position+PLAY.position).round(),_farm.companion)
+		return
 	var spirit: String = _farm.guardians.active
 	if not spirit.is_empty():
 		PetArt.draw_pet(self,(pet_position-view.position+PLAY.position).round(),spirit,_farm.guardians.stage(spirit),_clock*4.6,1 if avatar.x>=pet_position.x else -1)
 
 func _draw_shop() -> void:
+	if trade.active(self):
+		trade.draw(self)
+		return
 	_r(Rect2(0,0,640,360),"#0b211bb8")
 	_box(Rect2(108,74,424,221),"#244635","#d9bf84")
 	var header: String = "오일장  ·  B 한마당" if _shop=="market" and _farm.market_class_open() else "오늘의 오일장" if _shop=="market" else {"seeds":"동네 마트·씨앗","feed":"철물점·사료","food":"편의점·먹거리"}.get(_shop,"상점")

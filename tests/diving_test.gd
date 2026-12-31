@@ -54,6 +54,7 @@ func run()->void:
 	await process_frame
 	tap(KEY_ENTER)
 	tap(KEY_ENTER)
+	if w.guardians_view.choosing_friend:tap(KEY_ENTER)
 	f=w.state
 	r=w.regions
 	d=r.diving

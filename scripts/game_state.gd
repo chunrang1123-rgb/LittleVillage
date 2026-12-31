@@ -2,6 +2,17 @@ extends RefCounted
 ## Persistent, presentation-independent game state for the first farm prototype.
 ## Mutations belong here, not in the map, so a future network authority can own them.
 
+var frontier:=false
+const FieldPlan=preload("res://scripts/field_plan.gd")
+var fields:=FieldPlan.new()
+
+func start_farm(legacy:=false)->void:
+	if frontier:return
+	frontier=true
+	fields.start(legacy)
+	if legacy:buildings.inherit_farm(self)
+	else:buildings.start(self)
+
 const PLOT_COUNT := 12
 const LEGACY_PLOT_COUNT := 4
 const EXTRA_PLOT_TARGET := 21
@@ -29,6 +40,8 @@ const HOUSING_PRODUCTS := {
 	17:"알파카 섬유", 18:"송로버섯", 32:"오골계 알", 33:"꿩 알"
 }
 var _housing := Housing.new()
+const FieldCompanion=preload("res://scripts/field_companion.gd")
+var companion:=FieldCompanion.new()
 var guardians := GuardianPet.new()
 var rider := Rider.new()
 var letter := SeasonalLetter.new()
@@ -250,6 +263,57 @@ var coins: int = START_COINS
 var home_level: int = 1
 var snowman_stage := 0
 var tool_grade := 1
+const FRUIT_PRICES:={"apple":340,"peach":385,"pear":410}
+const VILLAGE_GEAR:={"saw":1400,"irrigator":1000,"separator":1900}
+const VILLAGE_NURSERY:={"fruit_sapling":280,"sapling":90}
+
+func can_capacity()->int:
+	return [6,12,24][tool_grade-1]
+
+# A visit is short-lived. Proximity, shop and inventory are checked again
+# at settlement. No permissions or pending purchases go into a save file.
+func _at_counter(counter,shops:Array)->bool:
+	return is_instance_valid(counter) and counter.has_method("serves") and counter.serves(self,shops)
+
+func buy_supply(counter,id:String,quantity:int)->String:
+	if not frontier or not _at_counter(counter,["feed"] if id in VILLAGE_GEAR else ["seeds"]):
+		return "마을 가게에서만 살 수 있어요."
+	if id not in VILLAGE_GEAR and id not in VILLAGE_NURSERY:return "가게에 없는 상품입니다."
+	if quantity<1 or quantity>MAX_ITEM_COUNT:return "수량을 확인해 주세요."
+	if id in VILLAGE_GEAR and (item_count(id)>0 or quantity!=1):return "장비는 한 개만 쓸 수 있어요."
+	var cost:=quantity*int(VILLAGE_GEAR.get(id,VILLAGE_NURSERY.get(id,0)))
+	if coins<cost:return "돈이 부족합니다."
+	if not add_item(id,quantity):return "가방에 자리가 없어요."
+	coins-=cost
+	return "구매 완료 · −%d원"%cost
+
+func trade_in(counter,id:String,quantity:int)->String:
+	if not frontier or not _at_counter(counter,["feed"] if id in VILLAGE_GEAR else ["seeds"]):
+		return "마을 가게에서만 팔 수 있어요."
+	var prices:=buyback_prices()
+	if not prices.has(id):return "이 품목은 되팔 수 없어요."
+	var before:=coins
+	var info:=_sell_at({id:quantity},prices)
+	if coins>before and id=="irrigator":auto_reap=false
+	return info
+
+func buyback_prices()->Dictionary:
+	var prices:={}
+	for spec in CROPS.values():
+		if spec.source=="shop":prices[spec.seed]=floori(spec.seed_price*0.5)
+	for table in [VILLAGE_GEAR,VILLAGE_NURSERY]:
+		for id in table:prices[id]=floori(table[id]*0.5)
+	return prices
+
+func grade_cost(with_materials:bool)->int:
+	if not TOOL_UPGRADES.has(tool_grade):return 0
+	var plan:Dictionary=TOOL_UPGRADES[tool_grade]
+	var cost:int=plan.price
+	if with_materials:
+		var prices:=sale_prices()
+		for id in plan.needs:cost+=ceili(prices[id]*1.25)*int(plan.needs[id])
+	return cost
+
 var mushroom_day := 0
 var auto_reap := false
 const Belt = preload("res://scripts/toolbelt.gd")
@@ -263,12 +327,14 @@ func tool_label(id: String) -> String:
 	if id=="sickle": return ["손낫","강철 낫","전동 수확기"][tool_grade-1]
 	return Belt.name_for(id)
 
-func upgrade_tools() -> String:
+func upgrade_tools(counter=null,with_materials:=false) -> String:
+	if (frontier or with_materials) and not _at_counter(counter,["feed"]):return "마을 철물점에서 농기구를 개량할 수 있어요."
 	if not TOOL_UPGRADES.has(tool_grade): return "동력 장비까지 갖추었습니다."
 	var upgrade: Dictionary = TOOL_UPGRADES[tool_grade]
-	if coins < int(upgrade.price): return "개량 비용이 부족합니다."
-	if not _exchange(upgrade.needs,{}): return "개량에 필요한 재료가 부족합니다."
-	coins -= int(upgrade.price)
+	var cost:=grade_cost(with_materials)
+	if coins < cost: return "개량 비용이 부족합니다."
+	if not with_materials and not _exchange(upgrade.needs,{}): return "개량에 필요한 재료가 부족합니다."
+	coins -= cost
 	tool_grade += 1
 	return "%s · %s 장착 완료" % [tool_label("hoe"),tool_label("sickle")]
 
@@ -295,7 +361,7 @@ func toggle_auto_reap() -> String:
 func mechanize(target: int) -> String:
 	var plot := plot_index(target)
 	if plot<0: return "작업할 밭에 가까이 서세요."
-	if tool_grade!=3: return "수첩의 공방에서 동력 장비를 마련하세요."
+	if tool_grade!=3: return "마을 철물점에서 동력 장비를 마련하세요." if frontier else "수첩의 공방에서 동력 장비를 마련하세요."
 	var task := contextual_tool(target)
 	var labels := {"hoe":"밭갈이","water":"물주기","sickle":"수확"}
 	if not labels.has(task): return "갈 땅이나 물 줄 작물, 다 익은 작물 앞에서 사용하세요."
@@ -304,10 +370,12 @@ func mechanize(target: int) -> String:
 	var count := 0
 	for offset in range(size):
 		var t := plot_target(first + (plot-first+offset)%size)
+		if frontier and plot_index(t)>=4+fields.beds.size():continue
 		if contextual_tool(t)!=task: continue
 		if not vitals.can_spend(work_cost(t),0): break
 		perform_action(t)
 		if contextual_tool(t)!=task: count+=1
+	if count==0 and frontier and task=="water" and fields.water==0:return "우물 또는 연못에서 물을 떠 오세요."
 	if count==0: return "작업할 수 없습니다. 기력과 가방을 확인하세요."
 	return "동력 %s · %d칸 완료" % [labels[task],count]
 
@@ -328,6 +396,8 @@ var _clock_fraction: float = 0.0
 var _inventory: Dictionary = {SEED_ID: 4, SAPLING_ID: 2, "rice_ball": 2}
 var tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
 var tree_timers: Array[float] = [0.0, 0.0]
+const FarmBuildings=preload("res://scripts/farm_buildings.gd")
+var buildings:=FarmBuildings.new()
 var cow_state: int = CowState.HUNGRY
 var cow_timer: float = 0.0
 var compost_built: bool = false
@@ -372,7 +442,8 @@ func select_crop(id: String) -> bool:
 func can_plant(id: String) -> bool:
 	return CROPS.has(id) and season_name() in CROPS[id].seasons
 
-func buy_seeds(id: String, quantity: int) -> String:
+func buy_seeds(id: String, quantity: int,counter=null) -> String:
+	if frontier and not _at_counter(counter,["seeds","market"]):return "동쪽 마을 마트에서 씨앗을 살 수 있어요."
 	# Purchases are allowed all year. The season limits planting, not storage.
 	if not CROPS.has(id) or quantity <= 0 or quantity > MAX_ITEM_COUNT:
 		return "올바른 씨앗과 수량을 선택하세요."
@@ -535,7 +606,7 @@ static func _default_livestock() -> Dictionary:
 
 func animal_owned(target: int) -> bool:
 	if target == 7:
-		return true
+		return not frontier or buildings.has_cow
 	if not LIVESTOCK.has(target):
 		return false
 	return _livestock[str(target)]["owned"]
@@ -571,6 +642,7 @@ func housing_built(id: String) -> bool:
 	return housing_level(id) > 0
 
 func housing_capacity(id: String) -> int:
+	if frontier and id=="coop" and buildings.in_yard(self) and housing_level(id)==1:return 2
 	return int(Housing.SPECS[id].capacity) * housing_level(id) if Housing.SPECS.has(id) else 0
 
 func housing_count(id: String) -> int:
@@ -602,8 +674,11 @@ func housing_build(id: String) -> String:
 	var spec: Dictionary = Housing.SPECS[id]
 	if not vitals.can_spend(int(WORK_COST.build)):
 		return "기력이 부족합니다."
+	var fee:=buildings.charge(id,false) if frontier else 0
+	if coins<fee:return "건축비 %d원이 필요합니다."%fee
 	if not remove_item(WOOD_ID,int(spec.wood)):
 		return "목재 %d개가 필요합니다." % int(spec.wood)
+	coins-=fee
 	_housing.levels[id] = 1
 	vitals.spend(int(WORK_COST.build))
 	return "%s 건설 완료 · %d마리 사육 가능" % [spec.label,housing_capacity(id)]
@@ -616,10 +691,16 @@ func housing_upgrade(id: String) -> String:
 	var spec: Dictionary = Housing.SPECS[id]
 	if not vitals.can_spend(int(WORK_COST.build)):
 		return "기력이 부족합니다."
+	if frontier and id=="coop" and not buildings.legacy and housing_count(id)<2:
+		return "먼저 두 마리를 입식하세요. 확장하면 동쪽 목장으로 옮겨요."
+	var fee:=buildings.charge(id,true) if frontier else 0
+	if coins<fee:return "확장비 %d원이 필요합니다."%fee
 	if not remove_item(WOOD_ID,int(spec.upgrade_wood)):
 		return "목재 %d개가 필요합니다." % int(spec.upgrade_wood)
+	coins-=fee
 	_housing.levels[id] = 2
 	vitals.spend(int(WORK_COST.build))
+	if frontier and id=="coop" and not buildings.legacy:return "동쪽 목장으로 닭장을 옮겼어요. 야생동물에 대비해 철망을 보강하세요."
 	return "%s 확장 완료 · %d마리 사육 가능" % [spec.label,housing_capacity(id)]
 
 func housing_buy(target: int) -> String:
@@ -633,6 +714,8 @@ func housing_buy(target: int) -> String:
 		return "%d원이 필요합니다." % price
 	if animal_owned(target):
 		_housing.add_member(target)
+	elif target==7:
+		buildings.has_cow=true
 	else:
 		_livestock[str(target)] = {"owned":true,"state":CowState.HUNGRY,"timer":0.0}
 	coins -= price
@@ -686,6 +769,7 @@ func housing_feed(target: int) -> String:
 	return _housing_feed_members(target,_housing_member_indexes(target,CowState.HUNGRY))
 
 func _housing_feed_members(target: int, hungry: Array[int], individual: bool = false) -> String:
+	if frontier and buildings.torn and Housing.group_for(target)=="coop":return "먼저 닭장 앞 E로 철망을 고쳐 주세요."
 	if hungry.is_empty():
 		return "먹이가 필요한 가축이 없습니다."
 	var spec := _housing_production_spec(target)
@@ -893,9 +977,9 @@ func action_hint(target: int) -> String:
 		return _animal_hint(target)
 	match target:
 		4:
-			return "E  씨앗 상점 열기"
+			return "동쪽 마을 마트에서 씨앗 구입" if frontier else "E  씨앗 상점 열기"
 		5:
-			return "E  Open market - choose goods"
+			return "동쪽 마을 마트에서 수확물 판매" if frontier else "E  Open market - choose goods"
 		6:
 			return "E  Mill 1 carrot into %d feed" % (2 + item_count("separator"))
 		7:
@@ -958,6 +1042,7 @@ func fertilize_plot(index: int) -> String:
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
 	var prices := {"shiitake":420, CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
+	if frontier:prices.merge(FRUIT_PRICES)
 	for id in CROPS:
 		prices[id] = CROPS[id].price
 	for id in SPECIAL_CROPS:
@@ -974,6 +1059,7 @@ func stall_prices() -> Dictionary:
 	var base := sale_prices()
 	var prices := {}
 	var eligible := CROPS.keys()+SPECIAL_CROPS.keys()+[MILK_ID,"shiitake"]
+	if frontier:eligible.append_array(FRUIT_PRICES.keys())
 	for spec in LIVESTOCK.values(): eligible.append(spec.product)
 	for id in eligible: prices[id] = roundi(int(base[id])*1.20)
 	return prices
@@ -982,7 +1068,8 @@ func stall_sell(id: String, qty: int) -> String:
 	if day%5!=0: return "오일장이 서는 날에만 좌판을 열 수 있습니다."
 	return _sell_at({id:qty},stall_prices())
 
-func sell_goods(request: Dictionary) -> String:
+func sell_goods(request: Dictionary,counter=null) -> String:
+	if frontier and not _at_counter(counter,["seeds"]):return "동쪽 마을 마트에서 수확물을 팔 수 있어요."
 	return _sell_at(request,sale_prices())
 
 func _sell_at(request: Dictionary, prices: Dictionary) -> String:
@@ -1094,6 +1181,9 @@ func _guardian_note(message: String, note: String) -> String:
 	return message if note.is_empty() else message+" · "+note
 
 func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
+	var field_id:=plot_index(target)
+	if frontier and field_id>=4+fields.beds.size():return "F3으로 먼저 쓸 땅을 갈아 주세요."
+	if frontier and contextual_tool(target)=="water" and fields.water==0:return "물조리개가 비었어요. 집 왼편 우물이나 연못에서 물을 떠 오세요."
 	var stamina_cost := work_cost(target)
 	if not vitals.can_spend(stamina_cost, mana_cost):
 		return "스태미너가 부족합니다." if vitals.stamina < stamina_cost else "마나가 부족합니다."
@@ -1111,6 +1201,12 @@ func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
 	return result
 
 func _apply_action(target: int, bonus: int) -> String:
+	if frontier:
+		var group:=Housing.group_for(target)
+		if group!="" and not animal_owned(target):return "축사 부지에서 E로 건설 후 입식하세요."
+		if target==11 and not housing_built("cow"):return "먼저 우사를 지어 주세요."
+		if group=="coop" and buildings.torn and animal_state(target)==CowState.HUNGRY:
+			return "먼저 닭장 앞 E로 철망을 고쳐 주세요."
 	# 0..3 plots; 4 seeds; 5 sale; 6 feed mill; 7 cow; 8..9 trees;
 	# 10 compost bin; 11 barn; 12..18 livestock. Provisional balance.
 	if LIVESTOCK.has(target):
@@ -1200,7 +1296,7 @@ func _apply_action(target: int, bonus: int) -> String:
 				return "지금 계절에는 %s 씨앗을 심을 수 없습니다." % CROPS[selected_crop].label
 			var spec: Dictionary = CROPS[selected_crop]
 			if not remove_item(spec.seed, 1):
-				return "%s 씨앗이 필요합니다. %s" % [spec.label, "숲에서 채집하세요." if spec.source == "forage" else "씨앗 상점을 방문하세요."]
+				return "%s 씨앗이 필요합니다. %s" % [spec.label, "숲에서 채집하세요." if spec.source == "forage" else ("동쪽 마을 마트를 방문하세요." if frontier else "씨앗 상점을 방문하세요.")]
 			crop_ids[plot] = selected_crop
 			_repeat_rounds[plot] = 1 if spec.has("harvests") else 0
 			_begin_growth(plot)
@@ -1208,10 +1304,15 @@ func _apply_action(target: int, bonus: int) -> String:
 				return "%s 파종 및 자동 급수 완료 · %s 후 수확" % [spec.label, crop_time_text(plot)]
 			return "%s 파종 완료 · 이제 물을 주세요." % spec.label
 		CropState.PLANTED:
+			if frontier:
+				if fields.water<=0:return "물이 부족해요."
+				fields.water-=1
 			_initial_water(plot)
 			return "%s 급수 완료 · %s 후 수확" % [CROPS[crop_ids[plot]].label, crop_time_text(plot)]
 		CropState.WATERED:
+			if frontier and fields.water<=0 and crop_needs_care(plot):return "물이 부족해요."
 			if crop_care.water(plot, day):
+				if frontier:fields.water-=1
 				return "오늘 급수 완료 · %s" % crop_care_text(plot)
 			return "성장 중입니다. 오늘 추가 급수는 필요 없습니다."
 		CropState.RIPE:
@@ -1227,7 +1328,10 @@ func _apply_action(target: int, bonus: int) -> String:
 				return "수확물을 더 보관할 수 없습니다."
 			fertilized[plot] = false
 			progress.record("farm")
+			var first_crop:=frontier and not fields.expanded
+			if first_crop:fields.expanded=true
 			var message := "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
+			if first_crop:message+=" · F3 개간과 과수 심기 열림"
 			message = _guardian_note(message,guardians.record("hyeonmu",day))
 			if can_regrow(plot):
 				_repeat_rounds[plot] += 1
@@ -1290,6 +1394,9 @@ func _complete_sleep(forced: bool) -> bool:
 	var previous_day := day
 	_advance_production(remaining / PRODUCTION_GAME_MINUTES_PER_UNIT)
 	day += 1
+	if frontier:
+		buildings.night(self)
+		fields.spawn(day)
 	snowman_stage = 0
 	jobs.cancel()
 	travel.charge=Travel.BATTERY
@@ -1553,6 +1660,9 @@ func snapshot() -> Dictionary:
 	if snowman_stage > 0 and weather_name()=="Snow": data["snowman_stage"] = snowman_stage
 	if home_level > 1:
 		data["home_level"] = home_level
+	if frontier:
+		data["farm_buildings"]=buildings.snapshot()
+		data["homestead"]=fields.snapshot()
 	if not _housing.is_empty():
 		data["ranch_housing"] = _housing.snapshot()
 	# Existing v10 saves predate the new species. A cycle ledger is required
@@ -1561,6 +1671,8 @@ func snapshot() -> Dictionary:
 		data["repeat_rounds"] = _repeat_rounds.duplicate()
 	if not guardians.starter.is_empty():
 		data["guardians"] = guardians.snapshot()
+	if not companion.kind.is_empty():
+		data["companion"] = companion.kind
 	if rider.owned:
 		data["rider"] = rider.snapshot()
 	if letter.last_claim > 0:
@@ -1624,6 +1736,8 @@ func restore(data: Dictionary) -> bool:
 		for i in 3:
 			if not _whole_in_range(data.boss_seasons[i],0,1+floori(float(data.day-1)/28.0)): return false
 			next_boss[i]=int(data.boss_seasons[i])
+	var next_companion:=FieldCompanion.new()
+	if data.has("companion") and (not current_schema or not next_companion.adopt(data.companion)):return false
 	var next_guardians := GuardianPet.new()
 	if data.has("guardians") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_guardians.restore(data.guardians,int(data.day))):
 		return false
@@ -1837,6 +1951,9 @@ func restore(data: Dictionary) -> bool:
 				return false
 	var next_tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
 	var next_tree_timers: Array[float] = [0.0, 0.0]
+	var next_buildings:=FarmBuildings.new()
+	var new_ranch:=data.has("farm_buildings")
+	if new_ranch and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_buildings.restore(data.farm_buildings)):return false
 	var next_cow_state := int(CowState.HUNGRY)
 	var next_cow_timer := 0.0
 	var next_compost_built := false
@@ -1954,7 +2071,7 @@ func restore(data: Dictionary) -> bool:
 				if typeof(entry["owned"]) != TYPE_BOOL:
 					return false
 				var owned: bool = entry["owned"]
-				if target == 12 and not owned:
+				if target == 12 and not owned and not new_ranch:
 					return false
 				if not _whole_in_range(entry["state"], CowState.HUNGRY, CowState.READY):
 					return false
@@ -1969,16 +2086,26 @@ func restore(data: Dictionary) -> bool:
 					return false
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
 	var next_housing := Housing.new()
+	var baseline := {7:not new_ranch or next_buildings.has_cow}
+	for target in LIVESTOCK:baseline[target] = bool(next_livestock[str(target)].owned)
 	if data.has("ranch_housing"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION):
 			return false
-		var baseline := {7:true}
 		var maximums := {7:COW_SECONDS}
 		for target in LIVESTOCK:
-			baseline[target] = bool(next_livestock[str(target)].owned)
 			maximums[target] = float(LIVESTOCK[target].seconds)
 		if not next_housing.restore(data.ranch_housing,baseline,maximums):
 			return false
+	if new_ranch:
+		if not next_buildings.valid_layout(next_housing,baseline):return false
+		if not next_buildings.has_cow and next_cow_state!=CowState.HUNGRY:return false
+		if next_barn_upgraded and not next_housing.levels.has("cow"):return false
+	var next_fields:=FieldPlan.new()
+	if data.has("homestead")!=new_ranch:return false
+	if new_ranch and not next_fields.restore(data.homestead,int(data.day),[6,12,24][int(data.get("tool_grade",1))-1],next_tilled,next_states):return false
+	fields=next_fields
+	frontier=new_ranch
+	buildings=next_buildings
 	_hillside_day = int(data.day) if data.get("hillside_picked",false) else 0
 	tool_grade = int(data.get("tool_grade",1))
 	auto_reap = data.get("auto_reap",false)
@@ -1988,6 +2115,7 @@ func restore(data: Dictionary) -> bool:
 	_housing = next_housing
 	_repeat_rounds = next_rounds
 	crop_care = next_crop_care
+	companion=next_companion
 	guardians = next_guardians
 	rider = next_rider
 	letter = next_letter

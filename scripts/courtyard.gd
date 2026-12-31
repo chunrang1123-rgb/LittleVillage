@@ -72,12 +72,14 @@ static func ground(c) -> void:
 	_green(c,302,324,42,winter)
 	_green(c,550,238,28,winter)
 	if c.state.snowman_stage>0:
-		Art.sprite(c,"snow_friends",7+c.state.snowman_stage,Rect2(270,221,55,64))
+		Art.sprite(c,"snow_friends",7+c.state.snowman_stage,Rect2(387,219,43,55))
 
-static func queue_entities(items:Array[Dictionary]) -> void:
+static func queue_entities(items:Array[Dictionary],sparse:=false) -> void:
 	for i in range(OBJECTS.size()):
+		if sparse and i in [3,4]:continue
 		items.append({"y":OBJECTS[i][2],"yard":i,"player":false})
 	for i in range(TREES.size()):
+		if sparse and not i in [3,7]:continue
 		items.append({"y":TREES[i].y,"grove":i,"player":false})
 	items.append({"y":GATE.y,"yard":-1,"player":false})
 

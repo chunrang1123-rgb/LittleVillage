@@ -41,6 +41,7 @@ func run() -> void:
 	await process_frame
 	tap(KEY_ENTER)
 	tap(KEY_ENTER)
+	if w.guardians_view.choosing_friend:tap(KEY_ENTER)
 	farm=w.state
 	check(not w._modal_open(),"enter farm")
 	farm_notebook()

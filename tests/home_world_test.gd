@@ -44,6 +44,7 @@ func _run() -> void:
 	await process_frame
 	tap(KEY_ENTER)
 	tap(KEY_ENTER)
+	if world.guardians_view.choosing_friend:tap(KEY_ENTER)
 	check(not world.title_screen.visible and not world.guardians_view.visible and world.pin_name.is_empty() and world.pin == Vector2.ZERO, "new game has no assigned route")
 	if world.book.visible:
 		tap(KEY_J)
@@ -172,15 +173,24 @@ func _check_home() -> Vector2:
 	return edge
 
 func _check_ranch() -> void:
+	farm.coins=35000
+	farm.add_item("wood",90)
+	farm.vitals.stamina=farm.vitals.max_stamina
 	check(world.HOUSE_TARGETS.size() == 5, "five ranch buildings")
 	for id in world.HOUSE_TARGETS:
 		if not farm.housing_built(id):
 			farm.housing_build(id)
+		if id=="coop":
+			farm.housing_buy(12)
+			farm.housing_buy(12)
 		var old: Rect2 = world._housing_body(id)
 		var edge := Vector2(old.end.x + 7, old.get_center().y)
 		check(farm.housing_level(id) == 1 and world._is_blocked(old.get_center()) and not world._is_blocked(edge), "starter walls " + id)
 		farm.housing_upgrade(id)
 		var expanded: Rect2 = world._housing_body(id)
+		if id=="coop":
+			check(not world._is_blocked(old.get_center()),"yard clear after relocation")
+			edge=expanded.get_center()
 		check(farm.housing_level(id) == 2 and expanded.get_area() > old.get_area() and world._is_blocked(edge), "expanded walls " + id)
 		var door: Vector2 = world.RANCH_ENTRANCES[id]
 		check(not world._is_blocked(door) and world._target_at(door) == world.HOUSE_TARGETS[id], "usable entrance " + id)

@@ -23,7 +23,8 @@ const HONEY := Color("#f3cd7f")
 const INK := Color("#3a3326")
 const DUST := Color("#706047")
 const RIM := Color("#c9b387")
-const SUPPLIES := {"wood":0,"sapling":1,"feed":2,"compost":3,"manure":3,"milk":4,"goat_milk":4,
+const Trade=preload("res://scripts/village_trade.gd")
+const SUPPLIES := {"fruit_sapling":1,"wood":0,"sapling":1,"feed":2,"compost":3,"manure":3,"milk":4,"goat_milk":4,
 	"egg":5,"duck_egg":5,"silkie_egg":5,"pheasant_egg":5,"wool":6,"angora_wool":6,"alpaca_fiber":6,
 	"rice_ball":8,"redbean_porridge":9,"truffle":11,"copper":12,"iron":13,"quartz":14,"prism":15}
 const TOOL_TIPS := {
@@ -89,7 +90,7 @@ func close_view() -> void:
 	closed.emit()
 
 func _harvest(id: String) -> bool:
-	return id in State.TrailFood.ITEMS or id in State.CROPS or id in State.SPECIAL_CROPS or id in _animal or id in State.StreamFishing.FISH or id in ["wood","sapling","manure","shiitake","truffle"]
+	return id in State.FRUIT_PRICES or id in State.TrailFood.ITEMS or id in State.CROPS or id in State.SPECIAL_CROPS or id in _animal or id in State.StreamFishing.FISH or id in ["wood","sapling","manure","shiitake","truffle"]
 
 func _switch(which: int) -> void:
 	tab = posmod(which,3)
@@ -123,6 +124,7 @@ func _tool_label(id: String) -> String:
 
 func _category(id: String) -> String:
 	if tab==2: return "작업 도구"
+	if id in State.FRUIT_PRICES or id=="fruit_sapling":return "과수원"
 	if id in _seeds: return "씨앗"
 	if id in State.CROPS: return "작물"
 	if id in State.SPECIAL_CROPS: return "특수 작물"
@@ -275,6 +277,9 @@ func _button(b: Rect2, text: String, on := false, disabled := false) -> void:
 func _picture(id: String, b: Rect2) -> void:
 	var index := -1
 	var sheet := "supplies"
+	if tab!=2 and id in State.FRUIT_PRICES:
+		Trade.fruit(self,id,b)
+		return
 	if tab==2:
 		index = Belt.art_index(id)
 		sheet = "implements"
@@ -359,13 +364,13 @@ func _details(id: String) -> void:
 	draw_line(Vector2(398,196),Vector2(580,196),RIM,1)
 	var line := ""
 	var info := ""
-	var label := "판매소에서 판매 가능" if id in _prices else "보관 중"
+	var label := ("마을 마트에서 판매" if _farm.frontier else "판매소에서 판매 가능") if id in _prices else "보관 중"
 	if tab==2:
 		line = _slot()+"   ·   "+_tool_label(_belt.selected_tool())
 		info = TOOL_TIPS.get(id,"작업에 맞춰 도구를 고르세요.")
 		label = "현재 장착 중"
 		if id=="saw" and _farm.item_count(id)==0:
-			label = "공방에서 제작 후 사용"
+			label = "마을 철물점 또는 공방" if _farm.frontier else "공방에서 제작 후 사용"
 			line = "철 2개   ·   구리 1개   ·   목재 2개"
 	elif id in _seeds:
 		var crop: Dictionary = State.CROPS[_seeds[id]]
@@ -381,7 +386,10 @@ func _details(id: String) -> void:
 			info = "기력 +%d   체력 +%d   마나 +%d" % [food.stamina,food.health,food.mana]
 			label = "지금은 회복할 필요가 없어요"
 		elif id in State.EQUIPMENT: info = State.EQUIPMENT[id].effect
-		else: info = USES.get(id,"판매소에서 수량을 골라 팔아요." if id in _prices else "가방에 잘 보관해 두세요.")
+		elif _farm.frontier and id=="fruit_sapling":
+			line="과수원을 가꾸는 어린 나무예요."
+			info="마을 마트에서 더 살 수 있어요."
+		else: info = USES.get(id,("마을 마트에서 골라 팔아요." if _farm.frontier else "판매소에서 수량을 골라 팔아요.") if id in _prices else "가방에 잘 보관해 두세요.")
 	_text(line,Rect2(383,200,212,22),12,INK)
 	_text(info,Rect2(383,223,212,22),11,DUST)
 	var action := _action(id)

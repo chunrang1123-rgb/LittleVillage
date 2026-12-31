@@ -5,6 +5,7 @@ signal changed(note: String)
 
 const Art = preload("res://scripts/minhwa_art.gd")
 const Book = preload("res://scripts/farm_book.gd")
+const Trade=preload("res://scripts/village_trade.gd")
 const INK := Color("#362a20")
 const PINE := Color("#243f37")
 const JADE := Color("#30634e")
@@ -240,6 +241,9 @@ func _button(rect: Rect2, label: String, active:=false, disabled:=false) -> void
 	_text(label,rect.position.x,rect.get_center().y+4,rect.size.x,12,IVORY if active else (MUTED if disabled else INK),HORIZONTAL_ALIGNMENT_CENTER)
 
 func _goods_icon(id: String, rect: Rect2) -> void:
+	if id in Trade.State.FRUIT_PRICES:
+		Trade.fruit(self,id,rect)
+		return
 	if id in ["truffle","shiitake"] and Art.sprite(self,"market_life",2,rect): return
 	if Book.CROP_ART.has(id) and Art.sprite(self,"crops",Book.CROP_ART.find(id),rect): return
 	if Book.FISH_ART.has(id) and Art.sprite(self,"fishes",Book.FISH_ART.find(id),rect): return

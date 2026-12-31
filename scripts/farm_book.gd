@@ -32,6 +32,7 @@ const WATER_BLUE := Color("#356d88")
 const Vitals = preload("res://scripts/player_vitals.gd")
 const ITEMS := {
 	"copper":"구리", "iron":"철", "quartz":"석영", "prism":"무지개 결정",
+	"fruit_sapling":"과수 묘목","apple":"사과","peach":"복숭아","pear":"배",
 	"carrot_seed": "당근 씨앗", "carrot": "당근", "feed": "사료", "milk": "우유",
 	"egg": "달걀", "wool": "양털", "goat_milk": "염소 우유", "duck_egg": "오리알",
 	"silkie_egg": "오골계 알", "pheasant_egg": "꿩 알",
@@ -650,7 +651,7 @@ func _overview() -> void:
 		if _state.item_count(gear) > 0:
 			built += 1
 	_row("공방 장비 · %d / %d" % [built, GameState.EQUIPMENT.size()], "광산에서 얻은 광물로 만든 장비는 계속 쓸 수 있어요.", "공방 보기", _show_page.bind(6))
-	_paragraph("판매소에서 원하는 수량만 팔고 사료·축사·주문에 쓸 작물과 목재를 남길 수 있어요.")
+	_paragraph("가게에서 원하는 수량만 팔고 사료·축사·주문에 쓸 작물과 목재를 남길 수 있어요.")
 
 func _vitals_card() -> void:
 	var panel := PanelContainer.new()
@@ -753,6 +754,7 @@ func _inventory() -> void:
 		seeds.append(GameState.CROPS[crop_id].seed)
 	_inventory_group("씨앗", seeds)
 	_inventory_group("농작물", crops)
+	if _state.frontier:_inventory_group("과수원",["fruit_sapling","apple","peach","pear"])
 	_inventory_group("농장 재료", ["feed","sapling","wood","manure","compost","shiitake"])
 	_inventory_group("가금류 생산물", ["egg","duck_egg","silkie_egg","pheasant_egg"])
 	_inventory_group("그 밖의 축산품", ["milk","wool","goat_milk","angora_wool","alpaca_fiber","truffle"])
@@ -819,8 +821,11 @@ func _animals() -> void:
 		_section(str(house.label))
 		if id == "coop":
 			_paragraph("가금류 · 토종닭, 오리, 오골계, 꿩")
+			if _state.frontier and not _state.buildings.legacy:
+				_paragraph("마당 닭장에 두 마리를 맞으면 동쪽 목장으로 옮길 수 있어요. 철망을 보강하면 밤에 너구리가 들어오지 못해요.")
 		if not built:
-			_row("축사 건설", "필요 목재 %d개 · 지으면 최대 %d마리 사육 가능" % [int(house.wood), int(house.capacity)], "건설 전")
+			var fee:String="%d원 · "%_state.buildings.charge(id,false) if _state.frontier else ""
+			_row("축사 건설", fee+"필요 목재 %d개 · 지으면 최대 %d마리 사육 가능" % [int(house.wood), 2 if _state.frontier and id=="coop" else int(house.capacity)], "건설 전")
 		else:
 			var capacity: int = _state.housing_capacity(id)
 			var count: int = _state.housing_count(id)
@@ -828,6 +833,7 @@ func _animals() -> void:
 			var detail := "축사 앞 E로 관리 · 빈 자리 %d마리" % (capacity-count)
 			if level < 2:
 				detail += " · 확장 목재 %d개" % int(house.upgrade_wood)
+				if _state.frontier:detail+=" + %d원"%_state.buildings.charge(id,true)
 			_row("Lv.%d · %d / %d마리" % [level, count, capacity], detail, "만실" if count >= capacity else "사육 중")
 		for target in house.targets:
 			_animal_card(int(target), built)
@@ -927,7 +933,7 @@ func _help() -> void:
 	_row("집배원 수빈 · T로 소포 받기","오전 8시와 오후 2시에 우체국에서 배달을 시작해요. 놓친 소포는 우체국에서 찾을 수 있어요. 한 주에 한 번만 받아요.")
 	_row("솔내병원 · 밤에도 진료","기력이 3 이하인 채 잠들면 이튿날 몸살로 기력이 18 줄어요. 병원에서 상처와 몸살을 치료하거나 무리하지 않고 하루 쉬세요. 진료비가 모자라면 하루 한 번 무료로 치료받을 수 있어요.")
 	_row("장터 부엌과 풍물마당  ·  B", "정착 첫날과 닷새마다 오전 8시부터 오후 6시까지. 마을에서 M → 0 → Enter로 중앙시장 길을 찾으세요.")
-	_row("솔내마을 중앙시장  ·  F 좌판", "오일장은 닷새마다 열려요. 장날에는 작물과 축산물, 표고버섯을 농장 판매소보다 20% 높은 값에 팔 수 있어요.")
+	_row("솔내마을 중앙시장  ·  F 좌판", "오일장은 닷새마다 열려요. 장날에는 작물과 축산물, 표고버섯을 평소보다 20% 높은 값에 팔 수 있어요.")
 	_row("솔바람 카페  ·  오전 7시부터 밤 9시까지", "마을에서 다온 씨를 찾아보세요. 단호박·옥수수·백년산삼을 가져가면 차를 우려 줘요. 집에서 우린 차는 가방에 넣어 둘 수 있어요.")
 	_row("산신당에 남겨진 쪽지", "뒷산 부근의 징검다리를 지나 깊은 산에서 산신당을 찾아보세요. 귀한 뿌리를 만나는 계절과 시간을 알려 줘요.")
 	var island_title := "오늘 달숨섬으로 떠나요" if GameState.StreamFishing.island_day(_state.day) else "내일은 달숨섬 가는 날" if GameState.StreamFishing.island_day(_state.day+1) else "한 계절에 이틀, 달숨섬"
@@ -962,6 +968,14 @@ func _confirm_quit() -> void:
 	quit_requested.emit()
 
 func _market() -> void:
+	if _state.frontier:
+		_section("동쪽 마을  ·  오늘의 시세")
+		_paragraph("마을 입구의 동네 마트 앞에서 E를 누른 뒤 Tab으로 판매를 골라요. 오일장에는 중앙시장의 내 좌판에서 농산물을 20% 비싸게 팔 수 있어요.")
+		var forecast:Dictionary=_state.sale_prices()
+		for id in forecast:
+			if _state.item_count(id)>0:
+				_row(_item_name(id), "보유 %d개    ·    개당 %d원"%[_state.item_count(id),forecast[id]])
+		return
 	_section("판매소 · 수량별 선택 판매")
 	if not _market_allowed:
 		_paragraph("농장의 판매 상자 가까이 이동해 E를 누르면 판매할 수 있어요. 주문과 시설에 필요한 재료는 보관해 두세요.")
@@ -1062,9 +1076,12 @@ func _workshop_tasks() -> void:
 			parts.append("%s %d/%d" % [_item_name(id),stock,upgrade.needs[id]])
 		details = "   ·   ".join(parts)
 	_section("농가 공방  ·  재료 보유량 / 필요량")
+	if _state.frontier:
+		ready=false
+		_paragraph("마을 철물점에서 농기구와 물조리개를 함께 개량해요. 직접 모은 재료를 가져가면 저렴해요. 현재 물조리개는 %d칸까지 줄 수 있어요."%_state.can_capacity())
 	var tool_frame := 8+2*(grade-1)
 	_row("농기구 %d단계  ·  %s와 %s" % [grade,_state.tool_label("hoe"),_state.tool_label("sickle")],details,
-		"%d단계로 강화" % (grade+1) if grade<3 else "최고 단계",
+		("철물점 개량" if _state.frontier else "%d단계로 강화" % (grade+1)) if grade<3 else "최고 단계",
 		_workshop_action.bind("tools",_page_generation),ready,_thumbnail("market_life",tool_frame,37),_thumbnail("market_life",tool_frame+1,37))
 	var planted: int = _state.mushroom_day
 	var days_left := maxi(0,planted+3-int(_state.day))
@@ -1110,7 +1127,9 @@ func _seed_catalog() -> void:
 	_section("씨앗 고르기 · 종자 장터")
 	var selected: Dictionary = GameState.CROPS[_state.selected_crop]
 	_paragraph("선택한 씨앗: %s · 씨앗 %d개" % [selected.label, _state.item_count(selected.seed)])
-	if _seed_shop_allowed:
+	if _state.frontier:
+		_paragraph("동쪽 마을 마트에서 씨앗과 과수 묘목을 팔아요. I 가방에서 씨앗을 고르고 Enter로 바꿀 수 있어요.")
+	elif _seed_shop_allowed:
 		_paragraph("종자 장터에서는 상점 씨앗만 구입할 수 있어요. 야생 씨앗은 직접 채집해야 합니다.")
 	else:
 		_paragraph("어디서나 파종할 씨앗을 바꿀 수 있어요. 구매는 농장 종자 장터에서만 가능합니다.")
@@ -1190,7 +1209,7 @@ func _seed_card(id: String) -> void:
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bottom.add_child(caption)
-	if _seed_shop_allowed and is_shop:
+	if _seed_shop_allowed and is_shop and not _state.frontier:
 		var amount := SpinBox.new()
 		amount.min_value = 1
 		amount.max_value = maxi(1, affordable)

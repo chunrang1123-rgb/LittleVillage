@@ -1,5 +1,10 @@
 extends Control
 signal chosen(id: String)
+signal adopted
+const FriendArt=preload("res://scripts/companion_art.gd")
+const Friend=preload("res://scripts/field_companion.gd")
+const ADOPT:=Rect2(192,302,256,38)
+var choosing_friend:=false
 signal changed(message: String)
 signal closed
 const Art = preload("res://scripts/guardian_art.gd")
@@ -41,10 +46,15 @@ func _label(at: Vector2,bounds: Vector2,sz: int,tint: Color) -> Label:
 	return l
 func open_view(state, required := false) -> void:
 	farm = state
+	choosing_friend=false
+	for item in info:item.show()
+	status.show()
+	heading.show()
+	subline.show()
 	initial = required
 	index = maxi(0,Pet.IDS.find(farm.guardians.active))
 	heading.text = "산골을 지켜 온 네 수호신" if initial else "나의 사방신"
-	subline.text = "한 생명을 선택하세요. 작은 인연이 평생의 동료가 됩니다." if initial else "매일 돌보고 함께 일하면 성장해요. 동행 중인 수호신의 능력이 적용됩니다."
+	subline.text = "농장을 지켜 줄 아기 수호신을 골라요." if initial else "매일 돌보고 함께 일하면 성장해요. 가호를 선택하면 멀리서도 힘을 보태 줘요."
 	show()
 	set_process(true)
 	_refresh()
@@ -56,7 +66,7 @@ func _refresh() -> void:
 		var id: String = Pet.IDS[i]
 		var owned: bool = farm.guardians.has_pet(id)
 		var stage_text := "아기" if initial else ("미획득" if not owned else str(farm.guardians.stage_name(id)))
-		info[i].text = "%s · %s\n%s\n%s" % [Pet.SPECS[id].name,stage_text,Pet.SPECS[id].role,"동행 중" if farm.guardians.active == id else ("인연 맺기" if initial else ("동행 가능" if owned else "수호신 돌"))]
+		info[i].text = "%s · %s\n%s\n%s" % [Pet.SPECS[id].name,stage_text,Pet.SPECS[id].role,"가호 적용" if farm.guardians.active == id else ("인연 맺기" if initial else ("가호 선택" if owned else "수호신 돌"))]
 	var id: String = Pet.IDS[index]
 	if initial:
 		status.text = "%s와 인연을 맺습니다. %s. 다른 수호신은 마을 각 방향의 돌에서 퀘스트를 받아 만나세요." % [Pet.SPECS[id].name,Pet.SPECS[id].description]
@@ -71,7 +81,7 @@ func _main() -> void:
 		set_process(false)
 		chosen.emit(id)
 	elif farm.guardians.activate(id):
-		changed.emit("%s가 함께합니다." % Pet.SPECS[id].name)
+		changed.emit("%s의 가호를 받아요." % Pet.SPECS[id].name)
 		_refresh()
 func _care() -> void:
 	if not initial:
@@ -86,6 +96,10 @@ func _close() -> void:
 	closed.emit()
 func _input(e: InputEvent) -> void:
 	if not visible: return
+	if choosing_friend:
+		get_viewport().set_input_as_handled()
+		_adoption_input(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var key: int = e.physical_keycode if e.physical_keycode else e.keycode
 		match key:
@@ -106,6 +120,9 @@ func _process(delta: float) -> void:
 	phase = fmod(phase+delta*2.0,600.0)
 	queue_redraw()
 func _draw() -> void:
+	if choosing_friend:
+		_draw_adoption()
+		return
 	draw_rect(Rect2(0,0,640,360),Color("#0c2325fa"))
 	for i in range(4):
 		var card := Rect2(40+i*142,84,135,156)
@@ -128,10 +145,89 @@ func _draw() -> void:
 				draw_rect(Rect2(card.position+Vector2(12,80),Vector2(111*ratio,3)),COLORS[i])
 		if not owned and not initial: draw_rect(Rect2(p-Vector2(37,43),Vector2(74,48)),Color("#172d3055"))
 	var f: Font = heading.get_theme_font("font") if heading else ThemeDB.fallback_font
-	var caption := "%s와 시작하기  Enter" % Pet.SPECS[Pet.IDS[index]].name if initial else "동행하기  Enter"
+	var caption := "%s와 시작하기  Enter" % Pet.SPECS[Pet.IDS[index]].name if initial else "가호 선택  Enter"
 	for entry in [[Rect2(40,300,250,35),caption],[Rect2(300,300,172,35),"오늘 돌보기  U"],[Rect2(482,300,118,35),"닫기  Esc"]]:
 		if initial and entry[0].position.x > 40: continue
 		var box: Rect2 = entry[0]
 		draw_rect(box,Color("#426554"))
 		draw_rect(box,Color("#d3b87e"),false,1)
 		draw_string(f,box.position+Vector2(0,23),entry[1],HORIZONTAL_ALIGNMENT_CENTER,box.size.x,13,Color("#fff2cd"))
+
+func adopt_view(state)->void:
+	if not state.companion.kind.is_empty():return
+	farm=state
+	choosing_friend=true
+	phase=0.0
+	index=0
+	initial=false
+	for item in info:item.hide()
+	status.hide()
+	heading.hide()
+	subline.hide()
+	show()
+	set_process(true)
+	queue_redraw()
+
+func _adopt()->void:
+	if not farm.companion.adopt(Friend.KINDS[index]):return
+	choosing_friend=false
+	hide()
+	set_process(false)
+	adopted.emit()
+
+func _adoption_input(e:InputEvent)->void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		var key:int=e.physical_keycode if e.physical_keycode else e.keycode
+		match key:
+			KEY_1,KEY_KP_1:index=0
+			KEY_2,KEY_KP_2:index=1
+			KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D:index=1-index
+			KEY_ENTER,KEY_KP_ENTER:_adopt()
+	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
+		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
+		if ADOPT.has_point(p):_adopt()
+		else:
+			for i in 2:
+				if _adopt_card(i).has_point(p):index=i
+	queue_redraw()
+
+func _adopt_card(i:int)->Rect2:
+	return Rect2(46+284*i,86,264,195)
+
+func _friend_text(line:String,x:int,y:int,w:int,sz:int,color:Color)->void:
+	var face:=heading.get_theme_font("font")
+	while sz>10 and face.get_string_size(line,HORIZONTAL_ALIGNMENT_CENTER,-1,sz).x>w:sz-=1
+	draw_string(face,Vector2(x,y),line,HORIZONTAL_ALIGNMENT_CENTER,w,sz,color)
+
+func _round_box(rect:Rect2,col:Color,rad:=8)->void:
+	var style:=StyleBoxFlat.new()
+	style.bg_color=col
+	style.set_corner_radius_all(rad)
+	draw_style_box(style,rect)
+
+func _draw_adoption()->void:
+	var gold:=Color("ffdb87")
+	var paper:=Color("fff5d9")
+	var dark:=Color("142c2f")
+	Atlas.sprite(self,"season_places",farm._season_index(),Rect2(0,0,640,360),Color("acbcb1"),false)
+	draw_rect(Rect2(0,0,640,360),Color("102e2de0"))
+	_friend_text("함께 마실 나갈 친구를 골라요",18,43,604,23,paper)
+	_friend_text("수호신은 집을 지키며 멀리서도 가호를 보내 줘요.",18,68,604,13,Color("c5deca"))
+	for i in 2:
+		var card:=_adopt_card(i)
+		var left:=int(card.position.x)
+		var hot:=index==i
+		_round_box(card, gold if hot else Color("48615d"),12)
+		_round_box(card.grow(-3),Color("365b50") if hot else Color("1c3735"),10)
+		draw_circle(Vector2(left+132,147),50,Color("f7dcaa") if hot else Color("98aea2"))
+		_round_box(Rect2(left+72,185,120,8),Color("203c3645"))
+		var y:=100.0+(2*sin(phase*1.8) if hot else 0.0)
+		FriendArt.pic(self,Friend.KINDS[i],0,Rect2(left+72,y,120,92),1 if i==0 else -1)
+		_round_box(Rect2(left+13,99,31,25),gold if hot else Color("98aea2"))
+		_friend_text(str(i+1),left+13,117,31,14,dark)
+		_friend_text(Friend.NAMES[i],left+4,220,256,18,gold if hot else paper)
+		_friend_text(["풀 냄새를 맡다가도 금방 달려와요.","조금 멀리서 느긋하게 걷는 걸 좋아해요."][i],left+8,245,248,13,paper)
+		_friend_text(["잘 뛰는 마당 친구","낮잠을 좋아하는 산책 친구"][i],left+8,266,248,11,Color("bde2ce"))
+	_friend_text("←  →  고르기",30,326,148,13,paper)
+	_round_box(ADOPT,gold)
+	_friend_text(Friend.NAMES[index]+"와 함께 살기   Enter",192,327,256,15,dark)

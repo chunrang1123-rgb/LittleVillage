@@ -224,6 +224,29 @@ func _refresh(keep_focus := true) -> void:
 		_build.text = "최대 확장 완료"
 		_build.disabled = true
 	_build.tooltip_text = "건설 또는 확장 비용은 임업으로 얻은 목재로 지불합니다."
+	if farm.frontier:
+		var outdoor:=house_id=="coop" and level==2
+		if house_id=="coop" and (outdoor or not farm.buildings.legacy):
+			_heading.text="동쪽 닭장 관리" if outdoor else "마당 닭장 관리"
+			_subtitle.text="바깥 목장 · 너구리 조심" if outdoor else "마당 울타리에서 보호받는 두 자리"
+		if level<2:
+			var fee:int=farm.buildings.charge(house_id,built)
+			var boards:int=spec.upgrade_wood if built else spec.wood
+			var can_move:bool=house_id=="coop" and built and not farm.buildings.legacy
+			var label:="이전" if can_move else ("확장" if built else "건설")
+			_build.text="%s · %d원 + 목재 %d"%[label,fee,boards]
+			_build.tooltip_text="기력 8과 표시된 비용을 사용합니다."
+			_build.disabled=wood<boards or farm.coins<fee or not farm.vitals.can_spend(8) or (can_move and count<2)
+			if house_id=="coop" and not farm.buildings.legacy:
+				_capacity_note.text="두 마리가 되면 동쪽 목장으로 옮길 수 있어요. 8마리까지 키워요." if built else "먼저 두 자리를 만들고, 키울 새를 골라 주세요."
+				if can_move:_build.tooltip_text="마당 닭장을 비우고 동쪽 목장으로 옮깁니다. 야생동물에 주의하세요."
+		elif outdoor:
+			var danger:bool=farm.buildings.torn
+			var safe:bool=farm.buildings.reinforced
+			_build.text="튼튼한 철망" if safe else ("수리 · 기력 4" if danger else "철망 보강 · 목재 2")
+			_build.disabled=safe or (not farm.vitals.can_spend(4) if danger else wood<2)
+			_capacity_note.text="밤에도 안심하세요." if safe else ("철망을 고쳐야 먹이를 줄 수 있어요." if danger else "너구리가 철망을 뜯을 수 있어요. 개가 막거나 철망을 보강할 수 있어요.")
+			_build.tooltip_text=_capacity_note.text
 	_implements.clear()
 	for i in range(ROWS):
 		var row: Dictionary = _rows[i]
@@ -258,7 +281,7 @@ func _refresh(keep_focus := true) -> void:
 		row.buy.disabled = not built or count >= capacity or farm.coins < price
 		row.buy.tooltip_text = "%s 한 마리를 입식합니다. 가격 %d원." % [name,price]
 		row.feed.text = "먹이 %d개" % feed_need if c.hungry > 0 else "먹이"
-		row.feed.disabled = not built or c.hungry == 0 or feed < feed_need
+		row.feed.disabled = not built or c.hungry == 0 or feed < feed_need or (house_id=="coop" and farm.buildings.torn)
 		row.feed.tooltip_text = "%s %d마리에게 사료 바가지로 사료 %d개를 나눠 줍니다." % [name,c.hungry,feed_need]
 		row.collect.text = "수확 %d" % c.ready if c.ready > 0 else "수확"
 		row.collect.disabled = not built or c.ready == 0
@@ -277,12 +300,18 @@ func _show_result(result: String) -> void:
 
 func _build_or_upgrade() -> void:
 	if not visible or farm == null or _build.disabled: return
+	if farm.frontier and house_id=="coop" and farm.housing_level("coop")==2:
+		_show_result(farm.buildings.secure(farm))
+		_initial_focus()
+		return
 	var was_built: bool = farm.housing_built(house_id)
 	var result: String = farm.housing_upgrade(house_id) if was_built else farm.housing_build(house_id)
 	_show_result(result)
 	# The construction button becomes an upgrade after a successful build.
 	# Do not leave it focused for an unintended second Enter.
 	if not was_built and farm.housing_built(house_id): _initial_focus()
+	elif farm.frontier and house_id=="coop" and farm.housing_level("coop")==2:
+		_close()
 
 func _action(i: int, action: String) -> void:
 	if not visible or farm == null or i < 0 or i >= _targets.size(): return
