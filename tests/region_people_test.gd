@@ -60,7 +60,7 @@ func run() -> void:
 				"north bank approach and water collision remain intact "+location)
 		check(area.hint().contains("화면에서 Space로 던지기"),"hint explains casting key "+location)
 		area.interact()
-	check(requested==["creek","reservoir"],"both piers use the normal fishing request")
+	check(requested==["coast","creek","reservoir"],"all piers use the normal fishing request")
 	test_village_deliveries(area)
 	area.queue_free()
 	await process_frame

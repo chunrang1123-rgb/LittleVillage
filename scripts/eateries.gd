@@ -1,6 +1,9 @@
 extends RefCounted
 ## A meal is served at the counter. It never occupies a bag slot and does
 ## not unlock recipes or first-taste bonuses reserved for home cooking.
+const Kitchen=preload("res://scripts/seasonal_kitchen.gd")
+const CAFE:=5
+const CAFE_PAID:=8
 const PLACES := [
 	{
 		"title":"솔내치킨","host":"도윤","start":660,"end":1380,"hours":"11:00–23:00",
@@ -51,6 +54,24 @@ const PLACES := [
 			{"name":"홍합짬뽕","price":160,"gain":Vector3i(25,7,14),"icon":"seafood"},
 			{"name":"찹쌀탕수육","price":210,"gain":Vector3i(39,9,7),"icon":"sweet"}
 		]
+	},
+	{
+		"title":"솔바람 카페","host":"다온","start":420,"end":1260,"hours":"07:00–21:00",
+		"greeting":"오늘도 일찍 나오셨네요.\n솔숲 보이는 자리가 비었어요.",
+		"wet":"젖은 옷은 여기 걸어요.\n따뜻한 차 한 잔 드릴까요?",
+		"menu":[
+			{"name":"아이스 아메리카노","price":90,"gain":Vector3i(32,0,5),"icon":1,"note":"얼음 위에 갓 내린 커피를 부어요."},
+			{"name":"쌍화차","price":135,"gain":Vector3i(24,14,5),"icon":2,"note":"대추와 잣을 넉넉하게 띄웠어요."},
+			{"name":"녹차","price":75,"gain":Vector3i(9,2,18),"icon":3,"note":"한 김 식힌 물에 여린 잎을 우려요."},
+			{"name":"생강차","price":85,"gain":Vector3i(15,9,8),"icon":4,"note":"알싸한 생강청이 잔 바닥에 녹아요."},
+			{"name":"감자빵","price":115,"gain":Vector3i(29,7,2),"icon":5,"note":"포슬포슬한 감자소가 가득해요."},
+			{"name":"옥수수빵","price":110,"gain":Vector3i(26,6,5),"icon":6,"note":"톡톡 씹히는 찰옥수수 알갱이."},
+			{"name":"인절미","price":85,"gain":Vector3i(23,4,4),"icon":7,"note":"방앗간에서 갓 묻힌 노란 콩고물."},
+			{"name":"생강강정","price":70,"gain":Vector3i(12,6,6),"icon":11,"note":"생강 조청으로 버무려 바삭해요."},
+			{"name":"단호박차","price":0,"gain":Vector3i(46,14,8),"icon":8,"tea":"cook_pumpkin_tea","ingredient":"단호박","note":"창가에서 가을빛을 한 모금."},
+			{"name":"옥수수차","price":0,"gain":Vector3i(29,6,22),"icon":9,"tea":"cook_corn_tea","ingredient":"옥수수","note":"밭에서 온 여름을 구수하게 볶아요."},
+			{"name":"백년산삼차","price":0,"gain":Vector3i(85,25,35),"icon":10,"tea":"cook_ginseng_tea","ingredient":"백년산삼","note":"희귀 재료 한 뿌리를 전부 써요."}
+		]
 	}
 ]
 
@@ -74,6 +95,9 @@ static func preview(idx:int, meal:int, farm)->Dictionary:
 		quote.message="문이 닫혔어요. 영업시간은 %s입니다." % place.hours
 	elif quote.gain==Vector3i.ZERO:
 		quote.message="지금은 이 음식을 먹어도 회복할 게 없어요."
+	elif dish.has("tea"):
+		quote.ok=Kitchen.has_ingredients(dish.tea,farm._inventory)
+		quote.message="내 %s 1개로 바로 마셔요. 집에서도 끓일 수 있어요."%dish.ingredient if quote.ok else "%s 1개를 가져오면 무료로 끓여 드릴게요."%dish.ingredient
 	elif farm.coins<dish.price:
 		quote.message="%d원이 더 필요해요." % (dish.price-farm.coins)
 	else:
@@ -86,7 +110,9 @@ static func order(idx:int, meal:int, farm)->Dictionary:
 	var sale:=preview(idx,meal,farm)
 	if not sale.ok: return sale
 	var dish:Dictionary=PLACES[idx].menu[meal]
+	if dish.has("tea") and not farm._exchange(Kitchen.RECIPES[dish.tea].needs,{}):
+		return {"ok":false,"message":"재료를 다시 확인해 주세요.","gain":Vector3i.ZERO}
 	farm.coins-=dish.price
 	farm.vitals.recover(sale.gain.x,sale.gain.y,sale.gain.z)
-	sale.message="%s · %d원 지불" % [dish.name,dish.price]
+	sale.message="%s · %s 1개 사용"%[dish.name,dish.ingredient] if dish.has("tea") else "%s · %d원 지불" % [dish.name,dish.price]
 	return sale

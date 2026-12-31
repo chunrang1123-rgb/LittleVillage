@@ -148,7 +148,7 @@ func streets()->void:
 			if person.id.begins_with("cook_") or person.id.begins_with("visitor_") or person.id.begins_with("helper_") or person.id.begins_with("stroll_"):
 				encounters[person.id]=true
 	check(bad.is_empty(),"no added or existing resident walks into a blocker "+str(bad))
-	check(encounters.size()==(15 if area.id=="village" else 6),"all new neighbours on map")
+	check(encounters.size()==(16 if area.id=="village" else 6),"all new neighbours on map")
 	farm.minute_of_day=before
 
 func restaurants()->void:
@@ -168,6 +168,10 @@ func restaurants()->void:
 		tap(KEY_E)
 		check(area.suspended and area.dining.visible and area.dining.shop==i,"menu opens at "+shop.title)
 		frozen(shop.title)
+		if i==Food.CAFE:
+			check(area.dining.selected==4,"right arrow changes the cafe tab without moving the player")
+			tap(KEY_LEFT)
+			check(area.dining.selected==0,"return to coffee before ordering")
 		tap(KEY_ENTER)
 		check(farm.coins==coins-shop.menu[0].price and farm.vitals.stamina>stamina,"one meal at "+shop.title)
 		tap(KEY_ESCAPE)

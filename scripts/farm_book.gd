@@ -82,6 +82,7 @@ var _tab_buttons: Array[Button] = []
 var _summary: Label
 var _notice: Label
 var _page_generation := 0
+var _rare_tea_confirm := false
 var _diary_week := 0
 
 func _ready() -> void:
@@ -280,7 +281,8 @@ func refresh() -> void:
 	if visible and _state != null:
 		_show_page(_page)
 
-func _show_page(index: int) -> void:
+func _show_page(index: int, confirm_tea := false) -> void:
+	_rare_tea_confirm = index == 8 and confirm_tea
 	if _state == null:
 		return
 	_page = index
@@ -332,6 +334,7 @@ func _paragraph(value: String) -> void:
 	_content.add_child(l)
 
 func _item_name(id: String) -> String:
+	if id in GameState.TrailFood.ITEMS: return GameState.TrailFood.ITEMS[id][0]
 	for crop_id in GameState.CROPS:
 		var crop: Dictionary = GameState.CROPS[crop_id]
 		if id == crop_id:
@@ -374,11 +377,15 @@ func _thumbnail(sheet: String, index: int, side: float, faded: bool = false) -> 
 	return picture
 
 func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
+	if id in GameState.Kitchen.TEA_ART: return _thumbnail("cafe", GameState.Kitchen.TEA_ART[id],side,faded)
 	if id in ["shiitake","truffle"]:
 		return _thumbnail("market_life", 2, side, faded)
 	for crop in CROP_ART:
 		if crop == id or GameState.CROPS[crop].seed == id:
 			return _thumbnail("crops", CROP_ART.find(crop), side, faded)
+	if id in GameState.TrailFood.ITEMS: return _thumbnail("wildfoods",GameState.TrailFood.frame(id),side,faded)
+	if id in Art.OFFSHORE: return _thumbnail("bluebay",Art.OFFSHORE.find(id),side,faded)
+	if id in Art.CATCHES: return _thumbnail("catches",Art.CATCHES.find(id),side,faded)
 	var fish_index := FISH_ART.find(id)
 	if fish_index >= 0:
 		return _thumbnail("fishes", fish_index, side, faded)
@@ -733,7 +740,7 @@ func _inventory() -> void:
 		if stock == 0:
 			continue
 		var can_eat: bool = stock > 0 and _food_helpful(food)
-		var action := "먹기" if can_eat else ("회복 불필요" if stock > 0 else "없음")
+		var action := ("마시기" if id in GameState.Kitchen.TEA_ART else "먹기") if can_eat else ("회복 불필요" if stock > 0 else "없음")
 		_row("%s  ×%d" % [food.label, stock], "기력 +%d · 체력 +%d · 마나 +%d" % [int(food.stamina), int(food.health), int(food.mana)], action, _eat_food.bind(str(id), _page_generation), can_eat, _item_thumbnail(str(id), 32.0))
 	_section("보유 물품")
 	var crops: Array[String] = []
@@ -748,7 +755,8 @@ func _inventory() -> void:
 	_inventory_group("그 밖의 축산품", ["milk","wool","goat_milk","angora_wool","alpaca_fiber","truffle"])
 	_inventory_group("특수 수확", ["rainroot","sunfruit","amber_carrot","frost_carrot"])
 	_inventory_group("광물", ["copper","iron","quartz","prism"])
-	_inventory_group("계곡 어종", GameState.StreamFishing.FISH.keys())
+	_inventory_group("산나물과 산의 보물",GameState.TrailFood.ITEMS.keys())
+	_inventory_group("물고기", GameState.StreamFishing.FISH.keys())
 
 func _food_helpful(food: Dictionary) -> bool:
 	return (int(food.stamina) > 0 and _state.vitals.stamina < _state.vitals.max_stamina) or (int(food.health) > 0 and _state.vitals.health < _state.vitals.max_health) or (int(food.mana) > 0 and _state.vitals.mana < _state.vitals.max_mana)
@@ -916,6 +924,15 @@ func _help() -> void:
 	_row("집배원 수빈 · T로 소포 받기","오전 8시와 오후 2시에 우체국에서 배달을 시작해요. 놓친 소포는 우체국에서 찾을 수 있어요. 한 주에 한 번만 받아요.")
 	_row("솔내병원 · 밤에도 진료","기력이 3 이하인 채 잠들면 이튿날 몸살로 기력이 18 줄어요. 병원에서 상처와 몸살을 치료하거나 무리하지 않고 하루 쉬세요. 진료비가 모자라면 하루 한 번 무료로 치료받을 수 있어요.")
 	_row("솔내마을 중앙시장  ·  F 좌판", "오일장은 닷새마다 열려요. 장날에는 작물과 축산물, 표고버섯을 농장 판매소보다 20% 높은 값에 팔 수 있어요.")
+	_row("솔바람 카페  ·  오전 7시부터 밤 9시까지", "마을에서 다온 씨를 찾아보세요. 단호박·옥수수·백년산삼을 가져가면 차를 우려 줘요. 집에서 우린 차는 가방에 넣어 둘 수 있어요.")
+	_row("산신당에 남겨진 쪽지", "뒷산 부근의 징검다리를 지나 깊은 산에서 산신당을 찾아보세요. 귀한 뿌리를 만나는 계절과 시간을 알려 줘요.")
+	var island_title := "오늘 달숨섬으로 떠나요" if GameState.StreamFishing.island_day(_state.day) else "내일은 달숨섬 가는 날" if GameState.StreamFishing.island_day(_state.day+1) else "한 계절에 이틀, 달숨섬"
+	_row(island_title, "매 계절 7일과 21일에는 바닷가 선착장에서 E를 누르고 섬을 골라요. 섬 동쪽에서 탄소 이상의 낚싯대에 고급 미끼를 달면 별꽃비단어를 만날 수 있어요.")
+	_row("낚싯대와 미끼  ·  물가에서 R", "정착 8일째부터 탄소 낚싯대 1,800원, 29일째부터 명인 낚싯대 5,800원. 기본 미끼는 무료예요. 고급 미끼 세 개는 180원이에요.")
+	_row("물가의 어구", "낚시터에서 R로 그물과 통발을 관리하세요. 그물은 3시간, 통발은 6시간 뒤에 설치한 물가에서 거둘 수 있어요.")
+	_row("낚시 채비", "던지기 전 ← → 또는 Tab으로 바꿔요. 계곡은 찌와 견지, 저수지는 대와 찌, 바다는 릴찌와 원투가 있어요.")
+	_row("루어와 배낚시", "저수지나 갯바위에서 루어를 던지고 Space를 짧게 두 번, 사이에 잠깐 쉬어 주세요. 바닷가 선착장에서 배를 타면 먼바다에서 낚시할 수 있어요.")
+	_row("산길 장비", "뒷산과 산줄기, 광산에서 K로 환도·장창·각궁·쇠망치를 바꿔요. 광산의 봉인은 직접 열어야 설화 속 주인이 깨어납니다.")
 	_row("계곡 낚시", "물가에서 E로 시작해요. Space로 던지고 찌가 잠기면 다시 눌러 낚아채세요. 누르고 있으면 릴이 감기고 손을 떼면 장력이 줄어요. S 느리게 · 던지기 전 Esc 취소")
 	_row("황금 다람쥐", "가을에 맑거나 바람 부는 날 아침 6시부터 정오 전까지 북쪽 채집지에서 Q를 눌러 보세요. 다른 날 다시 찾아가면 조금씩 가까워집니다.")
 	_row("할머니 전화", "춘분·하지·추분·동지에 할머니가 제철 음식을 보내세요. Esc로 미루고 그날 안에 T로 다시 받아도 돼요.")
@@ -1227,7 +1244,8 @@ func _kitchen() -> void:
 		for item in recipe.needs:
 			ingredients.append("%s %d/%d" % [_item_name(item),_state.item_count(item),recipe.needs[item]])
 		var details := "%s\n%s · 기력 +%d / 체력 +%d / 마나 +%d" % [recipe.tip, ", ".join(ingredients), recipe.stamina, recipe.health, recipe.mana]
-		_row(recipe.label, details, "요리하기", _cook_one.bind(str(id), _page_generation), _kitchen_allowed and _state.can_cook_meal(id))
+		var brew := "한 번 더 확인" if id == "cook_ginseng_tea" and _rare_tea_confirm else "차 우리기" if id.ends_with("_tea") else "요리하기"
+		_row(recipe.label, details, brew, _cook_one.bind(str(id), _page_generation), _kitchen_allowed and _state.can_cook_meal(id))
 	_section("요리 발견 기록  %d / %d" % [_state.kitchen.discovered().size(), GameState.Kitchen.RECIPES.size()])
 	for id in GameState.Kitchen.RECIPES:
 		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]
@@ -1235,7 +1253,7 @@ func _kitchen() -> void:
 		for item in recipe.needs:
 			needs.append("%s ×%d" % [_item_name(item), recipe.needs[item]])
 		_row(recipe.label, "%s  |  %s" % [_seasons_text(recipe.seasons), ", ".join(needs)], "발견" if id in _state.kitchen.discovered() else "미발견")
-	_section("계곡 어종 도감  %d / %d" % [_state.fishing.discovered().size(), GameState.StreamFishing.FISH.size()])
+	_section("물고기 도감  %d / %d" % [_state.fishing.discovered().size(), GameState.StreamFishing.FISH.size()])
 	_paragraph("물가에서 E로 입장 · Space로 던지기와 낚아채기 · 누르고 감기 · 장력이 높으면 손 떼기 · S 느리게 · 던지기 전 Esc 취소. 하루 %d회 중 %d회 남았어요." % [GameState.StreamFishing.MAX_ATTEMPTS, _state.fishing.remaining(_state.day)])
 	for id in GameState.StreamFishing.FISH:
 		var fish: Dictionary = GameState.StreamFishing.FISH[id]
@@ -1246,10 +1264,16 @@ func _kitchen() -> void:
 		for interval in fish.hours:
 			hours.append("%02d시~%02d시" % [floori(interval[0]/60.0), floori(interval[1]/60.0)])
 		var discovered: bool = id in _state.fishing.discovered()
-		_row(fish.label, "%s  |  %s  |  %s  |  판매가 %d원" % [_seasons_text(fish.seasons), "·".join(skies), ", ".join(hours), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if discovered else "미발견", Callable(), true, _thumbnail("fishes", FISH_ART.find(id), 42, not discovered))
+		_row(fish.label+" · "+GameState.StreamFishing.SPOTS[GameState.StreamFishing.habitat(id)], "%s  |  %s  |  %s  |  판매가 %d원" % [_seasons_text(fish.seasons), "·".join(skies), ", ".join(hours), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if discovered else "미발견", Callable(), true, _item_thumbnail(id, 42, not discovered))
 
 func _cook_one(id: String, generation: int) -> void:
 	if not visible or _page != 8 or generation != _page_generation or not _kitchen_allowed:
+		return
+	if id == "cook_ginseng_tea" and not _rare_tea_confirm and _state.can_cook_meal(id):
+		var previous := _scroll.scroll_vertical
+		_show_page(8, true)
+		_scroll.set_deferred("scroll_vertical",previous)
+		set_notice("백년산삼 한 뿌리를 모두 써요. 차를 우리려면 한 번 더 눌러 주세요.")
 		return
 	var message: String = _state.cook_meal(id)
 	var offset := _scroll.scroll_vertical

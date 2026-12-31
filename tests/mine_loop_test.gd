@@ -111,6 +111,8 @@ func run() -> void:
 	station(20)
 	check(walk_to("G"),"optional guardian")
 	key(KEY_E)
+	check(view._seal_open and not farm.mine.fighting,"inspect the seal before battle")
+	key(KEY_E)
 	for code in [KEY_1,KEY_2,KEY_1]:
 		key(code)
 	check(farm.item_count("prism")==1 and not farm.mine.fighting,"turn victory")

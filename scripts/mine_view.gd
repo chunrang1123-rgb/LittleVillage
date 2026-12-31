@@ -11,6 +11,7 @@ const PINK := Color("#ff9583")
 const BLUE := Color("#9db8ef")
 const Minhwa = preload("res://scripts/minhwa_art.gd")
 const RuralActor = preload("res://scripts/rural_actor.gd")
+const Arms = preload("res://scripts/combat_arms.gd")
 const Mine = preload("res://scripts/expedition.gd")
 const HERO := [
 	".....kkkkkk.....",
@@ -100,6 +101,14 @@ const WINDOW := Vector2i(17,9)
 var _away:=false
 var _pulse:=0.0
 var _bolt:=false
+var _seal_open:=false
+var _swing_skill:=false
+var _finish:=0.0
+var _core_won:=false
+const FINISH_TIME:=0.84
+const ENDING:=["나뭇가지 사이로 햇살 한 줌이 스며듭니다.","맑은 물이 다시 솔내마을 쪽으로 흘러갑니다.","바위틈의 방울이 맑게 울리고 불씨가 잦아듭니다."]
+const SEAL_YES:=Rect2(131,233,191,38)
+const SEAL_NO:=Rect2(335,233,174,38)
 var _hit_at:=Vector2.ZERO
 const ToolbeltView = preload("res://scripts/toolbelt_view.gd")
 const FLOORS := ["붉은 암반", "푸른 심층", "수정 동굴"]
@@ -142,7 +151,7 @@ func set_toolbelt(toolbelt, path: String = ToolbeltView.Belt.DEFAULT_PATH) -> vo
 
 func _sync_belt() -> void:
 	if _belt_view != null:
-		_belt_view.visible = visible and _mine != null and not _mine.fighting
+		_belt_view.visible = visible and _mine != null and not _mine.fighting and not _seal_open
 		if _belt_view.visible:
 			_belt_view.refresh()
 		else:
@@ -166,6 +175,7 @@ func _camera()->Vector2:
 	return (actor-Vector2(ORIGIN)-Vector2(WINDOW*SIZE)*0.5).round().clamp(Vector2.ZERO,Vector2((Vector2i(Mine.WIDTH,Mine.HEIGHT)-WINDOW)*SIZE))
 
 func _reset_fx() -> void:
+	_finish=0.0
 	_heavy_fx=0.0
 	_cut_wave=false
 	_pulse=0.0
@@ -234,6 +244,7 @@ func open_mine(farm) -> bool:
 	return true
 
 func close_mine() -> void:
+	_seal_open=false
 	hide()
 	_reset_fx()
 	_sync_belt()
@@ -260,8 +271,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if _finish>0: _reset_fx()
 			var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-			if _mine.fighting:
+			if _seal_open:
+				if SEAL_YES.has_point(click): _seal_choice(true)
+				elif SEAL_NO.has_point(click): _seal_choice(false)
+			elif _mine.fighting:
 				for i in range(ACTIONS.size()):
 					if _button_rect(i).has_point(click):
 						_fight(ACTIONS[i])
@@ -281,7 +296,16 @@ func _input(event: InputEvent) -> void:
 		if key == _held_key:
 			_held_key = 0
 		return
-	if _mine.fighting:
+	if _finish>0: _reset_fx()
+	if _seal_open:
+		if key in [KEY_E,KEY_ENTER,KEY_KP_ENTER]: _seal_choice(true)
+		elif key==KEY_ESCAPE: _seal_choice(false)
+	elif key==KEY_K and not _editing():
+		_held_key=0
+		if _mine.cooldown<=0 and _swing<=0:
+			_mine.message=_farm.cycle_weapon()
+			queue_redraw()
+	elif _mine.fighting:
 		match key:
 			KEY_1, KEY_KP_1: _fight("attack")
 			KEY_2, KEY_KP_2: _fight("guard")
@@ -331,7 +355,8 @@ func _quick_food() -> void:
 	_held_key = 0
 	var preferred := ["rice_ball", "carrot", "milk"]
 	for food_id in _farm.food_catalog():
-		if not preferred.has(food_id):
+		# A tea made from a rare herb is reserved for manual use.
+		if food_id!="cook_ginseng_tea" and not preferred.has(food_id):
 			preferred.append(food_id)
 	for id in preferred:
 		if _farm.item_count(id) <= 0:
@@ -355,9 +380,26 @@ func _use_tool() -> void:
 	_mine.message = "광맥 위에서 곡괭이를 사용하세요." if tool == "pickaxe" else "채굴은 곡괭이로, 그 외 작업은 빈손이나 E로 할 수 있어요."
 	queue_redraw()
 
+# A sealed altar is safe to cross. All player paths (E, empty hand and
+# mouse) stop here before requesting the actual encounter from Expedition.
+func _seal_choice(accept:bool)->void:
+	if not _seal_open: return
+	_seal_open=false
+	if accept and _mine.tile(_mine.pos)=="G":
+		_mine.act(_farm)
+		_reset_fx()
+	else:
+		_mine.message="돌에 얹었던 손을 거두었어요. 다음에 다시 살펴보세요."
+	_after_action()
+
 func _act() -> void:
 	_held_key = 0
 	var cell: String = _mine.tile(_mine.pos)
+	if cell=="G":
+		_seal_open=true
+		_reset_fx()
+		_after_action()
+		return
 	var is_vein := cell in ["C","I","Q"]
 	var before: int = _farm.item_count(MATERIALS[cell][0]) if is_vein else 0
 	_mine.act(_farm)
@@ -365,7 +407,7 @@ func _act() -> void:
 		var count: int = _farm.item_count(MATERIALS[cell][0]) - before
 		if count > 0:
 			_impact(_cell_center(),ORE[cell],"%s +%d" % [MATERIALS[cell][1],count])
-	elif _mine.fighting or cell in ["S","D"]:
+	elif cell in ["S","D"]:
 		_reset_fx()
 	_after_action()
 
@@ -377,6 +419,8 @@ func _fight(action: String) -> void:
 	var heavy: bool = _mine.heavy_attack()
 	var heal_amount := 0
 	var prior_prism: int = _farm.item_count("prism")
+	var core:String=Mine.CORE_IDS[_mine.floor_index]
+	var prior_core:int=_farm.item_count(core)
 	if action == "heal":
 		var food: String = _mine.healing_food(_farm)
 		if not food.is_empty():
@@ -385,7 +429,14 @@ func _fight(action: String) -> void:
 	if not _mine.fighting:
 		_reset_fx()
 		if _farm.item_count("prism") > prior_prism and not _mine.exited:
-			_impact(_cell_center(),MINT,"무지개 결정 +%d" % (_farm.item_count("prism")-prior_prism))
+			# Resolve rewards first, then let the last attack land. A new
+			# command can interrupt this flourish without replaying the reward.
+			_swing=0.4
+			_swing_skill=action=="skill"
+			_finish=FINISH_TIME
+			_core_won=_farm.item_count(core)>prior_core
+			_enemy_flash=0.25
+			_impact(_cell_center(),MINT,"무지개 결정 +%d" % (_farm.item_count("prism")-prior_prism),FINISH_TIME)
 	elif _mine.turn != turn:
 		_heavy_fx = 0.54 if heavy else 0.0
 		_cut_wave = heavy and action == "skill" and _mine.floor_index == 1
@@ -397,7 +448,8 @@ func _fight(action: String) -> void:
 			_impact(Vector2(113,134),GOLD,"방어")
 		elif enemy_hp > _mine.enemy_hp:
 			_enemy_flash = 0.15
-			_swing = 0.30
+			_swing = 0.40
+			_swing_skill = action=="skill"
 			_impact(Vector2(331,139),BLUE if action == "skill" else PINK,"−%d" % (enemy_hp - _mine.enemy_hp))
 		var damage: int = hp + recovered - _mine.hp
 		if damage > 0:
@@ -422,6 +474,11 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not visible or _away or _editing():
 		return
+	if _seal_open:
+		_phase=fmod(_phase+delta,30.0)
+		queue_redraw()
+		return
+	_finish=maxf(0.0,_finish-delta)
 	_pulse=maxf(0.0,_pulse-delta)
 	var before:int=_mine.hp
 	_mine.advance_field(delta)
@@ -484,7 +541,7 @@ func _draw() -> void:
 	_bar(372,20,122,8,_farm.vitals.health,_farm.vitals.max_health,PINK)
 	_text("마나 %d / %d" % [_farm.vitals.mana,_farm.vitals.max_mana],505,14,122,10,BLUE)
 	_bar(505,20,122,8,_farm.vitals.mana,_farm.vitals.max_mana,BLUE)
-	if _mine.fighting:
+	if _mine.fighting or _finish>0:
 		_arena()
 	_sidebar()
 	_draw_impacts()
@@ -492,6 +549,7 @@ func _draw() -> void:
 	_box(12,302,3,49,GOLD)
 	_text(_mine.message,24,321,596,12,TEXT)
 	_text(_hint(),24,341,596,12,GOLD)
+	if _seal_open: _seal_panel()
 
 func _bar(x: int, y: int, w: int, h: int, current: int, maximum: int, tint: Color) -> void:
 	_box(x,y,w,h,INK)
@@ -504,13 +562,13 @@ func _hint() -> String:
 		return "%s    ·    1~5 또는 클릭    ·    Esc 후퇴" % _mine.advice(_farm)
 	var tile: String = _mine.tile(_mine.pos)
 	if _mine.field_zone(_mine.pos):
-		return "Space  근접 공격   ·   Q  정령 강타 (-8)   ·   이동으로 회피   ·   E  작업   ·   Esc 귀환"
+		return "Space %s  ·  Q %s (마나 8)  ·  K 무기 교체  ·  이동 회피  ·  E 작업  ·  Esc 귀환"%[Arms.STRIKES[_farm.weapon],Arms.SKILLS[_farm.weapon]]
 	if ORE.has(tile):
 		return "E %s 채굴 · R 도구 사용 · H 음식 · Esc 귀환" % MATERIALS[tile][1]
 	match tile:
 		"S": return "E   농장 귀환" if _mine.floor_index == 0 else "E   위층으로 이동     ·     Esc   농장 귀환"
 		"D": return "E   아래층으로 이동     ·     Esc   농장 귀환"
-		"G": return "E   %s에게 도전   ·   턴제 전투는 선택입니다. 걸어서 지나갈 수 있어요." % _mine.enemy_name()
+		"G": return "E 봉인석 살피기  ·  %s 설화  ·  전투는 선택이에요. 걸어서 지나갈 수 있어요." % _mine.enemy_name()
 		"T": return "함정 발판 · 다시 밟으면 체력 4 감소 · 돌아가는 길이 있습니다."
 	return "WASD   이동   ·   E   작업   ·   R / 지도 클릭   도구 사용   ·   Tab   전환   ·   B   편집"
 
@@ -521,7 +579,7 @@ func _sidebar() -> void:
 		_map_panel()
 		return
 	var index:int=_mine.floor_index
-	_text("갱도 설화  ·  %d장" % (index+1),454,63,162,12,AURA[index])
+	_text("설화 보스  ·  제%d장" % (index+1),454,63,162,12,AURA[index])
 	_text(Mine.HEAVY[index],454,85,162,15,TEXT)
 	for j in 3:
 		_text(Mine.NOTES[index][j],454,108+j*19,162,12,FAINT)
@@ -532,7 +590,7 @@ func _sidebar() -> void:
 		_text("우유 +16 / 당근 +10",454,225,161,11,FAINT)
 		_text("우유 > 당근 > 다른 음식",454,242,161,11,FAINT)
 		_text("방어 시 피해 8 감소",454,265,161,11,GOLD)
-		_text("기술  마나 8 · 피해 +4",454,282,161,11,BLUE)
+		_text("%s  마나 8 · 피해 +4"%Arms.SKILLS[_farm.weapon],454,282,161,11,BLUE)
 
 func _map_panel()->void:
 	const MAP:=Vector2i(457,69)
@@ -546,7 +604,7 @@ func _map_panel()->void:
 			if tile=="#": continue
 			var pixel:=MAP+point*5
 			var tint:Color=ORE.get(tile,Color("#465955"))
-			if tile=="G": tint=PINK
+			if tile=="G": tint=AURA[_mine.floor_index]
 			if tile=="S" or tile=="D": tint=MINT
 			if tile=="T": tint=GOLD
 			_box(pixel.x,pixel.y,5,5,tint)
@@ -570,11 +628,11 @@ func _map_panel()->void:
 		_text(str(_farm.item_count(MATERIALS[sym][0])),x+22,y+14,55,12,ORE[sym])
 	_box(454,219,162,1,RULE)
 	if _mine.field_zone(_mine.pos):
-		_text("Space 휘두르기   Q 강타",454,235,161,11,TEXT)
+		_text("%s  ·  K 무기 교체"%Arms.NAMES[_farm.weapon],454,235,161,11,TEXT)
 		_box(454,242,161,5,INK)
-		_box(454,242,roundi(161*(1.0-_mine.cooldown/Mine.STRIKE_DELAY)),5,MINT if _mine.cooldown<=0 else GOLD)
+		_box(454,242,roundi(161*(1.0-_mine.cooldown/_mine.strike_delay)),5,MINT if _mine.cooldown<=0 else GOLD)
 	else:
-		_text("동쪽 · 남쪽 갱도에서 실시간 전투",453,234,165,10,GOLD)
+		_text("%s  ·  K 교체  ·  동남쪽 실시간 전투"%Arms.NAMES[_farm.weapon],453,234,165,10,GOLD)
 		_text("H 음식   B 편집   Esc 귀환",453,248,165,10,MINT)
 
 func _dungeon() -> void:
@@ -633,13 +691,7 @@ func _dungeon() -> void:
 				Minhwa.sprite(self,"mine_props",{"L":11,"A":15,"R":14}[tile],Rect2(left+2,top,21,23))
 			elif tile == "G":
 				_box(left+2,top+20,20,3,deep)
-				var aura:Color=AURA[_mine.floor_index]
-				draw_circle(Vector2(left+12,top+12),12,Color(aura,0.26+0.08*sin(_phase*4)))
-				if not Minhwa.sprite(self,"legends",_mine.floor_index,Rect2(left-1,top-2,26,25)):
-					_sprite(FOE,left+4,top+5+((_glint>>2)%2),1,_gem_palette(PINK))
-				_box(left+19,top,4,8,INK)
-				_box(left+20,top+1,2,3,aura)
-				_box(left+20,top+5,2,2,aura)
+				_seal_mark(Vector2(left+12,top+12),10.0)
 			elif tile == "T":
 				_box(left+2,top+2,20,20,Color("#674638"))
 				draw_rect(Rect2(left+2,top+2,20,20),GOLD,false,1)
@@ -671,14 +723,9 @@ func _dungeon() -> void:
 		_sprite(HERO,roundi(feet.x)-8,roundi(feet.y)-17,1,HERO_COLORS)
 
 	if _pulse>0:
-		var t:=1.0-_pulse/0.31
-		var angle:=(_hit_at-pos).angle()
-		var shade:=Color(BLUE if _bolt else GOLD,1.0-t)
-		if _bolt:
-			draw_line(pos,_hit_at,shade,3.0)
-			draw_circle(_hit_at,roundi(6+22*t),shade,false,2)
-		else:
-			draw_arc(pos,20+6*t,angle-1.5+t,angle+0.8+t,10,shade,3)
+		Arms.draw_attack(self,_farm.weapon,pos,_hit_at,1.0-_pulse/0.31,_bolt,0.7)
+	elif _mine.field_zone(_mine.pos):
+		Arms.draw_idle(self,_farm.weapon,pos,_hero_face,0.7)
 	draw_set_transform(Vector2.ZERO)
 
 func _track(x:int,y:int,across:bool)->void:
@@ -719,12 +766,12 @@ func _button_rect(i: int) -> Rect2:
 func _arena() -> void:
 	var stone: Color = ROCK[_mine.floor_index]
 	var accent: Color = ORE[["C","I","Q"][_mine.floor_index]]
-	_box(12,42,420,252,PANEL)
+	_box(12,42,420,252 if _finish<=0 else 212,PANEL)
 	_box(12,42,420,2,accent)
-	_text("탐험가",24,65,123,13,TEXT)
+	_text("%s  ·  K 교체"%Arms.NAMES[_farm.weapon],24,65,80,12,TEXT)
 	_text("%d / %d" % [_mine.hp,_mine.health_cap()],106,65,63,11,MINT,HORIZONTAL_ALIGNMENT_RIGHT)
 	_bar(24,74,145,7,_mine.hp,_mine.health_cap(),MINT)
-	_text("%d 턴" % _mine.turn,174,74,96,14,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	_text("봉인 해제" if _finish>0 else "%d 턴" % _mine.turn,174,74,96,14,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	_text(_mine.enemy_name(),273,65,97,13,TEXT)
 	_text("%d / %d" % [_mine.enemy_hp,_mine.enemy_max()],368,65,52,11,PINK,HORIZONTAL_ALIGNMENT_RIGHT)
 	_bar(273,74,147,7,_mine.enemy_hp,_mine.enemy_max(),PINK)
@@ -749,21 +796,35 @@ func _arena() -> void:
 				oval.append(at+Vector2(cos(angle)*(43-k*7),sin(angle)*(7-k*1.7)))
 			draw_colored_polygon(oval,Color(INK,0.18+k*0.1))
 	var hurt := _hero_flash > 0.0 and _hero_flash <= 0.15
-	var hit_lunge := sin(clampf(_swing/0.3,0.0,1.0)*PI)*17.0
+	var motion:=clampf(1.0-_swing/0.40,0,1)
+	var hit_lunge:float=sin(motion*PI)*[17.0,26.0,-5.0,13.0][_farm.weapon]
 	var hero_box := Rect2(68+hit_lunge-(6 if hurt else 0),103,88,95)
 	var hero_tint := Color.WHITE.lerp(PINK,0.4) if hurt else Color.WHITE
 	if not Minhwa.sprite(self,"characters",4 if _swing<=0.0 else 5,hero_box,hero_tint):
 		_sprite(HERO,80,130,4,HERO_COLORS)
-	if not Minhwa.sprite(self,"mine_props",7,Rect2(117+hit_lunge,131,46,45),hero_tint,true,true):
-		draw_line(Vector2(132+hit_lunge,178),Vector2(163+hit_lunge,145),Color("#c59556"),4,true)
 	var lunge:=sin(_heavy_fx/0.54*PI)*22.0 if _mine.floor_index==2 else 0.0
 	var foe_box := Rect2(259+roundi(_enemy_flash*55)-lunge,96+sin(_phase*2.3)*1.2,147,105)
 	if _mine.stumbled: foe_box=Rect2(252,116,147,85)
 	if _mine.heavy_attack(): _warning()
 	var foe_tint := Color.WHITE.lerp(PINK,0.5) if _enemy_flash>0 else Color.WHITE
+	if _finish>0: foe_tint.a=smoothstep(0.08,0.64,_finish)
 	if not Minhwa.sprite(self,"legends",_mine.floor_index,foe_box,foe_tint):
 		_sprite(FOE,294 + roundi(40 * _enemy_flash),112 + ((_glint>>1)%3),5,_gem_palette(accent.lerp(TEXT, _enemy_flash * 5.0)))
 
+	var hand:=hero_box.get_center()+Vector2(20,10)
+	if _swing>0:
+		Arms.draw_attack(self,_farm.weapon,hand,foe_box.get_center(),motion,_swing_skill,1.5)
+	else:
+		Arms.draw_idle(self,_farm.weapon,hand,Vector2.RIGHT,1.5)
+	if _finish>0:
+		var rise:=1.0-_finish/FINISH_TIME
+		for j in 21:
+			var point:=Vector2(331+sin(j*3.0+rise)*48,200-90*rise-j%5*4)
+			draw_circle(point,1.4,Color(AURA[_mine.floor_index],sin(PI*rise)))
+		if _core_won:
+			Minhwa.sprite(self,"wildfoods",11+_mine.floor_index,Rect2(306,143-rise*20,52,52),Color(1,1,1,smoothstep(0.28,0.65,rise)))
+		_text(ENDING[_mine.floor_index],23,238,399,13,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		return
 	if _heavy_fx>0: _blow()
 	if _mine.heavy_attack():
 		_box(167,218,257,24,Color("#5a383a"))
@@ -827,3 +888,50 @@ func _blow()->void:
 				var b:=from.lerp(to,minf(1.0,2*u))
 				draw_line(a,b,shade,5)
 				draw_line(a,b,Color(TEXT,shade.a),1.5)
+
+# Same glyph at the map marker and the event prompt. The actual creature
+# appears for the first time only after the player opens its seal.
+func _seal_mark(center:Vector2,radius:float)->void:
+	var hue:Color=AURA[_mine.floor_index]
+	var pulse:=sin(_phase*3.2)*0.5+0.5
+	var line:=maxf(1,radius/20)
+	draw_circle(center,radius*1.36,Color(hue,0.13+pulse*0.08))
+	draw_circle(center,radius,INK)
+	draw_circle(center,radius,hue,false,line)
+	draw_circle(center,radius*0.79,Color(hue,0.45),false,line*0.6)
+	for i in 4:
+		var turn:=PI*0.5*i
+		draw_arc(center,radius*1.14,turn+_phase*0.44,turn+_phase*0.44+0.82,9,Color(hue,pulse*0.44+0.45),line)
+	var points:=PackedVector2Array()
+	for k in 5: points.append(center+Vector2.from_angle(TAU*k/4)*radius*0.61)
+	draw_polyline(points,hue,line)
+	for k in range(_mine.floor_index+1):
+		var at:=center+Vector2((k-_mine.floor_index*0.5)*0.23*radius,0)
+		draw_line(at-Vector2(0,radius*0.16),at+Vector2(0,radius*0.16),TEXT,line)
+
+func _seal_panel()->void:
+	var i:int=_mine.floor_index
+	var hue:Color=AURA[i]
+	_box(0,0,640,360,Color("#091618cc"))
+	_box(78,54,490,248,Color("#090e1299"))
+	_box(74,49,492,246,INK)
+	draw_rect(Rect2(75,50,490,244),Color(hue,0.75),false,1)
+	draw_rect(Rect2(79,54,482,236),Color(hue,0.26),false,1)
+	_seal_mark(Vector2(144,119),34)
+	_text("설화 보스    ·    지하 %d층    /    %s"%[i+1,_mine.enemy_name()],207,88,320,13,hue)
+	_text(Mine.SEAL[i],207,120,321,21,TEXT)
+	if _mine.core_available(_farm):
+		Minhwa.sprite(self,"wildfoods",11+i,Rect2(471,86,54,54))
+		_text("무지개 결정 1개  ·  계절 첫 승리 보상  %s"%Mine.CORE_NAMES[i],207,149,335,12,GOLD)
+	else:
+		_text("무지개 결정 1개  ·  이번 계절 특별 보상 수령 완료",207,149,335,12,FAINT)
+	_box(105,163,430,1,RULE)
+	for n in 2:
+		_text(Mine.OMENS[i][n],99,187+n*21,442,13,TEXT,HORIZONTAL_ALIGNMENT_CENTER)
+	for accept in [true,false]:
+		var r:Rect2=SEAL_YES if accept else SEAL_NO
+		var hovered:=r.has_point(_pointer)
+		var shade:Color=hue if accept else FAINT
+		draw_rect(r,Color(shade,0.34 if hovered else 0.17))
+		draw_rect(r,shade,false,2 if hovered else 1)
+		_text("E   봉인 풀기 · 턴제 전투" if accept else "Esc   물러서기",int(r.position.x),257,int(r.size.x),14,TEXT,HORIZONTAL_ALIGNMENT_CENTER)

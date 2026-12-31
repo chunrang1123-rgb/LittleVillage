@@ -41,7 +41,7 @@ func _initialize() -> void:
 	test_skill()
 	test_restore()
 	if failures == 0:
-		print("STREAM FISHING TEST PASS: six fish, season/weather/time pool, guaranteed first catch, deterministic daily limit, stamina/cap atomicity, optional skill, strict save validation.")
+		print("STREAM FISHING TEST PASS: six creek fish, season/weather/time pool, guaranteed first catch, deterministic daily limit, stamina/cap atomicity, optional skill, strict save validation.")
 	quit(0 if failures == 0 else 1)
 
 func check(condition: bool, detail: String) -> void:
@@ -50,7 +50,7 @@ func check(condition: bool, detail: String) -> void:
 		printerr("FAIL: ",detail)
 
 func test_habitats() -> void:
-	check(Fishing.FISH.size() == 6,"fish catalog")
+	check(Fishing.FISH.size() == 20 and Fishing.FISH.keys().filter(func(id):return Fishing.habitat(id) == "creek").size() == 6,"fish catalog")
 	var spring_clear := Fishing.available_fish("Spring","Clear",420)
 	var spring_rain := Fishing.available_fish("Spring","Rain",420)
 	var summer_day := Fishing.available_fish("Summer","Clear",720)

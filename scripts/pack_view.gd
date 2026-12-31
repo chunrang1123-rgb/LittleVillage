@@ -89,7 +89,7 @@ func close_view() -> void:
 	closed.emit()
 
 func _harvest(id: String) -> bool:
-	return id in State.CROPS or id in State.SPECIAL_CROPS or id in _animal or id in State.StreamFishing.FISH or id in ["wood","sapling","manure","shiitake","truffle"]
+	return id in State.TrailFood.ITEMS or id in State.CROPS or id in State.SPECIAL_CROPS or id in _animal or id in State.StreamFishing.FISH or id in ["wood","sapling","manure","shiitake","truffle"]
 
 func _switch(which: int) -> void:
 	tab = posmod(which,3)
@@ -126,11 +126,13 @@ func _category(id: String) -> String:
 	if id in _seeds: return "씨앗"
 	if id in State.CROPS: return "작물"
 	if id in State.SPECIAL_CROPS: return "특수 작물"
-	if id in State.StreamFishing.FISH: return "민물고기"
+	if id in State.TrailFood.ITEMS: return "산의 보물" if State.TrailFood.frame(id)>=8 else "산에서 채집"
+	if id in State.StreamFishing.FISH: return "바닷물고기" if State.StreamFishing.habitat(id) in ["boat","rocks","island","coast"] else "민물고기"
 	if id in _animal: return "축산물"
 	if id in ["wood","sapling","shiitake"]: return "임산물"
 	if id in State.EQUIPMENT: return "공방 장비"
 	if id in ["copper","iron","quartz","prism"]: return "광물"
+	if id in State.Kitchen.TEA_ART: return "차"
 	return "음식" if id in _foods else "농장 재료"
 
 func _slot() -> String:
@@ -147,7 +149,7 @@ func _action(id: String) -> String:
 		return "" if _belt.selected_tool()==id else _slot()+"에 넣기"
 	if _farm.item_count(id)==0: return ""
 	if id in _seeds and _farm.selected_crop!=_seeds[id]: return "심을 씨앗 선택"
-	if id in _foods and _helpful(id): return "한 개 먹기"
+	if id in _foods and _helpful(id): return "한 잔 마시기" if id in State.Kitchen.TEA_ART else "한 개 먹기"
 	return ""
 
 func _use(confirm := false) -> void:
@@ -173,7 +175,8 @@ func _use(confirm := false) -> void:
 	elif id in _foods:
 		if not confirm or _pending!=id:
 			_pending = id
-			_notice = "%s 한 개를 먹을까요?   Enter 확인  ·  Esc 취소" % _name(id)
+			var prompt := "한 잔을 마실까요?" if id in State.Kitchen.TEA_ART else "한 개를 먹을까요?"
+			_notice = "%s %s   Enter 확인  ·  Esc 취소" % [_name(id), prompt]
 			queue_redraw()
 			return
 		note = _farm.eat_food(id)
@@ -286,6 +289,18 @@ func _picture(id: String, b: Rect2) -> void:
 	elif id in _seeds or id in State.CROPS or id in State.SPECIAL_CROPS:
 		sheet = "crops"
 		index = Book.CROP_ART.find(_seeds.get(id,"carrot" if id in State.SPECIAL_CROPS else id))
+	elif id in State.Kitchen.TEA_ART:
+		sheet="cafe"
+		index=State.Kitchen.TEA_ART[id]
+	elif id in State.TrailFood.ITEMS:
+		sheet="wildfoods"
+		index=State.TrailFood.frame(id)
+	elif id in Art.OFFSHORE:
+		sheet="bluebay"
+		index=Art.OFFSHORE.find(id)
+	elif id in Art.CATCHES:
+		sheet="catches"
+		index=Art.CATCHES.find(id)
 	elif id in State.StreamFishing.FISH:
 		sheet = "fishes"
 		index = Book.FISH_ART.find(id)
@@ -295,6 +310,9 @@ func _picture(id: String, b: Rect2) -> void:
 	elif id in ["saw","prism_pick"]:
 		sheet = "implements"
 		index = 4 if id=="saw" else 13
+	elif id=="redbean_porridge" or id.ends_with("_pancake"):
+		sheet="bapsang"
+		index=15 if id=="redbean_porridge" else 11
 	else: index = SUPPLIES.get(id,9 if id in _foods else 10)
 	if not Art.sprite(self,sheet,index,b):
 		_text(_name(id).left(2),b,12,DUST)
@@ -364,7 +382,7 @@ func _details(id: String) -> void:
 	_text(info,Rect2(383,223,212,22),11,DUST)
 	var action := _action(id)
 	if not _pending.is_empty():
-		_button(CONFIRM,"먹기 확인")
+		_button(CONFIRM,"마시기 확인" if id in State.Kitchen.TEA_ART else "먹기 확인")
 		_button(CANCEL,"취소",true)
 	else: _button(USE,action+"    Enter" if not action.is_empty() else label,false,action.is_empty())
 

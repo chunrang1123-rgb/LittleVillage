@@ -53,7 +53,7 @@ func goblin()->void:
 	mark(s.goblin.gift_claimed and s.item_count("quartz")==stones+1,"gift of quartz")
 
 func outdoors()->void:
-	cut("range",107,716,Vector2(320,194))
+	cut("range",107,716,r.wild.HOME-Vector2(110,0))
 	var target=r.wild
 	var hp:int=s.vitals.health
 	var held:int=s.item_count(target.LOOT[1])
@@ -83,6 +83,9 @@ func guardian(level:int)->void:
 	for step in 2: await press(KEY_S if level==1 else KEY_D)
 	mark(m.tile(m.pos)=="G" and m.enemy_name().contains(NAMES[level]),"approach "+m.enemy_name())
 	await frames(5)
+	await press(KEY_E)
+	mark(world.mine_view._seal_open and not m.fighting,"seal "+m.SEAL[level])
+	await frames(58)
 	await press(KEY_E)
 	mark(m.fighting and m.turn==1,"challenge "+m.enemy_name())
 	await frames(8)
@@ -120,8 +123,9 @@ func run()->void:
 	s.guardians.choose("baekho",1)
 	await goblin()
 	await outdoors()
-	r.avatar=Vector2(320,149)
-	r.pet_position=Vector2(296,159)
+	r.avatar=r.MINE
+	r.pet_position=r.avatar+Vector2(24,0)
+	await frames(10)
 	await press(KEY_E)
 	mark(world.mine_view.visible,"enter mine")
 	if world.mine_view.visible:

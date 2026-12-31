@@ -173,13 +173,14 @@ func run() -> void:
 	check(not farm.restore(bad) and farm.snapshot()==check_state, "bad future letter atomic")
 	world._toggle_music()
 	world._toggle_gentle()
+	check(is_equal_approx(world.zoom_target,0.74),"wide starting view")
 	world._adjust_zoom(1)
 	world._physics_process(0.75)
 	world.zoom_target = 1.0
 	world.music_enabled = true
 	world.gentle = false
 	world._read_preferences()
-	check(world.gentle and not world.music_enabled and is_equal_approx(world.zoom_target,1.15),"settings round trip")
+	check(world.gentle and not world.music_enabled and is_equal_approx(world.zoom_target,0.89),"settings round trip")
 	for d in [1,14,29,42,57,70,85,98]:
 		farm.day = d
 		farm.minute_of_day = 1320

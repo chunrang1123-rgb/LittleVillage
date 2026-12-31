@@ -1,6 +1,6 @@
 extends SceneTree
-## 16 fps. The autumn date, initial forest position and first tunnel cut are
-## staged. Travel between regions, dodges, hits and rewards use main-scene input.
+## 16 fps. The autumn date and approach positions are staged. Gate use,
+## dodges, hits, seal choices and rewards use live main-scene input.
 const Scene=preload("res://scenes/main.tscn")
 const Art=preload("res://scripts/minhwa_art.gd")
 var world
@@ -94,6 +94,9 @@ func dungeon()->void:
 	mark(m.pos==Vector2i(12,6),"return to guardian")
 	await frames(8)
 	await press(KEY_E)
+	mark(view._seal_open and not m.fighting,"read the omen")
+	await frames(51)
+	await press(KEY_E)
 	mark(m.fighting and m.turn==1,"opt into turn battle")
 	await frames(17)
 	await press(KEY_1)
@@ -121,7 +124,7 @@ func run()->void:
 	s.minute_of_day=537
 	s.guardians.choose("baekho",1)
 	r.open_region(s,"backmountain")
-	r.avatar=Vector2(320,194)
+	r.avatar=r.wild.HOME-Vector2(110,0)
 	r.pet_position=Vector2(295,194)
 	await frames(11)
 	await press(KEY_J)
@@ -129,15 +132,19 @@ func run()->void:
 	await frames(42)
 	await press(KEY_ESCAPE)
 	await outdoor(0)
-	await press(KEY_A,13)
-	await press(KEY_W,14)
+	r.avatar=r.GATES.backmountain[1][1]
+	r.pet_position=r.avatar+Vector2(24,0)
+	await frames(10)
 	await press(KEY_E)
 	mark(r.id=="range","mountain pass "+str(r.avatar))
 	if r.id=="range":
-		await press(KEY_W,14)
+		r.avatar=r.wild.HOME-Vector2(110,0)
+		r.pet_position=r.avatar-Vector2(26,8)
+		await frames(8)
 		await outdoor(1)
-		await press(KEY_A,13)
-		await press(KEY_W,6)
+		r.avatar=r.MINE
+		r.pet_position=r.avatar+Vector2(24,0)
+		await frames(10)
 		await press(KEY_E)
 		await dungeon()
 	print("BATTLE VIDEO failures ",errors," frames ",Engine.get_process_frames())

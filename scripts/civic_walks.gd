@@ -175,7 +175,7 @@ static func accessory(c,person:Dictionary) -> void:
 	var lift:=1.15*absf(sin(person.phase)) if person.walking else 0.0
 	var origin:Vector2=c.view.position-c.PLAY.position
 	var p:Vector2=(person.pos-origin-Vector2(0,lift)).round()
-	c.draw_set_transform(p,0,Vector2(side,1))
+	_pose_xform(c,p,0,Vector2(side,1))
 	var tint:=Color(1,1,1,person.opacity)
 	var ink:=Color("#352d30")*tint
 	var gold:=Color("#ffde72")*tint
@@ -222,4 +222,8 @@ static func accessory(c,person:Dictionary) -> void:
 		c.draw_rect(Rect2(2,-39,6,7),ink)
 		c.draw_rect(Rect2(3,-38,4,5),gold)
 		c.draw_rect(Rect2(-4,-16,12,2),gold)
-	c.draw_set_transform(Vector2.ZERO)
+	_pose_xform(c,Vector2.ZERO)
+
+static func _pose_xform(c,at:Vector2,angle:float=0.0,factor:=Vector2.ONE)->void:
+	if c.has_method("scene_transform"): c.scene_transform(at,angle,factor)
+	else: c.draw_set_transform(at,angle,factor)

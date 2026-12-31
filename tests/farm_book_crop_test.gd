@@ -229,8 +229,28 @@ func _run() -> void:
 	check(cook != null and _contains(noodles,"메밀 1/1"),"summer noodles show actual ingredients")
 	if cook:
 		cook.pressed.emit()
-		check(garden.item_count("cook_zucchini_noodles") == 1 and _contains(content,"요리 발견 기록  1 / 29"),"cook and discover seasonal recipe")
+		check(garden.item_count("cook_zucchini_noodles") == 1 and _contains(content,"요리 발견 기록  1 / %d"%State.Kitchen.RECIPES.size()),"cook and discover seasonal recipe")
 	check(_contains(content,"S 느리게") and _contains(content,"맑음·눈"),"fishing keys and habitats")
+	garden.add_item("old_ginseng",1)
+	book.refresh()
+	var rare := _button(_card(content,"백년산삼차"),"차 우리기")
+	check(rare!=null,"brew button requires the old ginseng")
+	if rare:
+		rare.pressed.emit()
+		rare.pressed.emit()
+		var accept := _button(_card(content,"백년산삼차"),"한 번 더 확인")
+		check(accept!=null and garden.item_count("old_ginseng")==1,"old click signal and confirmation are free")
+		book.open_book(garden, 4)
+		if accept: accept.pressed.emit()
+		book.open_book(garden, 8)
+		rare=_button(_card(content,"백년산삼차"),"차 우리기")
+		check(rare!=null and garden.item_count("old_ginseng")==1,"page switch cancels home brewing")
+		if rare: rare.pressed.emit()
+		accept=_button(_card(content,"백년산삼차"),"한 번 더 확인")
+		if accept:
+			accept.pressed.emit()
+			accept.pressed.emit()
+		check(garden.item_count("old_ginseng")==0 and garden.item_count("cook_ginseng_tea")==1,"confirmed home brewing consumes precisely one root")
 	book.open_book(garden, 4)
 	await process_frame
 	await process_frame

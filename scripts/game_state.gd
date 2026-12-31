@@ -46,6 +46,10 @@ const LifeSkills = preload("res://scripts/life_skills.gd")
 var life := LifeSkills.new()
 const Cooperative = preload("res://scripts/cooperative.gd")
 var coop := Cooperative.new()
+const TrailFood=preload("res://scripts/trail_food.gd")
+const Trail=preload("res://scripts/trail_walk.gd")
+var trail:=Trail.new()
+var boss_seasons:Array[int]=[0,0,0]
 var wild_days:Array[int]=[0,0]
 var dive_day:=0
 const Career=preload("res://scripts/career.gd")
@@ -954,6 +958,7 @@ func sale_prices() -> Dictionary:
 		prices[id] = SPECIAL_CROPS[id]
 	for spec in LIVESTOCK.values():
 		prices[spec.product] = int(spec.price)
+	for id in TrailFood.ITEMS: prices[id] = TrailFood.ITEMS[id][1]
 	for id in StreamFishing.FISH:
 		prices[id] = StreamFishing.FISH[id].price
 	return prices
@@ -1411,7 +1416,8 @@ func eat_food(id: String) -> String:
 	var old_health := vitals.health
 	var old_mana := vitals.mana
 	vitals.recover(food.stamina, food.health, food.mana)
-	return "%s 먹기 · 스태미너 +%d / 체력 +%d / 마나 +%d" % [food.label, vitals.stamina-old_stamina, vitals.health-old_health, vitals.mana-old_mana] + life.taste(id)
+	var action := "마시기" if id in Kitchen.TEA_ART else "먹기"
+	return "%s %s · 스태미너 +%d / 체력 +%d / 마나 +%d" % [food.label, action, vitals.stamina-old_stamina, vitals.health-old_health, vitals.mana-old_mana] + life.taste(id)
 
 const HILLSIDE_GOODS := {"Spring":"springbell","Summer":"honeybean","Autumn":"shiitake","Winter":"wood"}
 const HILLSIDE_NAMES := {"springbell":"냉이","honeybean":"풋콩","shiitake":"표고버섯","wood":"마른 장작"}
@@ -1498,6 +1504,9 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if not trail.empty(): data["trail"]=trail.snapshot()
+	if boss_seasons.max()>0: data["boss_seasons"]=boss_seasons.duplicate()
+	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not civic.empty(): data["civic"]=civic.snapshot()
 	if career.total()>0: data["career"]=career.snapshot()
@@ -1574,6 +1583,15 @@ func restore(data: Dictionary) -> bool:
 		if not _whole_in_range(data.home_level, 2, HOME_STAGES.size()):
 			return false
 		next_home_level = int(data.home_level)
+	if data.has("weapon") and (not current_schema or not _whole_in_range(data.weapon,0,Arms.NAMES.size()-1)): return false
+	var next_trail:=Trail.new()
+	if data.has("trail") and (not current_schema or not next_trail.restore(data.trail,int(data.day))): return false
+	var next_boss:Array[int]=[0,0,0]
+	if data.has("boss_seasons"):
+		if not current_schema or not data.boss_seasons is Array or data.boss_seasons.size()!=3: return false
+		for i in 3:
+			if not _whole_in_range(data.boss_seasons[i],0,1+floori(float(data.day-1)/28.0)): return false
+			next_boss[i]=int(data.boss_seasons[i])
 	var next_guardians := GuardianPet.new()
 	if data.has("guardians") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_guardians.restore(data.guardians,int(data.day))):
 		return false
@@ -1589,7 +1607,7 @@ func restore(data: Dictionary) -> bool:
 	var next_kitchen := Kitchen.new()
 	var next_fishing := StreamFishing.new()
 	if _whole_in_range(data.get("schema_version"), LIFESTYLE_SCHEMA_VERSION, SCHEMA_VERSION):
-		if not next_kitchen.restore(data.get("kitchen"), int(data.day)) or not next_fishing.restore(data.get("fishing"), int(data.day)):
+		if not next_kitchen.restore(data.get("kitchen"), int(data.day)) or not next_fishing.restore(data.get("fishing"), int(data.day),data.minute_of_day):
 			return false
 	elif data.has("kitchen") or data.has("fishing"):
 		return false
@@ -1943,6 +1961,9 @@ func restore(data: Dictionary) -> bool:
 	life = next_life
 	coop = next_coop
 	wild_days=next_wild
+	trail=next_trail
+	boss_seasons=next_boss
+	weapon=int(data.get("weapon",0))
 	dive_day=int(data.get("dive_day",0))
 	goblin=next_goblin
 	civic=next_civic
@@ -1981,3 +2002,9 @@ func restore(data: Dictionary) -> bool:
 	_seasonal_claim_cycle = next_seasonal_claim_cycle
 	_seasonal_claimed = next_seasonal_claimed
 	return true
+
+const Arms=preload("res://scripts/combat_arms.gd")
+var weapon:=0
+func cycle_weapon()->String:
+	weapon=(weapon+1)%Arms.NAMES.size()
+	return "%s 장착  ·  %s  ·  기술 %s"%[Arms.NAMES[weapon],Arms.STRIKES[weapon],Arms.SKILLS[weapon]]

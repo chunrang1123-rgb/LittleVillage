@@ -27,9 +27,9 @@ func _initialize() -> void:
 			farm.day=date
 			walk(id)
 	check(Street.people("coast",farm).is_empty(),"no extra workers in other areas")
-	check(ids.size()==21,"five hosts, six regulars, four walkers, six helpers")
-	check(ordered.size()==5,"customers ask for a dish by name")
-	check(seated.size()==5,"all five restaurants get customers")
+	check(ids.size()==22,"six hosts, six regulars, four walkers, six helpers")
+	check(ordered.size()==Food.PLACES.size(),"customers ask for a dish by name")
+	check(seated.size()==Food.PLACES.size(),"all eateries and cafe get customers")
 	check(chores.has("cook") and chores.has("shovel") and chores.has("shelter"),"day jobs and seasons")
 	farm.day=1
 	farm.minute_of_day=1130

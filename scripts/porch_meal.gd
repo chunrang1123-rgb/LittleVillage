@@ -45,6 +45,7 @@ func eat(id: String) -> String:
 
 func _ingredient(id: String) -> String:
 	if id=="shiitake": return "표고버섯"
+	if id in State.TrailFood.ITEMS: return State.TrailFood.ITEMS[id][0]
 	if id in State.CROPS: return State.CROPS[id].label
 	if id in State.StreamFishing.FISH: return State.StreamFishing.FISH[id].label
 	if id in State.FOODS: return State.FOODS[id].label
@@ -54,8 +55,11 @@ func _ingredient(id: String) -> String:
 
 func detail(id: String) -> String:
 	if _farm==null or title(id).is_empty(): return ""
+	if id in Kitchen.TEA_ART and _farm.item_count(id)>0:
+		return "보유 %d잔  ·  마실 때 한 잔 사용" % _farm.item_count(id)
 	if _farm.item_count(id)>0: return "보유 %d개  ·  먹을 때 1개 사용" % _farm.item_count(id)
 	if not needs_fire(id): return "지금은 준비할 수 없어요."
+	if id=="cook_ginseng_tea": return "백년산삼 한 뿌리를 모두 써요"
 	var parts := PackedStringArray()
 	var needs: Dictionary = Kitchen.RECIPES[id].needs
 	for key in needs: parts.append("%s %d개" % [_ingredient(key),needs[key]])
@@ -71,6 +75,9 @@ func meal_time() -> String:
 
 func line(id: String) -> String:
 	if _farm==null or title(id).is_empty(): return ""
+	if id=="cook_corn_tea": return "볶은 옥수수 냄새가 대문 밖까지 나더라."
+	if id=="cook_pumpkin_tea": return "네가 키운 단호박이라 그런가, 참 달다."
+	if id=="cook_ginseng_tea": return "그 귀한 걸 가져왔구나. 천천히 마시렴."
 	var weather := _farm.weather_name()
 	if weather=="Rain" and title(id).ends_with("전"):
 		return "나는 비 오는 날 전 부치는 소리가 좋더라."

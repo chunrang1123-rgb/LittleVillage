@@ -1,6 +1,6 @@
 extends RefCounted
 ## The old rooms retain their exact coordinates. Roaming threats stay beyond
-## the lanterns. Only E at a guardian starts an optional turn-based battle.
+## the lanterns. MineView confirms each story before acting on a seal.
 const MAPS := [
 	[
 		"###############################",
@@ -60,6 +60,7 @@ const MAPS := [
 		"###############################",
 	],
 ]
+const Arms = preload("res://scripts/combat_arms.gd")
 const Vitals = preload("res://scripts/player_vitals.gd")
 const TRAPS := [Vector2i(11,3), Vector2i(13,7), Vector2i(9,4)]
 const TRAP_DAMAGE := 4
@@ -110,9 +111,9 @@ const BEASTS := ["잿빛 바위령","푸른 광맥귀","보랏빛 수정령"]
 const DROPS := ["C","I","Q"]
 const STEPS := [Vector2i.RIGHT,Vector2i.DOWN,Vector2i.LEFT,Vector2i.UP]
 const WARNING_TIME := 0.95
-const STRIKE_DELAY := 0.42
 var mobs:Array[Dictionary]=[]
 var cooldown:=0.0
+var strike_delay:float=Arms.DELAY[0]
 var invulnerable:=0.0
 
 func _id(p: Vector2i) -> int:
@@ -217,7 +218,7 @@ func advance_field(delta:float)->void:
 
 func strike(farm,skill:bool)->Dictionary:
 	if exited or fighting or cooldown>0: return {}
-	var reach:=3 if skill else 1
+	var reach:int=3 if skill else Arms.TILES[farm.weapon]
 	var target:Dictionary={}
 	var best:=reach+1
 	if field_zone(pos):
@@ -245,11 +246,12 @@ func strike(farm,skill:bool)->Dictionary:
 		farm.guardians.record("baekho",farm.day)
 		message="%s 퇴치 · %s +1 · 탐험 숙련도 +1" % [BEASTS[floor_index],LABEL[drop]]
 	else:
-		message="%s · 피해 %d" % ["정령 강타" if skill else "휘두르기",damage]
+		message="%s · 피해 %d" % [Arms.SKILLS[farm.weapon] if skill else Arms.STRIKES[farm.weapon],damage]
 	if skill: farm.vitals.spend(0,SKILL_MANA)
 	target.hp-=damage
 	target.flash=0.16
-	cooldown=STRIKE_DELAY
+	strike_delay=Arms.DELAY[farm.weapon]
+	cooldown=strike_delay
 	return {"pos":target.pos,"damage":damage,"killed":target.hp==0,"drop":drop}
 
 func tile(p: Vector2i) -> String:
@@ -302,7 +304,7 @@ func ore_yield(farm) -> int:
 
 func attack_power(farm) -> int:
 	var level: int = farm.progress.level("explore")
-	return BASE_DAMAGE + farm.career.bonus("hunt") + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
+	return BASE_DAMAGE + Arms.BONUS[farm.weapon] + farm.career.bonus("hunt") + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
 
 func end() -> void:
 	_reset_battle()
@@ -332,13 +334,13 @@ func move(dir: Vector2i) -> void:
 			if not exited:
 				message = "함정! 체력 -%d · 표시된 발판은 돌아서 이동하세요." % lost
 		"C", "I", "Q": message = "E  %s 채굴  +%d" % [LABEL[cell], _ore_amount]
-		"G": message = "E  %s에게 도전  ·  전투는 선택입니다." % enemy_name()
+		"G": message = "봉인석이 공명합니다. E 키로 %s의 이야기를 들어 보세요." % enemy_name()
 		"D": message = "E  다음 층으로 내려가기"
 		"S": message = "E  농장으로 돌아가기" if floor_index == 0 else "E  위층으로 올라가기"
 		"L": message = "갱등 너머는 위험합니다. %s의 공격을 피하거나 맞서세요." % BEASTS[floor_index]
 		"A": message = "광부들이 소원을 빌던 돌탑이에요."
 		"R": message = "오래된 갱목 곁에 바위가 무너져 있어요."
-		_: message = "붉은 칸은 피하세요! Space 공격 · Q 정령 강타" if field_zone(pos) else "광맥과 수호자는 다음 날 다시 나타납니다."
+		_: message = "붉은 칸은 피하세요! Space 공격 · Q 기술" if field_zone(pos) else "채굴한 광맥과 풀린 봉인은 다음 날 되돌아옵니다."
 
 func _hurt(amount: int) -> int:
 	var lost := mini(hp, maxi(0, amount))
@@ -385,17 +387,26 @@ func act(farm) -> void:
 			else:
 				message = "보관함이 가득 찼습니다. 광맥은 그대로 남습니다."
 		"G":
+			cooldown = 0.0
 			fighting = true
 			turn = 1
 			empowered = false
 			stumbled = false
 			enemy_hp = enemy_max()
 			message = "방어하면 피해를 8 줄이고 다음 공격이 강해집니다."
-		_: message = "광맥이나 계단, 수호자 위에서 E를 누르세요."
+		_: message = "광맥이나 계단, 봉인석 위에서 E를 누르세요."
 
 # Each story has an original combat rhythm. Battle-only state is never
 # persisted; G markers and their daily prism claims retain their old IDs.
 const LEGENDS := ["어둑시니", "타락한 이무기", "타락한 호랑이"]
+const CORE_IDS := ["shadow_core","dragon_core","tiger_core"]
+const CORE_NAMES := ["어둑시니의 혼불","이무기 내단","산군의 내단"]
+const SEAL := ["솔방울 일곱 개", "잠든 물길", "고갯마루의 방울"]
+const OMENS := [
+	["주머니에 든 솔방울을 하나씩 세어 보았다.", "일곱 번째를 꺼내니 발밑에 그림자가 하나 더 늘었다."],
+	["돌 틈에 맺힌 물방울이 하늘로 거슬러 오른다.", "논에 물을 대 주던 그 이무기일까. 못에서 울음이 들린다."],
+	["구멍 난 방울이 울린다. 길 잃은 아이가 매어 준 방울이다.", "바위 너머에서 보랏빛 불씨와 함께 범의 숨소리가 번진다."]
+]
 const HEAVY := ["그림자 삼키기", "물살 휘감기", "범의 도약"]
 const NORMAL := ["검은 안개", "꼬리치기", "앞발치기"]
 const NOTES := [
@@ -403,6 +414,14 @@ const NOTES := [
 	["짝수 턴마다 몰려오는", "물살을 기술로 끊으면", "피해를 받지 않아요."],
 	["2턴에 한 번 뛰고", "5턴부터 네 턴마다", "연달아 덮쳐 옵니다."]
 ]
+
+# Daily crystals and seasonal trophies have separate clocks. The stamp is
+# absolute across years, so first spring of year 2 differs from year 1.
+func _season_stamp(farm) -> int:
+	return 1 + floori(float(farm.day - 1) / farm.DAYS_PER_SEASON)
+
+func core_available(farm, level:int=-1) -> bool:
+	return farm.boss_seasons[floor_index if level<0 else level] < _season_stamp(farm)
 
 func enemy_name() -> String:
 	return LEGENDS[floor_index]
@@ -460,16 +479,22 @@ func battle(farm, action: String) -> void:
 			var dealt := attack_power(farm) + (SKILL_BONUS if skill else 0)
 			if dealt >= enemy_hp:
 				# No claim is spent if the reward cannot fit. Retreat remains safe.
-				if not farm._exchange({}, {"prism": 1}):
+				var prize := {"prism":1}
+				var first := core_available(farm)
+				if first: prize[CORE_IDS[floor_index]]=1
+				if not farm._exchange({}, prize):
 					message = "보관함이 가득 찼습니다. 후퇴한 뒤 다시 도전하세요."
 					return
 				if skill:
 					farm.vitals.spend(0, SKILL_MANA)
+				if first: farm.boss_seasons[floor_index]=_season_stamp(farm)
 				_exhausted.append(_id(pos))
 				_reset_battle()
 				farm.progress.record("explore", 2)
 				farm.train_class("hunt",2)
-				message = "%s 격파! 무지개 결정 1개 · 탐험 숙련도 +2" % enemy_name()
+				message = "%s 격파! 무지개 결정 1개" % enemy_name()
+				if first: message+=" · %s 1개"%CORE_NAMES[floor_index]
+				message+=" · 탐험 숙련도 +2"
 				var pet = farm.get("guardians")
 				if pet != null:
 					var note: String = pet.record("baekho",farm.day)
@@ -480,7 +505,7 @@ func battle(farm, action: String) -> void:
 				farm.vitals.spend(0, SKILL_MANA)
 			enemy_hp -= dealt
 			empowered = false
-			report = "정령 강타 %d · 마나 -%d" % [dealt, SKILL_MANA] if skill else "공격 %d" % dealt
+			report = "%s %d · 마나 -%d" % [Arms.SKILLS[farm.weapon],dealt,SKILL_MANA] if skill else "%s %d" % [Arms.STRIKES[farm.weapon],dealt]
 			if skill and floor_index == 1 and heavy_attack():
 				damage = 0
 				report = "물살 끊기 %d · 마나 -%d" % [dealt, SKILL_MANA]

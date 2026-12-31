@@ -92,7 +92,7 @@ func _run() -> void:
 	check(is_equal_approx(world.zoom_target, 1.6), "max zoom clamp")
 	for i in range(20):
 		world._adjust_zoom(-1)
-	check(is_equal_approx(world.zoom_target, 0.85), "min zoom clamp")
+	check(is_equal_approx(world.zoom_target, 0.62), "min zoom clamp")
 	world.title_screen.show()
 	before = world.state.snapshot()
 	key(world, KEY_E)

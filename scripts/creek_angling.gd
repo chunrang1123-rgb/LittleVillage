@@ -19,6 +19,46 @@ const SPEED:=Rect2(443,12,86,28)
 const EXIT:=Rect2(535,12,92,28)
 const ACTION:=Rect2(338,293,289,36)
 const SCENE:=Rect2(0,44,640,190)
+const SLOT:=[Rect2(13,293,148,36),Rect2(167,293,148,36)]
+const SLOT_THREE:=[Rect2(13,293,96,36),Rect2(116,293,96,36),Rect2(219,293,96,36)]
+const RANGE_M:={"float":10.0,"pole":5.4,"gyeonji":13.0,"sea_float":22.0,"surf":35.0,"boat_jig":26.0,"rock_float":18.0,"lure":22.0}
+const TWITCH:=0.42
+const CAST_HINT:={
+	"float":"찌가 쑥 잠기면 낚아채고, 줄이 팽팽할 때 손을 떼세요.",
+	"pole":"긴 대 끝의 찌가 올라오면 챕니다. 대를 들었다 낮추며 끌어오세요.",
+	"gyeonji":"물살에 줄을 흘려 보내세요. 입질이 오면 짧게 여러 번 감아 올려요.",
+	"sea_float":"파도를 타는 구멍찌가 잠기면 챕니다. 파도가 잦아들 때 감으세요.",
+	"boat_jig":"뱃전 바로 아래로 내립니다. 대를 들었다 내리며 깊은 물에서 끌어올려요.",
+	"rock_float":"연둣빛 찌를 조류에 흘려요. 물고기가 물면 장력을 중간에 맞추세요.",
+	"lure":"던진 뒤 짧게 두 번 당겨 보세요. 작은 물고기처럼 루어가 헤엄쳐요.",
+	"surf":"꾹 눌렀다가 금빛 칸에서 놓으면 멀리 날아갑니다. 초릿대를 보세요."
+}
+const WAIT_HINT:={
+	"float":"아직 기다리는 중… 찌가 물속으로 쑥 내려가면 당기세요!",
+	"pole":"가느다란 찌 끝을 보세요. 수면 위로 쑥 올라올 때까지 기다려요.",
+	"gyeonji":"설장에서 줄이 풀리고 있어요. 미끼가 여울을 타고 흐르도록 기다려요.",
+	"sea_float":"주황색 구멍찌가 물결에 흔들려요. 푹 잠길 때까지 기다리세요.",
+	"boat_jig":"바닥을 더듬고 있어요. 초릿대가 크게 떨리면 당기세요.",
+	"rock_float":"찌가 갯바위를 따라 흘러요. 찌가 잠길 때까지 기다리세요.",
+	"lure":"루어가 수면에 닿을 때까지 잠시 기다리세요.",
+	"surf":"봉돌이 바닥에 닿았어요. 초릿대가 크게 떨릴 때까지 기다려요."
+}
+var site_id:="creek"
+var rig_id:="float"
+var _choices:Array=[]
+var _farm
+var _base_wait:=0.0
+var _base_hook:=0.0
+var _charging:=false
+var _cast_power:=0.0
+var _lift:=0.0
+var _winding:=0.0
+var _lure_jerks:=0
+var _twitch_left:=0.0
+var _surge:=false
+var _slots:Array[Label]=[]
+var _controls:Label
+var _gear:Label
 var stage:=Stage.READY
 var active:=false
 var paused:=false
@@ -35,6 +75,7 @@ var fight_time:=0.0
 var outcome:=0
 var result_text:=""
 var _species:=""
+var _water_hint:=""
 var _rod:=Rod.new()
 var _last_end:=Vector2.ZERO
 var _hook_dip:=0.0
@@ -73,7 +114,10 @@ func _ready()->void:
 	_pull=_label(Rect2(13,293,302,16),"",11,CREAM)
 	_range=_label(Rect2(13,323,302,17),"",11,MINT)
 	_button=_label(ACTION,"",16,INK,true)
-	_label(Rect2(338,331,289,18),"Space / 마우스 왼쪽 버튼",11,CREAM,true)
+	_gear=_label(Rect2(13,331,302,18),"",11,GOLD,true)
+	_controls=_label(Rect2(338,331,289,18),"Space / 마우스 왼쪽 버튼",11,CREAM,true)
+	for r in SLOT_THREE:
+		_slots.append(_label(r,"",13,CREAM,true))
 	close_cast()
 
 func _label(r:Rect2,caption:String,px:int,ink:Color,center:=false)->Label:
@@ -90,23 +134,33 @@ func _label(r:Rect2,caption:String,px:int,ink:Color,center:=false)->Label:
 	add_child(l)
 	return l
 
-func open_cast(farm,location:String="산골 계곡")->void:
+func open_cast(farm,location:String="산골 계곡",site:String="creek")->void:
 	if active: return
 	_prior=get_viewport().gui_get_focus_owner()
 	_heading.text=location
-	_species=farm.fishing.preview_catch(farm)
+	_farm=farm
+	site_id=site
+	_choices=Stream.rigs(site_id)
 	_season=farm.season_name()
 	_weather=farm.weather_name()
 	support=clampi(int(farm.guardians.fishing_chance()),0,30) if farm.get("guardians")!=null else 0
-	wait_time=1.6+float(posmod(farm.day*17+farm.fishing.remaining(farm.day)*7,16))*0.1
-	hook_time=1.25+support*0.027+0.1*float(farm.career.bonus("water"))
+	_base_wait=1.6+float(posmod(farm.day*17+farm.fishing.remaining(farm.day)*7,16))*0.1
+	_rod.grade=farm.fishing.rod_grade
+	_rod.coated=farm.fishing.use_bait and farm.fishing.bait>0
+	_base_hook=1.25+support*0.027+0.1*float(farm.career.bonus("water"))
+	_base_hook+=0.12*(_rod.grade-1)+(0.08 if _rod.coated else 0.0)
 	stage=Stage.READY
 	active=true
 	paused=false
 	held=false
 	elapsed=0
 	animation=0
-	_rod.crank=0
+	_select_rig(0)
+	_lift=0
+	_winding=0
+	_lure_jerks=0
+	_twitch_left=0.0
+	_surge=false
 	tension=0
 	distance=1
 	fight_time=0
@@ -117,8 +171,65 @@ func open_cast(farm,location:String="산골 계곡")->void:
 	grab_focus()
 	_refresh()
 
+func rig_slots()->Array:
+	return SLOT_THREE if _choices.size()==3 else SLOT
+
+func _select_rig(slot:int)->void:
+	if stage!=Stage.READY or paused or _choices.is_empty(): return
+	rig_id=_choices[posmod(slot,_choices.size())]
+	_rod.rig_id=rig_id
+	_rod.crank=0.0
+	_charging=false
+	_cast_power=0.0
+	_species=_farm.fishing.preview_catch(_farm,site_id,rig_id)
+	var nearby:Array[String]=_farm.fishing._active_pool(_farm,site_id)
+	var favored:=PackedStringArray()
+	var common:=PackedStringArray()
+	for fish in nearby:
+		common.append(Stream.FISH[fish].label)
+		if fish in Stream.PREFERRED.get(rig_id,[]): favored.append(Stream.FISH[fish].label)
+	_water_hint="잘 무는 어종   "+" · ".join(favored) if not favored.is_empty() else "지금 만날 어종   "+" · ".join(common)
+	var bait_tag:="기본 미끼"
+	if rig_id=="lure": bait_tag="기본 루어"
+	if _rod.coated:
+		bait_tag=("고급 코팅 %d회" if rig_id=="lure" else "고급 미끼 %d개") % _farm.fishing.bait
+	_gear.text="%s 낚싯대    ·    %s" % [Stream.ROD_NAMES[_rod.grade-1],bait_tag]
+	wait_time=_base_wait
+	hook_time=_base_hook
+	match rig_id:
+		"pole":
+			wait_time+=0.75
+			hook_time+=0.42
+		"gyeonji":
+			wait_time=maxf(1.5,_base_wait*0.84)
+			hook_time-=0.12
+		"sea_float":
+			wait_time+=0.35
+			hook_time+=0.12
+		"surf":
+			wait_time+=0.55
+			hook_time-=0.15
+		"boat_jig":
+			wait_time+=0.68
+			hook_time+=0.14
+		"rock_float":
+			wait_time+=0.90
+			hook_time-=0.10
+		"lure":
+			wait_time=6.0
+			hook_time-=0.08
+	for i in _choices.size():
+		_slots[i].position=rig_slots()[i].position
+		_slots[i].size=rig_slots()[i].size
+		_slots[i].add_theme_font_size_override("font_size",12 if _choices.size()==3 else 13)
+		_slots[i].text=Stream.RIG_NAMES[_choices[i]]
+		_slots[i].add_theme_color_override("font_color",INK if _choices[i]==rig_id else CREAM)
+	_refresh()
+
 func close_cast()->void:
 	active=false
+	_farm=null
+	_charging=false
 	held=false
 	paused=false
 	set_process(false)
@@ -132,6 +243,10 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active:
 		paused=true
 		held=false
+		if _charging:
+			_charging=false
+			stage=Stage.READY
+			_cast_power=0
 		_refresh()
 
 func _input(event:InputEvent)->void:
@@ -140,17 +255,19 @@ func _input(event:InputEvent)->void:
 	if event is InputEventKey:
 		var key:int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
 		if key in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER] and not event.pressed:
-			held=false
+			_release_input()
 			return
 		if not event.pressed or event.echo: return
 		if key==KEY_ESCAPE: _escape()
+		elif key in [KEY_LEFT,KEY_RIGHT,KEY_TAB]:
+			_select_rig(_choices.find(rig_id)+(-1 if key==KEY_LEFT or (key==KEY_TAB and event.shift_pressed) else 1))
 		elif key==KEY_S:
 			slow=not slow
 			_refresh()
 		elif key in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]: _press()
 	elif event.button_index==MOUSE_BUTTON_LEFT:
 		if not event.pressed:
-			held=false
+			_release_input()
 			return
 		var at:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
 		if SPEED.has_point(at):
@@ -158,6 +275,17 @@ func _input(event:InputEvent)->void:
 			_refresh()
 		elif EXIT.has_point(at): _escape()
 		elif ACTION.has_point(at) or SCENE.has_point(at): _press()
+		elif stage==Stage.READY:
+			for i in _choices.size():
+				if rig_slots()[i].has_point(at): _select_rig(i)
+
+func _release_input()->void:
+	held=false
+	if _charging:
+		_last_end=_tackle()
+		_charging=false
+		elapsed=0.0
+		_refresh()
 
 func _press()->void:
 	if paused:
@@ -168,24 +296,32 @@ func _press()->void:
 		Stage.READY:
 			_last_end=_tackle()
 			stage=Stage.WAIT
+			_charging=rig_id=="surf"
 			elapsed=0
 		Stage.WAIT:
-			_finish(-1,"너무 빨리 낚싯대를 당겼어요.")
+			if rig_id=="lure":
+				if elapsed>=CAST_TIME and _twitch_left<=0 and _lure_jerks<2:
+					_lure_jerks+=1
+					_twitch_left=TWITCH
+			elif not _charging: _finish(-1,"너무 빨리 낚싯대를 당겼어요.")
 		Stage.BITE:
 			_last_end=_tackle()
 			_last_flex=_rod.bend
-			_hook_dip=10.0*smoothstep(0,0.14,elapsed)
+			_hook_dip=_dip()
 			stage=Stage.REEL
 			tension=0.2
+			_winding=0.23 if rig_id=="gyeonji" else 0.0
 			fight_time=0.0
 			elapsed=0.0
 			held=true
-		Stage.REEL: held=true
+		Stage.REEL:
+			if rig_id=="gyeonji" and not held and _winding<=0: _winding=0.23
+			held=true
 		Stage.RESULT: _deliver()
 	_refresh()
 
 func _escape()->void:
-	if stage==Stage.READY:
+	if stage==Stage.READY or _charging:
 		close_cast()
 		cancelled.emit()
 	elif stage==Stage.RESULT:
@@ -213,6 +349,63 @@ func _deliver()->void:
 	close_cast()
 	resolved.emit(value)
 
+func _fight(dt:float)->void:
+	fight_time+=dt
+	_surge=sin(fight_time*2.3)>0.4
+	var pull:=0.20 if _surge else 0.31
+	var stress:=0.49 if _surge else 0.31
+	var relax:=0.61
+	var slip:=0.065 if _surge else 0.035
+	match rig_id:
+		"pole":
+			# The angler can only bring in line while raising the fixed pole.
+			_lift=clampf(_lift+dt*(0.67 if held else -1.08),0,1)
+			pull=0.39 if _lift<1 else 0.0
+			stress=0.43+0.15*_lift
+			relax=0.84
+			slip=0.045
+		"gyeonji":
+			# One brisk turn is strongest just after each press.
+			pull=0.43 if _winding>0 else 0.15
+			stress=0.34 if _winding>0 else 0.53
+			slip=0.10
+			_winding=maxf(0.0,_winding-dt)
+		"sea_float":
+			_surge=sin(fight_time*2.65)>0.2
+			stress=0.72 if _surge else 0.26
+			pull=0.12 if _surge else 0.35
+			relax=0.86 if _surge else 0.53
+		"surf":
+			# A well-timed throw clears the near-shore rocks.
+			stress=0.48 if _cast_power<0.8 else 0.32
+			pull=0.21 if _cast_power<0.8 else 0.29
+			slip=0.055
+		"boat_jig":
+			# Lift with the rod, then reel in the slack on the downstroke.
+			_lift=clampf(_lift+dt*(1.10 if held else -1.47),0,1)
+			pull=0.31 if _lift<1 else 0.04
+			stress=0.58
+			relax=0.72
+			slip=-0.23 if _lift>0.0 else 0.11
+			if not held and _lift>0: _rod.crank=fmod(_rod.crank+dt*11.0,TAU)
+		"rock_float":
+			# Dragging against the current is slower than keeping line taut.
+			var steady:=tension>=0.27 and tension<=0.67
+			pull=0.44 if steady else 0.12
+			stress=0.42 if steady else 0.54
+			slip=0.015 if steady else 0.09
+		"lure":
+			stress=0.61 if _surge else 0.34
+			pull=0.24 if _surge else 0.38
+			slip=0.095
+	if held:
+		_rod.crank=fmod(_rod.crank+dt*pull*39.0,TAU)
+		tension+=dt*stress*(1.0-float(support)*0.01)
+		distance-=dt*pull
+	else:
+		tension-=dt*relax
+		distance+=dt*slip
+
 func _process(raw:float)->void:
 	if not active or paused or not is_finite(raw) or raw<=0: return
 	var delta:=minf(raw,0.1)*(0.58 if slow else 1.0)
@@ -220,21 +413,26 @@ func _process(raw:float)->void:
 	elapsed+=delta
 	match stage:
 		Stage.WAIT:
-			if elapsed>=wait_time:
+			if rig_id=="lure":
+				if _twitch_left>0:
+					_twitch_left=maxf(0.0,_twitch_left-delta)
+					_rod.crank=fmod(_rod.crank+delta*10.5,TAU)
+				if _lure_jerks==2:
+					if _twitch_left<=0:
+						elapsed=0
+						stage=Stage.BITE
+				elif elapsed>=wait_time: _finish(-1,"루어가 움직이지 않아 물고기가 돌아갔어요.")
+			elif _charging:
+				_cast_power=clampf(1.0-absf(elapsed-0.67)/0.67,0.0,1.0)
+				if elapsed>=1.2: _release_input()
+			elif elapsed>=wait_time:
 				elapsed=0
 				stage=Stage.BITE
+			elif rig_id=="gyeonji": _rod.crank=fposmod(_rod.crank-6.0*delta,TAU)
 		Stage.BITE:
 			if elapsed>=hook_time: _finish(-1,"입질을 놓쳐 물고기가 달아났어요.")
 		Stage.REEL:
-			fight_time+=delta
-			var surge:=sin(fight_time*2.3)>0.4
-			if held:
-				_rod.crank=fmod(_rod.crank+delta*(8.0 if surge else 12.0),TAU)
-				tension+=delta*(0.49 if surge else 0.31)*(1.0-float(support)*0.01)
-				distance-=delta*(0.20 if surge else 0.31)
-			else:
-				tension-=delta*0.61
-				distance+=delta*(0.065 if surge else 0.035)
+			_fight(delta)
 			tension=maxf(0,tension)
 			distance=maxf(0,distance)
 			if tension>=1.0:
@@ -253,10 +451,16 @@ func _process(raw:float)->void:
 func _refresh()->void:
 	if not is_instance_valid(_state): return
 	_speed.text="느리게 [S]" if slow else "보통 [S]"
-	_exit.text="닫기 [Esc]" if stage==Stage.READY else "그만 [Esc]"
+	_exit.text="닫기 [Esc]" if stage==Stage.READY or _charging else "그만 [Esc]"
+	var choosing:=stage==Stage.READY and not paused
+	for i in _slots.size(): _slots[i].visible=choosing and i<_choices.size()
+	_gear.visible=choosing
+	_pull.visible=not choosing
+	_range.visible=not choosing
+	_controls.text="Space / 마우스 왼쪽 버튼"
 	_pet.text="청룡의 물결 도움 · 입질 시간 여유 + 장력 부담 감소" if support>0 else "물고기가 강하게 당길 때 놓아주면 낚싯줄이 느슨해져요."
 	_pull.text="장력   %d%%   %s" % [clampi(roundi(tension*100),0,100),"위험" if tension>=0.8 else "안전"]
-	_range.text="물고기까지   %.1fm" % (distance*10.0)
+	_range.text="물고기까지   %.1fm" % (distance*_metres())
 	if paused:
 		_state.text="잠시 멈춤"
 		_tip.text="Space 또는 화면을 누르면 다시 시작합니다."
@@ -264,29 +468,72 @@ func _refresh()->void:
 	else:
 		match stage:
 			Stage.READY:
-				_state.text="낚싯대 준비"
-				_tip.text="낚싯대를 던져 입질을 기다리세요."
+				_state.text=Stream.RIG_NAMES[rig_id]
+				_tip.text=CAST_HINT[rig_id]
+				_pet.text="←  →   /   Tab   /   클릭으로 채비 선택       |       "+_water_hint
 				_button.text="던지기"
+				if rig_id=="surf": _button.text="꾹 눌러 던지기"
+				elif rig_id=="boat_jig": _button.text="미끼 내리기"
+				elif rig_id in ["gyeonji","rock_float"]: _button.text="줄 흘리기"
 			Stage.WAIT:
-				_state.text="찌를 살피세요"
-				_tip.text="아직 기다리는 중… 찌가 물속으로 쑥 내려가면 당기세요!"
+				_state.text="%s   ·   기다리기" % Stream.RIG_NAMES[rig_id]
+				_tip.text=WAIT_HINT[rig_id]
 				_button.text="입질 기다리기"
+				_range.text="채비 거리   %.1fm" % _metres()
+				if _charging:
+					_state.text="원투낚시   ·   힘 모으기"
+					_tip.text="지금 놓으세요! 먼바다로 날아갑니다." if _cast_power>=0.8 else "아래 금빛 칸에 맞춰 손을 떼세요."
+					_pull.text="던지는 힘   %d%%" % roundi(_cast_power*100)
+					_button.text="손 떼기 · 던지기"
+				elif rig_id=="surf" and _cast_power>=0.8:
+					_pet.text="멀리 던졌어요! 여밭을 넘어 줄에 걸리는 힘이 줄었어요."
+				elif rig_id=="lure":
+					_state.text="루어낚시    ·    유인 중"
+					_pull.text="당기기    %d / 2" % _lure_jerks
+					_range.text="남은 시간    %.1f초" % maxf(0,wait_time-elapsed)
+					if elapsed>=CAST_TIME:
+						_tip.text="짧게 누른 뒤 잠시 멈춰요. 루어가 멎을 때 한 번 더!" if _lure_jerks<2 else "물고기가 다가와요. 입질을 기다리세요!"
+						_button.text="잠시 기다리기" if _twitch_left>0 else "짧게 당기기"
 			Stage.BITE:
 				_state.text="입질이다!"
 				_tip.text="지금! 찌가 잠겼을 때 재빨리 낚아채세요."
+				if rig_id=="pole": _tip.text="찌가 올라왔어요! 대를 들어 올리세요."
+				elif rig_id=="gyeonji": _tip.text="줄이 팽팽해졌어요! 얼른 줄을 감으세요."
+				elif rig_id in ["surf","boat_jig"]: _tip.text="초릿대가 떨려요! 낚싯대를 들어 올리세요."
+				elif rig_id=="lure": _tip.text="루어를 물었어요! 지금 낚아채세요."
 				_range.text="입질 반응 시간   %.1f초" % maxf(0.0,hook_time-elapsed)
 				_button.text="당기기!"
 			Stage.REEL:
-				_state.text="릴 감기"
-				_tip.text="누르고 감기 · 장력이 높으면 손 떼기" if tension<0.8 else "위험! 지금 손을 떼면 장력이 떨어져요."
+				_state.text=Stream.RIG_NAMES[rig_id]
+				_tip.text="누르고 감기 · 장력이 높으면 손 떼기"
 				_button.text="손 떼기 · 장력 완화" if held else "누르고 있기 · 릴 감기"
+				match rig_id:
+					"pole":
+						_tip.text="대가 다 들렸어요. 손을 뗐다 다시 누르세요!" if _lift>0.8 else "누르면 대가 올라가요. 손을 떼 대를 낮춘 뒤 다시 들어 올리세요."
+						_button.text="손 떼기 · 대 낮추기" if held else "누르기 · 들어 올리기"
+					"gyeonji":
+						_tip.text="견짓대를 짧게 여러 번 돌리면 물살을 거슬러 빨리 끌어올 수 있어요."
+						_button.text="짧게 반복 · 줄 감기"
+					"sea_float":
+						_tip.text="높은 파도가 밀려와요. 잠시 손을 떼세요!" if _surge else "파도가 잔잔해요. 이때 릴을 감으세요."
+					"boat_jig":
+						_tip.text="손을 떼면 대를 낮추며 줄을 감아요." if _lift>0.65 else "낚싯대를 짧게 올렸다 내리며 물고기를 끌어올려요."
+						_button.text="손 떼기 · 내려 감기" if held else "누르기 · 대 들기"
+					"rock_float":
+						_tip.text="연둣빛 구간에서 줄을 감으면 더 빨리 끌어와요."
+						_button.text="손 떼기 · 조류 따라가기" if tension>0.67 else "누르기 · 줄 감기"
+				if tension>=0.8: _tip.text="위험! 지금 손을 떼면 장력이 떨어져요."
 			Stage.RESULT:
 				_state.text="낚시 성공" if outcome==1 else "놓쳤어요"
 				_tip.text=result_text
+				_pet.text="%s    ·    %s" % [_heading.text,Stream.RIG_NAMES[rig_id]]
 				_button.text="돌아가기"
 				_range.text="낚시 종료"
 				if outcome==1 and Stream.FISH.has(_species): _range.text=Stream.FISH[_species].label+" · 낚시 성공"
 	queue_redraw()
+
+func _metres()->float:
+	return float(RANGE_M[rig_id])+(_cast_power*20.0 if rig_id=="surf" else 0.0)
 
 func _box(x:float,y:float,w:float,h:float,tint:Color)->void:
 	draw_rect(Rect2(x,y,w,h),tint)
@@ -306,40 +553,100 @@ func _pine(x:int,y:int,s:int,tint:Color)->void:
 
 # Presentation runs on the same paused/slowed clock as the input windows.
 # The float and hook always use the free end of the line as their anchor.
+func _dip()->float:
+	var amount:=10.0
+	if rig_id=="sea_float": amount=16.0
+	if rig_id=="pole": amount=-13.0
+	return amount*smoothstep(0,0.14,elapsed)
+
 func _tackle()->Vector2:
 	var t:=animation
 	var pitch:=-0.59+sin(t*1.8)*0.006
 	var flex:=0.77+sin(t*2.8)*0.014
 	var swing:=Vector2(4+sin(t*2.9)*5.5,57+sin(t*1.9))
 	var water:=Vector2(480+sin(t*1.8)*6,171+sin(t*3.5)*2)
+	var arc:=61.0
+	var landing:=332.0
+	match rig_id:
+		"pole":
+			pitch+=0.18
+			flex*=0.63
+			arc=44.0
+			water.x+=10
+			landing=437.0
+		"gyeonji":
+			pitch+=sin(_rod.crank)*0.046
+			flex*=0.35
+			var drift:=clampf(elapsed/wait_time,0,1) if stage==Stage.WAIT else 1.0
+			water.x=270+212*drift
+			arc=21.0
+			landing=232.0
+		"sea_float":
+			pitch+=0.061
+			water+=Vector2(25+sin(t*1.4)*8,cos(t*2.65)*5)
+		"surf":
+			pitch+=0.113
+			flex*=0.87
+			water.x=526+64*_cast_power
+			arc=58.0+9*_cast_power
+		"boat_jig":
+			pitch+=0.09
+			flex*=0.76
+			water=Vector2(272+sin(t*2)*4,201+sin(t*2.5)*3)
+			landing=260.0
+			arc=0.0
+		"rock_float":
+			pitch+=0.09
+			water.x=427+107*(clampf(elapsed/wait_time,0,1) if stage==Stage.WAIT else 1.0)
+			water.y+=cos(t*2.2)*6
+		"lure":
+			var twitch:=_twitch_left/TWITCH
+			var dart:=sin(PI*twitch)
+			pitch+=0.044-0.057*dart
+			water.x=537-49.0*(_lure_jerks-smoothstep(0.0,1.0,twitch))
+			water.y+=12-12*dart
 	var attachment:=water-Vector2(0,15)
 	match stage:
 		Stage.READY:
 			return _rod.shape(pitch,flex)+swing
 		Stage.WAIT:
+			if _charging: return _rod.shape(pitch-0.03*_cast_power,flex)+swing
+			if rig_id=="boat_jig":
+				var drop:=smoothstep(0,CAST_TIME,elapsed)
+				_rod.shape(pitch+0.07*drop+sin(t*6.5)*0.036*drop,flex+0.14*drop)
+				return _last_end.lerp(attachment,drop)
 			var pull:=sin(clampf(elapsed/0.23,0,1)*PI)
 			var snap:=sin(clampf((elapsed-0.15)/0.36,0,1)*PI)
 			var cast:=clampf((elapsed-RELEASE_TIME)/(CAST_TIME-RELEASE_TIME),0,1)
 			_rod.shape(pitch-0.046*pull+0.078*snap+0.026*cast,flex+0.13*cast+0.12*snap)
 			# The tackle starts at the resting hook, then follows a ballistic arc.
 			var launch:=_last_end-Vector2(21,14)*smoothstep(0,RELEASE_TIME,elapsed)
-			return launch.lerp(attachment,cast)-Vector2(0,4*cast*(1-cast)*61)
+			return launch.lerp(attachment,cast)-Vector2(0,4*cast*(1-cast)*arc)
 		Stage.BITE:
 			var bite:=smoothstep(0,0.14,elapsed)
+			if rig_id in ["surf","gyeonji","boat_jig"]:
+				flex+=0.12*sin(t*31)*bite
+				pitch+=0.025*sin(t*24)*bite
 			_rod.shape(pitch+0.026,flex+0.13+bite*(0.31+sin(t*18)*0.046))
-			return attachment+Vector2(sin(t*20)*4,10+sin(t*12))*bite
+			return attachment+Vector2(sin(t*20)*4,sin(t*12))*bite+Vector2.DOWN*_dip()
 		Stage.REEL:
 			var surge:=maxf(0,sin(fight_time*2.3))
 			var load:=clampf(tension,0,1)
 			var d:=clampf(distance,0,1.22)
 			var set_hook:=smoothstep(0,0.22,fight_time)
-			var fish_at:=Vector2(332+148*d+sin(t*4)*9,187-25*d+sin(t*7)*3)
+			var fish_at:=Vector2(minf(615,lerpf(landing,water.x,d)+sin(t*4)*9),187-25*d+sin(t*7)*3)
+			if rig_id=="pole": pitch+=0.05-0.107*_lift
+			if rig_id=="boat_jig":
+				pitch+=0.07-0.185*_lift
+				fish_at=Vector2(268+sin(t*5)*7,155+31*d)
+			if rig_id=="sea_float": fish_at.y+=cos(fight_time*2.65)*6
 			_rod.shape(pitch+0.026-0.052*set_hook,lerpf(_last_flex,flex+0.44+0.61*load+surge*0.13,set_hook))
 			return _last_end.lerp(fish_at,set_hook)
 		Stage.RESULT:
 			var lift:=smoothstep(0,LIFT_TIME,elapsed)
 			var tip:=_rod.shape(lerpf(_last_pitch,pitch,lift),lerpf(_last_flex,flex,lift))
 			var target:=tip+swing+Vector2(14*sin(lift*PI),8 if outcome==1 else 0)
+			if outcome==1: target.y=minf(target.y,167.0)
 			return _last_end.lerp(target,lift)
 	return attachment
 
@@ -350,9 +657,16 @@ func _draw_tackle()->void:
 	if airborne:
 		var flight:=clampf((elapsed-RELEASE_TIME)/(CAST_TIME-RELEASE_TIME),0,1)
 		sag=sin(PI*flight)*12+6*flight
-	if stage==Stage.READY or stage==Stage.RESULT: sag=0
+	if stage==Stage.READY or stage==Stage.RESULT or _charging: sag=0
 	_rod.draw_rig(self,end,sag)
-	if stage==Stage.READY or (airborne and elapsed<RELEASE_TIME):
+	if stage==Stage.BITE:
+		# A high-contrast cue above the bite also serves rigs without a float.
+		var cue:=end-Vector2(0,36+3*sin(animation*10))
+		draw_circle(cue,11,INK)
+		draw_circle(cue,9,GOLD)
+		draw_line(cue-Vector2(0,6),cue+Vector2(0,1),INK,2.6)
+		draw_circle(cue+Vector2(0,5),1.6,INK)
+	if stage==Stage.READY or _charging or (airborne and elapsed<RELEASE_TIME):
 		_rod.hook(self,end)
 	elif stage==Stage.RESULT:
 		if outcome==1:
@@ -361,8 +675,8 @@ func _draw_tackle()->void:
 			_rod.hook(self,end)
 	else:
 		var splash:=(stage==Stage.WAIT and elapsed<CAST_TIME+0.33) or stage==Stage.BITE
-		splash=splash or (stage==Stage.REEL and sin(fight_time*2.3)>0.4)
-		var dip:=10.0*smoothstep(0,0.14,elapsed) if stage==Stage.BITE else 0.0
+		splash=splash or (stage==Stage.REEL and _surge)
+		var dip:=_dip() if stage==Stage.BITE else 0.0
 		if stage==Stage.REEL: dip=_hook_dip*(1.0-smoothstep(0,0.22,fight_time))
 		var bob:=end+Vector2(0,15-dip)
 		if stage==Stage.REEL:
@@ -430,7 +744,28 @@ func _draw()->void:
 	draw_rect(ACTION.grow(1),Color("#bda982"))
 	draw_rect(ACTION,button_tint)
 	draw_rect(Rect2(ACTION.position,Vector2(ACTION.size.x,2)),button_tint.lightened(0.28))
+	if stage==Stage.READY and not paused:
+		for i in _choices.size():
+			var active_slot:bool=_choices[i]==rig_id
+			var slot:Rect2=rig_slots()[i]
+			draw_rect(slot.grow(1),GOLD if active_slot else Color("#88a290"))
+			draw_rect(slot,GOLD if active_slot else BLUE)
+			if active_slot: draw_rect(Rect2(slot.position,Vector2(slot.size.x,2)),CREAM)
+		return
+	if stage==Stage.WAIT and rig_id=="lure":
+		for i in 2:
+			_box(13+153*i,310,149,9,GOLD if i<_lure_jerks else BLUE)
+		_box(13,341,302,8,BLUE)
+		_box(13,341,302*clampf(1-elapsed/wait_time,0,1),8,MINT)
+		return
+	if _charging:
+		_box(13,310,302,9,BLUE)
+		_box(254,310,61,9,GOLD)
+		_box(13+_cast_power*300,306,3,17,CREAM)
+		return
 	_box(13,310,302,9,Color("#294250"))
+	if rig_id=="rock_float" and stage==Stage.REEL:
+		_box(95,310,121,9,Color("#79b472"))
 	_box(254,310,61,9,Color("#a35e4e"))
 	var bar:=Color("#e88972") if tension>=0.8 else GOLD
 	_box(13,310,302*clampf(tension,0,1),9,bar)
@@ -440,18 +775,13 @@ func _draw()->void:
 	_box(13,341,302*ratio,8,GOLD if stage==Stage.BITE else MINT)
 
 func _landed_fish(mouth:Vector2)->void:
-	# FISH has the same six-species order as the field guide atlas.
-	var index:=Stream.FISH.keys().find(_species)
-	var source:=Minhwa.source_box("fishes",index)
-	if not source.has_area():
-		_fish(mouth+Vector2(10,0),Color("#d7e5bc"),true)
-		return
 	var lift:=smoothstep(0,LIFT_TIME,elapsed)
-	var length:=54.0
-	var height:=length*source.size.y/source.size.x
+	var source:=Minhwa.catch_box(_species)
+	var height:=54.0*source.size.y/source.size.x if source.has_area() else 30.0
 	draw_set_transform(mouth,0.10+lift*(0.93+0.08*sin(elapsed*11)))
-	Minhwa.sprite(self,"fishes",index,Rect2(-1,-height*0.59,length,height),Color.WHITE,false)
+	var drawn:=Minhwa.catch_sprite(self,_species,Rect2(-1,-height*0.59,54,height),Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
+	if not drawn: _fish(mouth+Vector2(10,0),Color("#d7e5bc"),true)
 	draw_line(mouth+Vector2(-7,-6),mouth+Vector2(-7,-12),CREAM,1)
 	draw_line(mouth+Vector2(-10,-9),mouth+Vector2(-4,-9),CREAM,1)
 

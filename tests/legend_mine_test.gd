@@ -48,6 +48,13 @@ func run()->void:
 		check(m.tile(point)=="G" and not m.fighting,"opt in only")
 		check(view._hint().contains(NAMES[level]),"named challenge")
 		await process_frame
+		var before:=f.snapshot()
+		tap(view,KEY_E)
+		await process_frame
+		check(view._seal_open and not m.fighting and m.enemy_hp==0 and f.snapshot()==before,"omen is optional and harmless")
+		tap(view,KEY_ESCAPE)
+		check(m.tile(point)=="G" and not m.fighting and not view._seal_open and f.snapshot()==before,"seal remains available")
+		tap(view,KEY_E)
 		tap(view,KEY_E)
 		check(m.fighting and m.enemy_name()==NAMES[level],"guardian name")
 		for i in MOVES[level].size():
@@ -68,6 +75,8 @@ func run()->void:
 			await process_frame
 		check(not m.fighting and not m.exited and m.hp>0,"survive with starting tools")
 		check(m.tile(point)=="." and f.item_count("prism")==1,"single crystal")
+		check(f.item_count(Mine.CORE_IDS[level])==1 and f.boss_seasons[level]==1 and not m.core_available(f),"first seasonal trophy")
+		check(m.message.contains(Mine.CORE_NAMES[level]) and view._core_won and view._finish>0,"core announcement and finishing blow")
 		check(f.progress.xp("explore")==2,"legacy exploration reward")
 		m.act(f)
 		check(f.item_count("prism")==1,"no duplicate drops")
@@ -112,8 +121,80 @@ func run()->void:
 			m.battle(f,"guard")
 			m.battle(f,"flee")
 			check(not m.stumbled and not m.empowered and not m.fighting,"retreat clears battle state")
+	# The same weapon should be used for the patrol and the challenge.
+	for weapon in 4:
+		var f:=Farm.new()
+		var m:Mine=f.mine
+		check(view.open_mine(f),"weapon enter")
+		for i in weapon: tap(view,KEY_K)
+		check(f.weapon==weapon and view._belt==null,"mine selector independent of toolbelt")
+		m.pos=Vector2i(17,15)
+		m.mobs[0].pos=Vector2i(17+Mine.Arms.TILES[weapon],15)
+		m.mobs[0].prev=m.mobs[0].pos
+		tap(view,KEY_SPACE)
+		check(m.mobs[0].hp==9-Mine.Arms.BONUS[weapon],"range and damage "+Mine.Arms.NAMES[weapon])
+		check(is_equal_approx(m.cooldown,Mine.Arms.DELAY[weapon]),"attack delay")
+		tap(view,KEY_K)
+		check(f.weapon==weapon,"cannot substitute a weapon mid-swing")
+		await process_frame
+		m._enter_floor(0,"G")
+		tap(view,KEY_E)
+		tap(view,KEY_K)
+		check(f.weapon==weapon and view._seal_open,"seal choice owns input")
+		tap(view,KEY_E)
+		tap(view,KEY_5)
+		check(m.enemy_hp==9-Mine.Arms.BONUS[weapon] and view._swing_skill and view._swing>0.0,"skill strike")
+		await process_frame
+		view._process(0.6)
+		tap(view,KEY_K)
+		check(f.weapon==(weapon+1)%4 and m.turn==2,"between-turn swap does not spend a turn")
+		tap(view,KEY_4)
+		view.close_mine()
+	check(view.overflow.is_empty(),"weapons fit "+str(view.overflow))
+	_seasonal_drops()
 	view.queue_free()
 	await process_frame
 	Art.clear_cache()
 	print("LEGEND MINE ",checks," checks, ",errors," failures")
 	quit(int(errors>0))
+
+func _seasonal_drops()->void:
+	var f:=Farm.new()
+	f.day=27
+	for d in [27,28,29,113]:
+		f.day=d
+		var expected:int={27:1,28:1,29:2,113:3}[d]
+		for level in 3:
+			f.vitals.refill()
+			var m:Mine=f.mine
+			m.begin(f)
+			m._enter_floor(level,"G")
+			var before:int=f.item_count("prism")
+			check(m.core_available(f)==(d!=28),"repeat bonus boundary")
+			m.act(f)
+			m.enemy_hp=1
+			m.battle(f,"attack")
+			check(f.item_count("prism")==before+1 and f.item_count(Mine.CORE_IDS[level])==expected,"independent boss seasons")
+			check(m.message.contains(Mine.CORE_NAMES[level])==(d!=28),"no false reward notice")
+			m.end()
+		var loaded:=Farm.new()
+		check(loaded.restore(JSON.parse_string(JSON.stringify(f.snapshot()))) and loaded.boss_seasons==f.boss_seasons,"season reward stamps reload")
+		f=loaded
+	f=Farm.new()
+	var cave:Mine=f.mine
+	cave.begin(f)
+	cave._enter_floor(1,"G")
+	cave.act(f)
+	cave.enemy_hp=1
+	f.add_item("dragon_core",Farm.MAX_ITEM_COUNT)
+	var before:=f.snapshot()
+	cave.battle(f,"skill")
+	check(cave.fighting and cave.enemy_hp==1 and cave.turn==1 and f.snapshot()==before,"no partial claim with full core stack")
+	f.remove_item("dragon_core",Farm.MAX_ITEM_COUNT)
+	for j in range(Farm.MAX_ITEM_TYPES-f._inventory.size()-1): f.add_item("test_slot_%d"%j,1)
+	before=f.snapshot()
+	cave.battle(f,"skill")
+	check(cave.fighting and f.snapshot()==before and f.item_count("prism")==0,"one spare slot cannot fit two prizes")
+	f.remove_item("test_slot_0",1)
+	cave.battle(f,"skill")
+	check(not cave.fighting and f.item_count("dragon_core")==1 and f.item_count("prism")==1 and f.boss_seasons==[0,1,0],"last strike can be retried safely")

@@ -39,16 +39,20 @@ func click(box:Rect2,button:=MOUSE_BUTTON_LEFT,twice:=false)->void:
 func check_service()->void:
 	var s:=Farm.new()
 	var names:={}
-	check(Food.PLACES.size()==5,"five local establishments")
+	check(Food.PLACES.size()==6,"five local restaurants and a cafe")
 	for shop in range(Food.PLACES.size()):
 		var item:Dictionary=Food.PLACES[shop]
-		check(item.menu.size()==3 and not item.host.is_empty() and not item.hours.is_empty(),"menu size, host and opening hours")
+		check(item.menu.size()==(11 if shop==Food.CAFE else 3) and not item.host.is_empty() and not item.hours.is_empty(),"menu size, host and opening hours")
 		for minute in [item.start-1,item.start,item.end-1,item.end,0,119]:
 			s.minute_of_day=minute
 			check(Food.is_open(shop,s)==(minute>=item.start and minute<item.end),"hours "+item.title+str(minute))
 		s.minute_of_day=item.start
 		for slot in range(item.menu.size()):
 			var meal:Dictionary=item.menu[slot]
+			if meal.has("tea"):
+				check(shop==Food.CAFE and not names.has(meal.name) and meal.price==0,"free brewing with own ingredients")
+				names[meal.name]=true
+				continue
 			check(not names.has(meal.name) and meal.price>0 and meal.price<=Farm.START_COINS,"unique and affordable "+meal.name)
 			names[meal.name]=true
 			s.coins=Farm.START_COINS
@@ -77,7 +81,7 @@ func check_service()->void:
 			var actual:=Food.order(shop,slot,s)
 			check(actual.ok and actual.gain==Vector3i(1,0,0) and s.vitals.stamina==100,"capped recovery "+meal.name)
 	var before:=s.snapshot()
-	for pair in [[-1,0],[5,0],[2,3],[1,-1]]:
+	for pair in [[-1,0],[6,0],[5,11],[2,3],[1,-1]]:
 		check(not Food.order(pair[0],pair[1],s).ok and before==s.snapshot(),"invalid venue or dish")
 	s.minute_of_day=1000
 	s.vitals.spend(0,20)
@@ -103,7 +107,7 @@ func run()->void:
 		await process_frame
 		check(view.visible and view.shop==i,"open counter")
 		key(KEY_ESCAPE)
-	check(closes==5 and f.snapshot()==original,"visiting all venues without paying")
+	check(closes==6 and f.snapshot()==original,"visiting all venues without paying")
 	view.open_view(f,1)
 	key(KEY_E)
 	key(KEY_E,true)
@@ -132,7 +136,7 @@ func run()->void:
 	key(KEY_ENTER)
 	check(f.coins==Farm.START_COINS-60-220 and f.vitals.stamina==62,"keyboard order")
 	click(Counter.CLOSE)
-	check(not view.visible and closes==7,"mouse dismissal")
+	check(not view.visible and closes==8,"mouse dismissal")
 	view.open_view(f,2)
 	f.minute_of_day=0
 	var midnight:=f.snapshot()
@@ -141,7 +145,7 @@ func run()->void:
 	view.close_view()
 	key(KEY_2)
 	click(Counter.ORDER)
-	check(f.snapshot()==midnight and closes==8,"no stale orders")
+	check(f.snapshot()==midnight and closes==9,"no stale orders")
 	view.queue_free()
 	await process_frame
 	Art.clear_cache()

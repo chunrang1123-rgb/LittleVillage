@@ -67,6 +67,16 @@ func _run() -> void:
 	check(farm.item_count("copper") == 2,"claim only once")
 	farm.mine.pos = Vector2i(12,6)
 	key(KEY_E)
+	check(view._seal_open and not farm.mine.fighting,"first interaction inspects the seal")
+	key(KEY_E,true,true)
+	key(KEY_1)
+	key(KEY_D)
+	view._process(0.35)
+	check(farm.mine.pos==Vector2i(12,6) and view._seal_open and not farm.mine.fighting,"no key repeat or movement through omen")
+	key(KEY_ESCAPE)
+	check(view.visible and not view._seal_open and not farm.mine.fighting and exits==0,"decline and remain in mine")
+	key(KEY_E)
+	key(KEY_ENTER)
 	check(farm.mine.fighting,"opt-in fight")
 	var before_arena := view.drawn
 	await process_frame
@@ -82,8 +92,10 @@ func _run() -> void:
 	key(KEY_ESCAPE)
 	check(view.visible and not farm.mine.fighting and exits == 0,"Esc flees first")
 	key(KEY_E)
+	key(KEY_E)
 	key(KEY_4)
 	check(view.visible and not farm.mine.fighting and exits == 0,"number key flees")
+	key(KEY_E)
 	key(KEY_E)
 	key(KEY_1)
 	key(KEY_2)
@@ -98,6 +110,7 @@ func _run() -> void:
 		farm.mine.pos = Vector2i(1,7) if floor_no == 1 else Vector2i(13,1)
 		key(KEY_E)
 		await process_frame
+		key(KEY_E)
 		await process_frame
 		check(farm.mine.fighting,"deeper floor guardian %d" % floor_no)
 		if floor_no == 1:
@@ -122,6 +135,7 @@ func _run() -> void:
 	farm.mine.floor_index = 2
 	farm.mine.pos = Vector2i(13,1)
 	farm.mine.hp = 1
+	key(KEY_E)
 	key(KEY_E)
 	key(KEY_1)
 	check(not view.visible and exits == 3 and farm.item_count("copper") == 2,"defeat exits with haul")

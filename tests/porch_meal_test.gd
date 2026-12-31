@@ -68,5 +68,22 @@ func _initialize() -> void:
 			var info := meal.detail(id)
 			var line := meal.line(id)
 			check(not info.is_empty() and info.length()<=23 and not info.contains("_") and line.length()<=32 and not line.is_empty(),"short Korean table text "+id)
+	for tea in Kitchen.TEA_ART:
+		var farm_tea := Farm.new()
+		meal.setup(farm_tea)
+		var ingredient:String=Kitchen.RECIPES[tea].needs.keys()[0]
+		farm_tea.add_item(ingredient,1)
+		var original:=farm_tea.snapshot()
+		check(tea in meal.options() and meal.needs_fire(tea),"harvest available on porch")
+		if tea=="cook_ginseng_tea":
+			check(meal.detail(tea).contains("백년산삼") and meal.detail(tea).contains("모두"),"warn about the whole rare root")
+		check(farm_tea.snapshot()==original,"tea preview spends nothing")
+		meal.prepare(tea)
+		check(farm_tea.item_count(ingredient)==0 and farm_tea.item_count(tea)==1 and meal.detail(tea).contains("1잔"),"tea brewed and stored")
+		meal.prepare(tea)
+		check(farm_tea.item_count(tea)==1,"serving twice cannot multiply a cup")
+		farm_tea.vitals.spend(75)
+		check(meal.eat(tea).contains("마시기"),"tea is served by the cup")
+		check(farm_tea.item_count(tea)==0 and farm_tea.vitals.stamina>25,"drink restores stamina once")
 	print("PORCH MEAL ",checks," checks, ",failures," failures")
 	quit(int(failures>0))

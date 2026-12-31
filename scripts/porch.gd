@@ -321,6 +321,7 @@ func _draw_supper(t: float,warm: Color) -> void:
 	var heading:=supper.meal_time()+"상"
 	var sub:="가방에 바로 차릴 음식이 없네요. 바람이나 쐴까요?"
 	var served:=phase in [SERVED,FULL]
+	var tea := dish in State.Kitchen.TEA_ART
 	if not dish.is_empty():
 		heading+="   ·   "+supper.title(dish)
 		sub=supper.detail(dish)
@@ -337,13 +338,26 @@ func _draw_supper(t: float,warm: Color) -> void:
 			sub="할머니    “"+supper.line(dish)+"”"
 			if phase==SERVED: action="Space   먹기      ·      Esc   가방에 두기"
 			else: action="Space   툇마루로"
+		if tea:
+			if phase==CHOOSE:
+				action="Space   차 준비하기" if supper.needs_fire(dish) else "Space   찻잔 놓기"
+			if phase==CUT:
+				action="Space   물 끓이기"
+				sub="재료를 손질하고 찻주전자를 꺼냈다."
+			if phase==SIMMER:
+				sub="따뜻한 김을 따라 차 향기가 퍼진다."
+				action="조금 더 우려내자" if since<1.35 else "Space   한 잔 따르기  ·  "+supper.detail(dish)
+			if phase==SERVED: action="Space   마시기      ·      Esc   가방에 두기"
 	if not reply.is_empty() and phase!=FULL: sub=reply
 	draw_rect(Rect2(0,0,640,360),Color(0.08,0.10,0.08,0.10))
 	if served:
 		Art.sprite(self,"bapsang",6,Rect2(149,173+1.3*sin(t*1.8),128,132),warm)
 		Art.sprite(self,"bapsang",7,Rect2(364,172+1.4*sin(t*2.1),125,132),warm)
 		Art.sprite(self,"bapsang",5,Rect2(242,198,155,122),warm)
-		if phase==SERVED and _icon_for_food()!=5:
+		if phase==SERVED and tea:
+			Art.sprite(self,"cafe",State.Kitchen.TEA_ART[dish],Rect2(292,194,56,56),warm)
+			_steam(Vector2(318,206),t)
+		elif phase==SERVED and _icon_for_food()!=5:
 			Art.sprite(self,"bapsang",_icon_for_food(),Rect2(289,205,60,44),warm)
 			if not _no_fire() and dish!="rice_ball": _steam(Vector2(320,207),t)
 		if phase==FULL: _caption(Rect2(103,102,434,25),reply,ink,11)
@@ -355,8 +369,12 @@ func _draw_supper(t: float,warm: Color) -> void:
 		if icon==2: _steam(Vector2(255,185),t)
 		Art.sprite(self,"bapsang",4,Rect2(337,214,142,96),warm)
 		var food:=3 if phase!=CHOOSE or dish.is_empty() else _icon_for_food()
-		Art.sprite(self,"bapsang",food,Rect2(362,174,94,81),warm)
-		if phase==CUT:
+		if tea:
+			Art.sprite(self,"cafe",State.Kitchen.TEA_ART[dish] if phase==CHOOSE else 12,Rect2(364,168+sin(t*4),88,88),warm)
+			if phase==SIMMER: _steam(Vector2(410,177),t)
+		else:
+			Art.sprite(self,"bapsang",food,Rect2(362,174,94,81),warm)
+		if phase==CUT and not tea:
 			Art.sprite(self,"implements",14,Rect2(410,158+7*sin(t*15),54,54),warm)
 		if phase==CHOOSE and dishes.size()>1:
 			_caption(Rect2(116,46,42,25),"◀",honey,13)

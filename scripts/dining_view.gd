@@ -1,6 +1,7 @@
 extends Control
 ## Counter menu overlay. The parent manages movement, clock and focus.
 signal closed
+const Cafe=preload("res://scripts/cafe_counter.gd")
 const Food=preload("res://scripts/eateries.gd")
 const Art=preload("res://scripts/minhwa_art.gd")
 const Sun=preload("res://scripts/seasonal_light.gd")
@@ -14,6 +15,8 @@ const BRAND:=[Color("#903d27"),Color("#234d43"),Color("#933829"),Color("#67412c"
 const CLOSE:=Rect2(524,26,77,26)
 const ORDER:=Rect2(431,249,170,40)
 const TABLE_ICONS:={"pancake":11,"omelette":9,"rice":14}
+var _cafe_clock:=0.0
+var _tea_confirm:=false
 var selected:=0
 var shop:=-1
 var _farm
@@ -24,6 +27,7 @@ var _hover:=Vector2(-1,-1)
 
 func _ready()->void:
 	hide()
+	set_process(false)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_STOP
 	mouse_force_pass_scroll_events=false
@@ -34,20 +38,31 @@ func open_view(farm,idx:int)->void:
 	if not is_instance_valid(farm) or idx<0 or idx>=Food.PLACES.size(): return
 	_farm=farm
 	shop=idx
+	_tea_confirm=false
+	_cafe_clock=0.0
+	set_process(shop==Food.CAFE)
 	selected=0
 	_notice={}
 	_hover=Vector2(-1,-1)
 	show()
 	queue_redraw()
 
+func _process(delta:float)->void:
+	if visible and shop==Food.CAFE:
+		_cafe_clock=fposmod(_cafe_clock+delta,180.0)
+		queue_redraw()
+
 func close_view()->void:
 	if not visible: return
 	hide()
+	set_process(false)
+	_tea_confirm=false
 	_farm=null
 	shop=-1
 	closed.emit()
 
 func _select(idx:int)->void:
+	_tea_confirm=false
 	selected=posmod(idx,Food.PLACES[shop].menu.size())
 	_notice={}
 	queue_redraw()
@@ -56,6 +71,11 @@ func _order()->void:
 	if _notice.get("ok",false):
 		close_view()
 		return
+	if shop==Food.CAFE and selected>=Food.CAFE_PAID and not _tea_confirm:
+		_tea_confirm=Food.preview(shop,selected,_farm).ok
+		queue_redraw()
+		return
+	_tea_confirm=false
 	_notice=Food.order(shop,selected,_farm)
 	queue_redraw()
 
@@ -63,6 +83,20 @@ func _row(i:int)->Rect2:
 	return Rect2(233,71+56*i,368,51)
 
 func _key(k:int)->void:
+	if shop==Food.CAFE:
+		if k==KEY_ESCAPE and _tea_confirm:
+			_tea_confirm=false
+			queue_redraw()
+			return
+		if k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D,KEY_TAB]:
+			var step:=-1 if k in [KEY_LEFT,KEY_A] else 1
+			_select(posmod((selected>>2)+step,3)*4)
+			return
+		if (k>=KEY_1 and k<=KEY_4) or (k>=KEY_KP_1 and k<=KEY_KP_4):
+			var slot:int=k-KEY_1 if k<=KEY_4 and k>=KEY_1 else k-KEY_KP_1
+			var next:=(selected>>2)*4+slot
+			if next<Food.PLACES[shop].menu.size(): _select(next)
+			return
 	match k:
 		KEY_ESCAPE: close_view()
 		KEY_UP,KEY_W: _select(selected-1)
@@ -91,6 +125,16 @@ func _input(event:InputEvent)->void:
 			MOUSE_BUTTON_LEFT:
 				if CLOSE.has_point(p): close_view()
 				elif ORDER.has_point(p): _order()
+				elif shop==Food.CAFE:
+					for page in 3:
+						if Cafe.tab_rect(page).has_point(p):
+							_select(page*4)
+							return
+					var start:=(selected>>2)*4
+					for slot in mini(4,Food.PLACES[shop].menu.size()-start):
+						if Cafe.row_rect(slot).has_point(p):
+							_select(start+slot)
+							return
 				else:
 					for i in range(Food.PLACES[shop].menu.size()):
 						if _row(i).has_point(p):
@@ -303,6 +347,9 @@ func _dish(i:int,dish:Dictionary)->void:
 
 func _draw()->void:
 	if not visible or not is_instance_valid(_farm) or shop<0: return
+	if shop==Food.CAFE:
+		Cafe.draw(self)
+		return
 	var place:Dictionary=Food.PLACES[shop]
 	var color:Color=BRAND[shop]
 	draw_rect(Rect2(0,0,640,360),Color("#251a148f"))

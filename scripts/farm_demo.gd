@@ -112,7 +112,7 @@ var pin := Vector2.ZERO
 var pin_name := ""
 var title_screen: Control
 var title_notice: Label
-var zoom_target := 1.0
+var zoom_target := 0.74
 var move_velocity := Vector2.ZERO
 var player := START_POSITION
 var pet_at := START_POSITION
@@ -148,6 +148,14 @@ var _measured_message := ""
 var meal_check_timer := 0.0
 
 func _ready() -> void:
+	# Leave room for the Windows taskbar and title bar on smaller displays.
+	if OS.get_name() == "Windows" and DisplayServer.get_name() != "headless" and not OS.has_feature("movie"):
+		var window := get_window()
+		var usable := DisplayServer.screen_get_usable_rect(window.current_screen)
+		var unit := mini((usable.size.x-20)/16,(usable.size.y-60)/9)
+		if window.mode == Window.MODE_WINDOWED and unit >= 40 and unit < 120 and window.size == Vector2i(1920,1080):
+			window.size = Vector2i(16,9)*unit
+			window.position = usable.position+(usable.size-window.size)/2
 	world_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
 	world_font.allow_system_fallback = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -388,13 +396,13 @@ func _read_preferences() -> void:
 		return
 	var tune = cfg.get_value("play","music",true)
 	var still = cfg.get_value("play","gentle",false)
-	var zoom = cfg.get_value("play","zoom",1.0)
+	var zoom = cfg.get_value("play","zoom",0.74)
 	if tune is bool:
 		music_enabled = tune
 	if still is bool:
 		gentle = still
 	if (zoom is float or zoom is int) and is_finite(float(zoom)):
-		zoom_target = clampf(float(zoom),0.85,1.6)
+		zoom_target = clampf(float(zoom),0.62,1.6)
 		camera.zoom = Vector2.ONE * zoom_target
 	music.stream_paused = not music_enabled
 	book.set_music_enabled(music_enabled)
@@ -692,7 +700,7 @@ func _target() -> int:
 	return _target_at(player)
 
 func _adjust_zoom(direction: int) -> void:
-	zoom_target = clampf(zoom_target + float(direction) * 0.15, 0.85, 1.6)
+	zoom_target = clampf(zoom_target + float(direction) * 0.15, 0.62, 1.6)
 	option_delay = 0.65
 
 func _use_selected() -> void:
@@ -962,9 +970,9 @@ func _housing_closed() -> void:
 	_update_hud()
 	queue_redraw()
 
-func _catch_fish(skill: bool, outcome: int = 0) -> void:
+func _catch_fish(skill: bool, outcome: int = 0, site:String="creek", rig:String="") -> void:
 	var known := state.fishing.discovered().size()
-	var result: Dictionary = state.fishing.attempt(state, skill, outcome)
+	var result: Dictionary = state.fishing.attempt(state, skill, outcome,site,rig)
 	var first := state.fishing.discovered().size() > known
 	if result.ok:
 		impact.strike(FISHING_SPOT + Vector2(0,-19), "water")
@@ -1063,23 +1071,24 @@ func _region_mine() -> void:
 		regions.message = "체력이 부족합니다."
 
 func _open_angling(location: String) -> void:
+	var site:=location if location in ["creek","coast","reservoir","boat","rocks","island"] else "pond"
 	if state.fishing.remaining(state.day) <= 0:
 		_notify("오늘의 낚시 횟수를 모두 사용했어요.")
 	elif not state.vitals.can_spend(GameState.StreamFishing.STAMINA_COST):
 		_notify("기력이 부족해요. C로 쉬어 가세요.")
-	elif GameState.StreamFishing.available_fish(state.season_name(),state.weather_name(),state.minute_of_day).is_empty():
+	elif state.fishing._active_pool(state,site).is_empty():
 		_notify("지금은 물고기가 활동하지 않는 시간입니다.")
 	else:
 		state.rider.dismount()
 		angling_region = regions.visible
 		regions.suspended = angling_region
-		var label := "산골 계곡" if location == "creek" else ("호수와 댐" if location == "reservoir" else location)
-		angling.open_cast(state,label)
+		var label:String={"pond":"산골 연못","creek":"산골 계곡","reservoir":"호수와 댐","coast":"동해 방파제","boat":"동해 앞바다","rocks":"동해 갯바위","island":"달숨섬"}[site]
+		angling.open_cast(state,label,site)
 		return
 	if regions.visible: regions.message = message
 
 func _resolve_angling(outcome: int) -> void:
-	_catch_fish(outcome == 1,outcome)
+	_catch_fish(outcome == 1,outcome,angling.site_id,angling.rig_id)
 	if angling_region:
 		regions.suspended = false
 		regions.message = message

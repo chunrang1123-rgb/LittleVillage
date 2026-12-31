@@ -10,6 +10,7 @@ const OWNERS := [
 	["neighbors",7,"어묵 끓이기","다시마 우린 물에 무를 듬뿍 넣고 끓였지."],
 	["characters",7,"찌개 끓이기","묵은지 볶는 소리 들으니까 배고파지지 않아요?"],
 	["characters",11,"면 뽑기","아랫집 꼬마도 오늘부턴 짜장 한 그릇을 다 먹더라고."],
+	["neighbors",13,"차 우리기","옥수수나 단호박을 가져오시면 제가 따뜻하게 우려 드릴게요."],
 ]
 # Arrival minute, restaurant, neighbour, eating time, entrance from the market.
 # Some neighbours stop again on their way home. The named visitor at each
@@ -23,6 +24,7 @@ const DINERS := [
 	["낚시꾼 재민","neighbors",3,"낚싯대 드리운 채로 점심때가 다 된 줄도 몰랐네요."],
 ]
 const VISITS := [
+	[515,5,4,18,true],[884,5,2,24,true],[1040,5,3,20,true],
 	[387,3,0,22,false],[448,3,1,19,true],[532,3,2,21,false],
 	[615,4,5,25,false],[673,0,4,14,true],[693,3,0,28,false],
 	[709,4,1,32,true],[723,0,3,21,true],[770,4,2,18,true],
@@ -138,6 +140,9 @@ static func _diner(entry:Array,farm,minute:float,weather:String) -> Dictionary:
 	var turn:=Vector2(857 if idx==2 else seat.x,approach.y)
 	var path:=[approach,turn,seat]
 	if idx==2: path=[approach,turn,Vector2(857,352),Vector2(seat.x,352),seat]
+	if idx==Food.CAFE:
+		# Walk around the veranda, not through the wall behind the counter.
+		path=[approach,Vector2(844,approach.y),Vector2(844,seat.y),seat]
 	var length:=0.0
 	for i in range(1,path.size()): length+=path[i-1].distance_to(path[i])
 	# Mirror the distance from the table, so the return journey precisely
@@ -166,11 +171,13 @@ static func _diner(entry:Array,farm,minute:float,weather:String) -> Dictionary:
 		return p
 	p.pos=seat
 	p.facing=Vector2.LEFT
-	var dish:String=place.menu[posmod(farm.day+guest,place.menu.size())].name
+	var order:=posmod(farm.day+guest,Food.CAFE_PAID if idx==Food.CAFE else place.menu.size())
+	var dish:String=place.menu[order].name
+	var cup:bool=idx==Food.CAFE and order<4
 	if minute<arrival+3:
 		p["remark"]="%s 주세요!"%dish
-		_job(p,"talk","주문하기","여기 %s 하나 주세요!"%dish)
-	else: _job(p,"lunch",dish+" 먹는 중",human[3])
+		_job(p,"talk","주문하기","여기 %s %s 주세요!"%[dish,"한 잔" if cup else "하나"])
+	else: _job(p,"lunch",dish+(" 마시는 중" if cup else " 먹는 중"),human[3])
 	return p
 
 static func _worker(idx:int,minute:float,day:int,weather:String,season:String,owned:bool) -> Dictionary:

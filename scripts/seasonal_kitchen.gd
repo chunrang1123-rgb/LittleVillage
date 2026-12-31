@@ -13,6 +13,9 @@ const ALL_SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 
 # Recovery values and ingredient counts are abstract gameplay balance, not real
 # recipes or health guidance. The dish key is also its resulting inventory ID.
+# These infusions can also be served on site when the player supplies the
+# ingredients. Dried produce keeps, so a winter pantry can use summer corn.
+const TEA_ART := {"cook_pumpkin_tea":8,"cook_corn_tea":9,"cook_ginseng_tea":10}
 const RECIPES := {
 	"cook_tomato_egg": {"label":"방울토마토달걀볶음","needs":{"tomato":1,"egg":1},"seasons":["Spring","Summer"],"stamina":36,"health":13,"mana":7,"tip":"작은 토마토를 반으로 갈라 달걀과 볶아 봐. 새콤한 즙이 배어들어."},
 	"cook_cucumber_soup": {"label":"오이냉국","needs":{"cucumber":1},"seasons":["Summer"],"stamina":29,"health":5,"mana":11,"tip":"오이를 가늘게 채 썰어 시원한 냉국 한 사발 말아 볼까?"},
@@ -43,6 +46,9 @@ const RECIPES := {
 	"cook_trout_grill": {"label":"산천어구이","needs":{"fish_mountain_trout":1,"carrot":1},"seasons":ALL_SEASONS,"stamina":48,"health":28,"mana":10,"tip":"산천어를 얻었네! 노릇하게 구운 산천어 한 접시 어떠니?"},
 	"cook_river_fish_pancake": {"label":"민물생선전","needs":{"fish_pale_chub":1,"egg":1},"seasons":ALL_SEASONS,"stamina":39,"health":22,"mana":5,"tip":"피라미와 닭이 낳은 달걀로 민물생선전을 부쳐 보자."},
 	"cook_shiitake_rice": {"label":"표고버섯밥","needs":{"shiitake":1,"rice_ball":1},"seasons":ALL_SEASONS,"stamina":41,"health":9,"mana":11,"tip":"보리주먹밥을 풀고 얇게 저민 표고를 얹어 뜸을 들이면 밥알마다 향이 배어."},
+	"cook_pumpkin_tea":{"label":"단호박차","needs":{"ember_pumpkin":1},"seasons":ALL_SEASONS,"stamina":46,"health":14,"mana":8,"tip":"늦가을에 거둔 단호박이 달게 익었네요. 살짝 쪄서 따뜻한 차로 마셔 봐요."},
+	"cook_corn_tea":{"label":"옥수수차","needs":{"corn":1},"seasons":ALL_SEASONS,"stamina":29,"health":6,"mana":22,"tip":"알알이 말려 둔 옥수수를 볶아 보세요. 부엌 가득 구수한 향이 퍼진답니다."},
+	"cook_ginseng_tea":{"label":"백년산삼차","needs":{"old_ginseng":1},"seasons":ALL_SEASONS,"stamina":85,"health":25,"mana":35,"tip":"귀한 백년산삼 한 뿌리로 달이는 차예요. 오래 걸을 날을 위해 챙겨 두세요."},
 }
 
 var enabled := true

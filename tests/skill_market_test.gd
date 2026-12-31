@@ -147,8 +147,12 @@ func test_market() -> void:
 	var s := GameState.new()
 	var expected := {"shiitake":420,"carrot":300,"milk":270,"wood":100,"egg":95,"wool":330,"goat_milk":300,"duck_egg":115,"angora_wool":350,"alpaca_fiber":250,"truffle":540,"rainroot":420,"sunfruit":440,"amber_carrot":470,"frost_carrot":500,"copper":180,"iron":240,"quartz":320,"springbell":380,"honeybean":420,"ember_pumpkin":550,"frostleaf":420,"moonroot":750,"potato":300,"corn":420,"buckwheat":420,"silkie_egg":150,"pheasant_egg":220}
 	expected.merge({"fish_minnow":90, "fish_pale_chub":120, "fish_dark_chub":145, "fish_shiner":230, "fish_gudgeon":260, "fish_mountain_trout":320})
+	expected.merge({"fish_crucian":115, "fish_carp":180, "fish_catfish":245, "fish_mandarin":355})
+	expected.merge({"fish_mackerel":135, "fish_rockfish":165, "fish_flounder":265, "fish_black_porgy":380})
+	expected.merge({"fish_red_bream": 310, "fish_yellowtail": 485, "fish_knifejaw": 375, "fish_blue_spot": 595, "fish_moonfin": 790, "fish_star": 1550})
+	for id in GameState.TrailFood.ITEMS: expected[id]=GameState.TrailFood.ITEMS[id][1]
 	expected.merge({"tomato":420, "cucumber":300, "pepper":420, "lettuce":180, "zucchini":300})
-	check(s.sale_prices() == expected and expected.size() == 39, "all 39 sale goods and prices")
+	check(s.sale_prices() == expected and expected.size() == 67, "all 67 sale goods and prices")
 	var detached := s.sale_prices()
 	detached["wood"] = 1
 	check(s.sale_prices()["wood"] == 100, "catalog detached")

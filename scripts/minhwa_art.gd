@@ -4,14 +4,16 @@ extends RefCounted
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
 const FOUR := ["legends","season_places","housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
 const TWELVE := ["dining_street","trade_sites"]
-const SHEETS := ["legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
-const BACKDROPS := ["fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const SHEETS := ["cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const BACKDROPS := ["blueboat","bluerocks","moonsea","seafront","fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
 # sheet is cached as a smaller texture suited to its in-world footprint,
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
 const WORLD_SCALE := {
+	"cafe":0.52,"wildfoods":0.36,"bluebay":0.40,"blueboat":0.81,"bluerocks":0.81,"moonsea":0.81,
+	"wildlife":0.27,"catches":0.32,"hillside":0.53,"seafront":0.80,
 	"legends":0.36,"civic":0.32,"dining_street":0.44,"trade_sites":0.44,
 	"village_life":0.42,"bapsang":0.45,"implements":0.29,"supplies":0.28,"market_life":0.37,
 	"snow_friends":0.34,"outings":0.36,"courtyard":0.38,"season_places":0.78,
@@ -84,8 +86,8 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var cols := 3 if sheet=="civic" else 2 if sheet in FOUR else 4
-	var rows := 2 if sheet=="civic" else 3 if sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes"] else 4
+	var cols := 3 if sheet in ["civic","wildlife"] else 2 if sheet in FOUR else 4
+	var rows := 2 if sheet in ["civic","wildlife"] else 3 if sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes","catches","hillside","bluebay"] else 4
 	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]
@@ -145,7 +147,7 @@ static func tile(c,index: int,bounds: Rect2,tint: Color = Color.WHITE,tile_size:
 	return true
 
 static func fishing_background(c,bounds: Rect2,tint: Color = Color.WHITE,location: String = "산골 계곡") -> bool:
-	var water: String = {"산골 연못":"pond","호수와 댐":"reservoir"}.get(location,"fishing")
+	var water: String = {"달숨섬":"moonsea","동해 갯바위":"bluerocks","동해 앞바다":"blueboat","동해 방파제":"seafront","동해 바닷가":"seafront","산골 연못":"pond","호수와 댐":"reservoir"}.get(location,"fishing")
 	if texture(water) == null: water = "fishing"
 	return backdrop(c,water,bounds,tint,0.68)
 
@@ -173,3 +175,17 @@ static func ranch_sprite(c: CanvasItem, id: String, level: int, bounds: Rect2) -
 		return true
 	var small := {"coop":0,"grazing":1,"rabbit":2,"pig":3}
 	return small.has(id) and sprite(c,"housing",small[id],bounds)
+
+const CATCHES:=["fish_crucian","fish_carp","fish_catfish","fish_mandarin","fish_mackerel","fish_rockfish","fish_flounder","fish_black_porgy"]
+const OFFSHORE:=["fish_red_bream","fish_yellowtail","fish_knifejaw","fish_blue_spot","fish_moonfin","fish_star"]
+static func catch_box(item:String)->Rect2:
+	if item in OFFSHORE: return source_box("bluebay",OFFSHORE.find(item))
+	if item in CATCHES: return source_box("catches",CATCHES.find(item))
+	return source_box("fishes",["fish_minnow","fish_pale_chub","fish_dark_chub","fish_shiner","fish_gudgeon","fish_mountain_trout"].find(item))
+
+static func catch_sprite(c,item:String,rect:Rect2,tint:Color=Color.WHITE)->bool:
+	if item in OFFSHORE: return sprite(c,"bluebay",OFFSHORE.find(item),rect,tint,false)
+	var index:=CATCHES.find(item)
+	if index>=0: return sprite(c,"catches",index,rect,tint,false)
+	var old:=["fish_minnow","fish_pale_chub","fish_dark_chub","fish_shiner","fish_gudgeon","fish_mountain_trout"].find(item)
+	return old>=0 and sprite(c,"fishes",old,rect,tint,false)

@@ -54,7 +54,7 @@ static func _runner(c: CanvasItem, frame: int, p: Vector2, data: Dictionary, pha
 	var tint := Color(1,1,1,alpha)
 	var height: float = [10.0,10.0,6.0,12.0][index]
 	var width := 4.2 if frame==15 else 5.5
-	c.draw_set_transform(p,0,Vector2(data.side,1))
+	_pose_xform(c,p,0,Vector2(data.side,1))
 	for sign_x in [-1,1]:
 		var stride: float = data.stride*sign_x
 		var rise := maxf(0.0,cos(phase)*sign_x)*2.9 if data.walking else 0.0
@@ -105,15 +105,15 @@ static func _body(c: CanvasItem, person: Dictionary, pose_data: Dictionary, p: V
 			var shift := foot_offset(pose_data,leg,person.phase)
 			var crop := Rect2(src.position+src.size*Vector2(x,knee),src.size*Vector2(width,1.0-knee))
 			var local := Rect2(w*(x-hip),-0.8,w*width,maxf(1,boots+0.8+lift*0.42+shift.y))
-			c.draw_set_transform(joint+Vector2(shift.x*side*0.55,0),-side*shift.x*0.071,mirror)
+			_pose_xform(c,joint+Vector2(shift.x*side*0.55,0),-side*shift.x*0.071,mirror)
 			c.draw_texture_rect_region(tex,local,crop,tint,false,true)
 	else:
-		c.draw_set_transform(p,0,mirror)
+		_pose_xform(c,p,0,mirror)
 		c.draw_rect(Rect2(-9,-4,18,5),Color("#914c30")*tint)
 		c.draw_rect(Rect2(-9,-4,18,2),PALE*tint)
 	var torso := Rect2(src.position,src.size*Vector2(1.0,knee))
 	var height := h*knee+lift*0.58
-	c.draw_set_transform(joint,pose_data.lean*side,mirror)
+	_pose_xform(c,joint,pose_data.lean*side,mirror)
 	c.draw_texture_rect_region(tex,Rect2(-w*hip,-height,w,height),torso,tint,false,true)
 	if runner and frame==12:
 		# The postbag extends below the waist. Keep its rounded base on the hip.
@@ -246,22 +246,28 @@ static func draw(c: CanvasItem, person: Dictionary, t: float, weather: String, s
 	var alpha := clampf(person.get("opacity",1.0),0.0,1.0)
 	if alpha<=0.0: return
 	var data := pose(person,t,talking)
+	# Turn toward a visitor; idle neighbours look across the street instead of lining up.
+	if talking and c.get("avatar")!=null:
+		data.side=signf(c.avatar.x-person.pos.x) if absf(c.avatar.x-person.pos.x)>1 else data.side
+	elif not person.walking and person.activity in ["idle","talk","wave","watch","rest","sit"]:
+		data.side=1.0 if posmod(str(person.id).hash(),2)==0 else -1.0
+		data.lean+=sin(float(person.frame)*5.13)*0.047
 	var side: float = data.side
 	var phase: float = person.phase
 	var swing: float = data.wave
 	var activity: String = person.activity
 	var mirror := Vector2(side,1.0)
-	c.draw_set_transform(p,0.0,Vector2(1.0,0.31))
+	_pose_xform(c,p,0.0,Vector2(1.0,0.31))
 	c.draw_circle(Vector2.ZERO,10.0,Color(0.09,0.17,0.18,0.37*alpha))
 	c.draw_circle(Vector2.ZERO,7.0,Color(0.09,0.17,0.18,0.19*alpha))
 	if activity=="cart" and alpha>=0.6:
-		c.draw_set_transform(p,0,mirror)
+		_pose_xform(c,p,0,mirror)
 		_barrow(c,phase,season)
 	_body(c,person,data,p)
 	if alpha<0.6:
-		c.draw_set_transform(Vector2.ZERO)
+		_pose_xform(c,Vector2.ZERO)
 		return
-	c.draw_set_transform(p,0,mirror)
+	_pose_xform(c,p,0,mirror)
 	if data.walking and weather in ["Rain","Snow"]:
 		var progress := fposmod(phase,PI)/PI
 		var ripple := Color(0.96,0.99,1,0.68*(1.0-progress))
@@ -274,4 +280,8 @@ static func draw(c: CanvasItem, person: Dictionary, t: float, weather: String, s
 		_work(c,"talk" if talking else activity,swing,t,season)
 	if season=="Winter" and fposmod(t+int(person.frame),4.0)<1.8:
 		_steam(c,Vector2(8,-23),t*1.5)
-	c.draw_set_transform(Vector2.ZERO)
+	_pose_xform(c,Vector2.ZERO)
+
+static func _pose_xform(c,at:Vector2,angle:float=0.0,factor:=Vector2.ONE)->void:
+	if c.has_method("scene_transform"): c.scene_transform(at,angle,factor)
+	else: c.draw_set_transform(at,angle,factor)

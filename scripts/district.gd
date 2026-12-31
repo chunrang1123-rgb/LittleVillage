@@ -3,8 +3,9 @@ extends RefCounted
 ## interaction reach and map markers all use these same anchors.
 const PUBLIC := [2,0,12,8,3,13]
 const OFFICES := ["면사무소","우체국","농협","소방서","경찰서","솔내병원"]
-const DINERS := [Vector2(710,122),Vector2(897,78),Vector2(957,314),Vector2(1194,135),Vector2(1359,88)]
+const DINERS := [Vector2(710,122),Vector2(897,78),Vector2(957,314),Vector2(1194,135),Vector2(1359,88),Vector2(764,300)]
 const SITES := [Vector2(204,-20),Vector2(469,382),Vector2(-413,109),Vector2(-634,-44),Vector2(-165,61),Vector2(-287,397)]
+const Trail=preload("res://scripts/trail_walk.gd")
 const OLD := Rect2(24,53,592,246)
 const TOWN := Rect2(24,-205,1440,816)
 const ESTATE := Rect2(-752,-205,1368,816)
@@ -22,6 +23,8 @@ const VILLAS := [
 const FARMS := [[8,-570,393,93,77],[10,-461,483,128,105],[9,-103,523,112,94],
 	[8,153,457,101,89],[11,-97,306,80,64],[9,459,-70,110,90],[10,-354,-113,100,75]]
 static func limits(id:String)->Rect2:
+	if id=="backmountain": return Rect2(24,53,1420,525)
+	if id=="range": return Rect2(24,53,1820,700)
 	return TOWN if id=="village" else ESTATE if id=="westfield" else OLD
 static func river(y:float)->float:
 	return 1055.0+sin(y*0.015)*15.0-sin(y*0.025)*8.0
@@ -30,6 +33,7 @@ static func bridge(y:float)->bool:
 		if absf(y-at)<=20.0: return true
 	return false
 static func blocked(id:String,p:Vector2)->bool:
+	if id in ["backmountain","range"]: return Trail.blocked(id,p)
 	if id!="village" and id!="westfield": return false
 	var town:=id=="village"
 	if town and absf(p.x-river(p.y))<36 and not bridge(p.y): return true
@@ -280,7 +284,10 @@ func _dress(c,town:bool,rows:Array) -> void:
 			_draw_building(c,p,"civic",office,a[3]+12,a[4]+12)
 			continue
 		var idx:int=a[0]
-		_draw_building(c,p,"dining_street",idx,a[3],a[4])
+		var lot:int=VILLAS.find(a) if town else FARMS.find(a)
+		if town and lot==9: continue
+		if lot%4==1: _draw_building(c,p,"dining_street",idx,a[3],a[4])
+		else: _draw_building(c,p,"hillside",posmod(lot*5+int(p.y/12)+1,8),a[3],a[4])
 		if idx in [8,9]:
 			var side:=1 if int(p.x)%2==0 else -1
 			c._object(15,p+Vector2(side*float(a[3])*0.49,7),Vector2(28,25))
@@ -294,8 +301,8 @@ func _dress(c,town:bool,rows:Array) -> void:
 		if not _current.grow(145 if not town and i==4 else 110).has_point(p): continue
 		if town:
 			var live:=Food.is_open(i,c._farm)
-			var h:int=[105,106,80,106,116][i]
-			_draw_building(c,p,"dining_street",i,132,h,live)
+			var h:int=[105,106,80,106,116,106][i]
+			_draw_building(c,p,"cafe" if i==5 else "dining_street",0 if i==5 else i,132,h,live)
 			if live:
 				Air._smoke(c,p+Vector2(31,-h+10),c._clock,0.88,c._farm.weather_name()=="Wind",true)
 			if i in [0,1,3,4]: c._object(12,p+Vector2(63,1),Vector2(20,20))
