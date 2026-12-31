@@ -7,6 +7,7 @@ signal fishing_requested(location: String)
 signal rest_requested
 
 const Actor = preload("res://scripts/rural_actor.gd")
+const Art = preload("res://scripts/minhwa_art.gd")
 const PetArt = preload("res://scripts/guardian_art.gd")
 const Light = preload("res://scripts/seasonal_light.gd")
 
@@ -15,6 +16,33 @@ const CREAM := Color("#fff2d2")
 const GOLD := Color("#f2d58e")
 const PLAY := Rect2(24,53,592,246)
 const REACH := 33.0
+const GROUND_ART := {"village":0,"coast":5,"creek":0,"reservoir":0,"backmountain":4,"range":6,"westfield":0,"plain":0,"meadow":7}
+# The mineral paths, embankments and broad village lanes match the same
+# collision map as the older prototype. Rectangular collision footprints
+# remain stable; roofs, grass and painted canopies are presentation only.
+const PATHS := {
+	"village":[Rect2(24,156,592,46),Rect2(298,53,44,246),Rect2(102,118,85,49),Rect2(449,119,78,46),Rect2(426,195,78,61)],
+	"coast":[Rect2(24,160,414,40),Rect2(337,165,55,134)],
+	"creek":[Rect2(24,125,285,38),Rect2(296,53,65,246),Rect2(350,141,135,36)],
+	"reservoir":[Rect2(24,61,592,36),Rect2(60,77,53,181),Rect2(106,251,486,31)],
+	"backmountain":[Rect2(286,53,69,246),Rect2(188,162,245,42)],
+	"range":[Rect2(288,53,67,246),Rect2(189,159,290,41)],
+	"westfield":[Rect2(24,158,592,44),Rect2(291,53,58,246)],
+	"plain":[Rect2(24,156,592,48),Rect2(301,53,38,174)],
+	"meadow":[Rect2(298,53,44,134),Rect2(298,64,318,28),Rect2(310,122,306,36)],
+}
+const DECORATIONS := {
+	"village":[[15,Vector2(86,128),Vector2(29,26)],[15,Vector2(554,136),Vector2(34,29)],[12,Vector2(45,281),Vector2(44,31)],[5,Vector2(596,289),Vector2(46,48)]],
+	"coast":[[12,Vector2(97,107),Vector2(41,28)],[4,Vector2(85,267),Vector2(51,66)],[13,Vector2(433,138),Vector2(35,29)],[13,Vector2(433,254),Vector2(34,30)]],
+	"creek":[[5,Vector2(252,113),Vector2(45,50)],[12,Vector2(202,183),Vector2(43,27)],[13,Vector2(532,185),Vector2(47,25)],[4,Vector2(567,278),Vector2(48,55)]],
+	"reservoir":[[13,Vector2(138,146),Vector2(30,28)],[5,Vector2(56,132),Vector2(48,54)],[12,Vector2(479,292),Vector2(46,29)]],
+	"backmountain":[[14,Vector2(253,200),Vector2(34,28)],[7,Vector2(393,247),Vector2(34,25)],[12,Vector2(267,144),Vector2(38,26)]],
+	"range":[[7,Vector2(230,272),Vector2(65,43)],[7,Vector2(418,279),Vector2(47,34)]],
+	"westfield":[[14,Vector2(49,276),Vector2(33,26)],[6,Vector2(345,101),Vector2(41,49)],[15,Vector2(574,226),Vector2(34,29)]],
+	"plain":[[5,Vector2(334,99),Vector2(41,46)],[12,Vector2(80,215),Vector2(44,29)],[7,Vector2(592,283),Vector2(43,36)]],
+	"meadow":[[12,Vector2(100,119),Vector2(48,38)],[12,Vector2(218,155),Vector2(36,27)],[6,Vector2(59,264),Vector2(51,58)],[13,Vector2(462,229),Vector2(38,28)],[12,Vector2(543,188),Vector2(37,27)]]
+}
+const NPC_ART := {"village":3,"coast":15,"creek":15,"reservoir":11,"backmountain":3,"range":15,"westfield":7,"plain":3,"meadow":7}
 const IDS := ["village","coast","creek","reservoir","backmountain","range","westfield","plain","meadow"]
 const TITLES := {
 	"village":"솔내마을","coast":"동쪽 바닷가","creek":"골짜기 계곡","reservoir":"산울 저수지와 댐",
@@ -96,6 +124,7 @@ var _active := false
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
 	_font.allow_system_fallback = true
 	close_region()
@@ -135,14 +164,22 @@ func _change(destination: String, origin: String) -> void:
 			var gate: Vector2 = entry[1]
 			var toward := (PLAY.get_center() - gate).normalized()
 			avatar = (gate + toward * 13.0).round()
+			# Keep tall painted characters clear of the top title bar at arrival.
+			if avatar.y < 90.0 and not blocked(Vector2(avatar.x,90.0)):
+				avatar.y = 90.0
 			pet_position = avatar + toward * 16.0
 			message = TITLES[id] + "에 도착했습니다."
 			queue_redraw()
 			return
-	avatar = Vector2(320,180)
-	if blocked(avatar):
-		avatar = GATES[id][0][1]
-	pet_position = avatar
+	# Direct region opening uses the first trail rather than placing the
+	# player on an NPC or deep inside the terrain.
+	var gate: Vector2 = GATES[id][0][1]
+	var inward := (PLAY.get_center()-gate).normalized()
+	avatar = (gate+inward*13.0).round()
+	if avatar.y < 90.0 and not blocked(Vector2(avatar.x,90.0)):
+		avatar.y = 90.0
+	if blocked(avatar): avatar = gate
+	pet_position = avatar+inward*16.0
 	message = TITLES[id] + "에 도착했습니다."
 	queue_redraw()
 
@@ -367,24 +404,82 @@ func _box(bounds: Rect2, fill: String, line: String) -> void:
 	_r(bounds,fill)
 	draw_rect(bounds,Color(line),false,1)
 
-func _water(bounds: Rect2, sea := false) -> void:
-	_r(bounds.grow(2),"#b6c4a0" if not sea else "#ebd6ac")
-	_r(bounds,"#3a8093" if not sea else "#327a98")
-	for i in range(36):
-		var x := bounds.position.x + posmod(i*67, maxi(1,int(bounds.size.x)-14))
-		var y := bounds.position.y + posmod(i*83,int(bounds.size.y)-4)
-		var shimmer := 4 + posmod(i*37,10)
-		_r(Rect2(x,y,shimmer,1),"#70bdc4" if sea else "#77b8b9")
-		if (i + int(_clock*2.0)) % 5 == 0:
-			_r(Rect2(x+3,y+2,3,1),"#c4d9cb")
-	if sea:
-		for y in range(int(bounds.position.y)+7,int(bounds.end.y),25):
-			_r(Rect2(bounds.position.x,y,7,2),"#d8e4d8")
+func _season_tint(kind: int) -> Color:
+	var season: String = _farm.season_name()
+	if season == "Winter":
+		return Color("#c3d8df") if kind in [0,4,7] else Color("#e1e1da")
+	if season == "Autumn" and kind in [0,4,7]:
+		return Color("#ffedbc")
+	if season == "Summer" and kind in [0,4,7]:
+		return Color("#e6f2d5")
+	return Color.WHITE
 
-func _house(b: Rect2, i: int) -> void:
+func _ellipse_shadow(p: Vector2, width: float, height: float) -> void:
+	# Soft-edged ink washes anchor painted silhouettes to the ground.
+	for i in range(3):
+		var rx := width*(1.0-float(i)*0.16)*0.5
+		var ry := height*(1.0-float(i)*0.15)*0.5
+		var points := PackedVector2Array()
+		for j in range(20):
+			var angle := TAU*float(j)/20.0
+			points.append(p+Vector2(cos(angle)*rx,sin(angle)*ry))
+		draw_colored_polygon(points, Color(0.12,0.20,0.14,[0.07,0.09,0.14][i]))
+
+func _tile(index: int, bounds: Rect2, size: float = 100.0) -> bool:
+	var clip := bounds.intersection(PLAY)
+	if not clip.has_area():
+		return false
+	return Art.tile(self,index,clip,_season_tint(index),size)
+
+func _object(index: int, p: Vector2, extent: Vector2, tint := Color.WHITE) -> bool:
+	# Decorative apple trees do not visually promise a crop outside its season.
+	if index == 6 and _farm.season_name() != "Autumn":
+		index = 5
+	return Art.sprite(self,"world_objects",index,Rect2(p-Vector2(extent.x*0.5,extent.y),extent),tint,true)
+
+func _water_bank(bounds: Rect2, sea := false) -> void:
+	var bank := bounds.grow(5.0).intersection(PLAY)
+	_r(bank,"#b6c4a0" if not sea else "#dfc6a0")
+	_tile(5,bank,90.0)
+
+func _water(bounds: Rect2, sea := false, bank := true) -> void:
+	if bank:
+		_water_bank(bounds,sea)
+	_r(bounds,"#3a8093" if not sea else "#327a98")
+	var painted := Art.tile(self,3,bounds.intersection(PLAY),Color("#b4d5ed") if sea else Color("#d2e9d8"),106.0)
+	for i in range(23 if painted else 36):
+		var x := bounds.position.x + posmod(i*67, maxi(1,int(bounds.size.x)-16))
+		var y := bounds.position.y + posmod(i*83,int(bounds.size.y)-6)
+		var shimmer := 4 + posmod(i*37,12)
+		var wave := sin(_clock*1.65+i*3.1)
+		draw_line(Vector2(x,y),Vector2(x+shimmer,y),Color(0.85,0.96,0.87,(0.10 if painted else 0.32)+maxf(0.0,wave)*0.18),1.0,true)
+		if (i + int(_clock*2.0)) % 5 == 0:
+			draw_line(Vector2(x+3,y+2),Vector2(x+6,y+2),Color(0.9,0.98,0.9,0.27),1.0,true)
+	if sea:
+		# Foam follows the actual walkable edge of the shore, not an
+		# intermediate decorative stripe that would suggest a false path.
+		draw_line(bounds.position,Vector2(bounds.position.x,bounds.end.y),Color(0.95,0.91,0.76,0.72),3.0)
+		for y in range(int(bounds.position.y)+8,int(bounds.end.y),21):
+			var tide := roundf(sin(_clock*1.4+float(y))*2.0)
+			draw_line(Vector2(bounds.position.x+5+tide,y),Vector2(bounds.position.x+8+tide,y+5),Color(0.93,0.97,0.89,0.64),1.0,true)
+	else:
+		# Painted reeds and shoreline stones only sit in blocked water or
+		# outer bank corners, leaving every approach to a fishing spot free.
+		for n in range(0, max(1,int(bounds.size.x/78.0))):
+			var p := Vector2(bounds.position.x+17+n*78.0,bounds.end.y-1)
+			_object(13,p,Vector2(29,23),Color("#dce8cd"))
+
+func _house(b: Rect2, index: int) -> void:
+	var foundation := Rect2(b.position+Vector2(0,4),b.size)
+	_r(foundation,"#9a987e")
+	_tile(5,foundation,88.0)
+	_ellipse_shadow(Vector2(b.get_center().x,b.end.y),b.size.x+12.0,18.0)
+	if _object(index,Vector2(b.get_center().x,b.end.y+1.0),Vector2(b.size.x+8.0,b.end.y - maxf(49.0,b.position.y-25.0)+3.0)):
+		return
+	# Fallback geometry if the art pack has not yet imported.
 	_r(Rect2(b.position+Vector2(3,4),b.size),"#455f4b")
 	_r(Rect2(b.position+Vector2(5,21),b.size-Vector2(10,21)),"#f0d2a0")
-	var roof: String = ["#685249","#526b68","#736451","#786053"][i%4]
+	var roof: String = ["#685249","#526b68","#736451","#786053"][index%4]
 	_r(Rect2(b.position,Vector2(b.size.x,24)),roof)
 	for x in range(int(b.position.x),int(b.end.x),8):
 		_r(Rect2(x,b.position.y+3,2,17),"#414e48")
@@ -395,6 +490,15 @@ func _house(b: Rect2, i: int) -> void:
 		_r(Rect2(x+6,b.end.y-21,2,11),"#4b5f50")
 
 func _pine(p: Vector2, kind: int) -> void:
+	var index := 4 if kind%4!=0 else 5
+	var height := 40.0+float(posmod(kind*7,18))
+	var width := 30.0+float(posmod(kind*11,20))
+	var tint := _season_tint(4)
+	if index == 5 and _farm.season_name() == "Autumn":
+		tint = Color("#f8ca92")
+	_ellipse_shadow(p,width*0.86,11)
+	if _object(index,p,Vector2(width,height),tint):
+		return
 	_r(Rect2(p+Vector2(-9,0),Vector2(19,4)),"#385744")
 	_r(Rect2(p+Vector2(-2,-12),Vector2(5,17)),"#725640")
 	for i in range(4):
@@ -404,6 +508,20 @@ func _pine(p: Vector2, kind: int) -> void:
 		_r(Rect2(p+Vector2(-hw+1,y),Vector2(hw+2,2)),"#a0b97e" if kind%3==0 else "#6a9b7a")
 
 func _rock(b: Rect2, index: int) -> void:
+	_r(b,"#747f76")
+	var textured := _tile(6,b,104.0)
+	if textured:
+		for row in range(maxi(1,int(b.size.y/29.0))):
+			for col in range(maxi(1,int(b.size.x/40.0))):
+				var p := b.position+Vector2(20+col*40.0+float(row%2)*5.0,28+row*28.0)
+				p.x = minf(p.x,b.end.x-15)
+				p.y = minf(p.y,b.end.y-2)
+				var height := float(27+posmod(index+col*7+row*13,16))
+				var width := float(33+posmod(index+col*17+row*9,13))
+				_ellipse_shadow(p,width*0.84,11)
+				_object(7,p,Vector2(width,height),Color("#d3d6c5").lerp(Color.WHITE,float(posmod(col*7+row*3,5))/9.0))
+		draw_rect(Rect2(b.position.x+5,b.end.y-5,b.size.x-10,5),Color("#35463e30"))
+		return
 	_r(Rect2(b.position+Vector2(3,7),b.size-Vector2(3,4)),"#5d665f")
 	for y in range(int(b.position.y),int(b.end.y)-5,7):
 		var inset := 10 if y < b.position.y+10 else 3
@@ -413,13 +531,32 @@ func _rock(b: Rect2, index: int) -> void:
 
 func _field(b: Rect2) -> void:
 	_box(b,"#8c684e","#d3ba88")
-	for y in range(int(b.position.y)+5,int(b.end.y),12):
-		_r(Rect2(b.position.x+4,y,b.size.x-8,2),"#c29b70")
-		for x in range(int(b.position.x)+9,int(b.end.x)-5,12):
-			_r(Rect2(x,y+2,3,4),"#3b7752")
-			_r(Rect2(x-2,y+3,7,2),"#8bb25c")
+	var painted := _tile(2,b.grow(-1.0),94.0)
+	var season: String = _farm.season_name()
+	var crop_index: int = 14 if int(b.position.x)%2==0 else 15
+	if season == "Summer":
+		crop_index = [9,10,11][posmod(int(b.position.x+b.position.y),3)] if id=="westfield" else [0,1,5][posmod(int(b.position.x+b.position.y),3)]
+	elif season == "Autumn":
+		crop_index = [7,12,6][posmod(int(b.position.x+b.position.y),3)] if id=="westfield" else [0,5,7][posmod(int(b.position.x+b.position.y),3)]
+	for y in range(int(b.position.y)+12,int(b.end.y)-4,15):
+		draw_line(Vector2(b.position.x+4,y+3),Vector2(b.end.x-4,y+3),Color("#6a533d66") if painted else Color("#c29b70"),1.0)
+		if season=="Winter":
+			continue
+		for x in range(int(b.position.x)+10,int(b.end.x)-5,16):
+			var growth := 12.0 if season=="Spring" else 15.0
+			var patch := Rect2(x-growth*0.5,y+3-growth,growth,growth)
+			if Art.sprite(self,"crops",crop_index,patch,Color.WHITE,true):
+				continue
+			var leaf := Color("#58784c") if season!="Autumn" else Color("#b69a5c")
+			draw_line(Vector2(x,y+5),Vector2(x,y),Color("#375b48"),1.0)
+			draw_line(Vector2(x-4,y+1),Vector2(x,y+4),leaf,2.0,true)
+			draw_line(Vector2(x+4,y),Vector2(x,y+4),leaf.lightened(0.12),2.0,true)
 
 func _person(p: Vector2, role: int, player := false) -> void:
+	var index: int = [3,11,7,15][role%4] if id=="village" else NPC_ART.get(id,15)
+	_ellipse_shadow(p,19,7)
+	if not player and Art.sprite(self,"characters",index,Rect2(p-Vector2(16,37),Vector2(32,37)),Color.WHITE,true):
+		return
 	var swing := roundi(sin(step_phase)*2.0) if player else 0
 	var color: String = ["#d7b474","#ae7073","#73aa99","#6d88a9"][role%4]
 	_r(Rect2(p+Vector2(-7,0),Vector2(16,3)),"#4a6658")
@@ -431,9 +568,37 @@ func _person(p: Vector2, role: int, player := false) -> void:
 	_r(Rect2(p+Vector2(-9,-26),Vector2(19,3)),"#d6b05d" if player else "#80765d")
 	_r(Rect2(p+Vector2(3,-21),Vector2(2,2)),"#352e2e")
 
+func _ground(palette: Array) -> void:
+	_r(PLAY,palette[0])
+	var kind: int = GROUND_ART[id]
+	if not _tile(kind,PLAY,128.0 if kind==6 else 96.0):
+		for y in range(57,298,16):
+			for x in range(28,614,16):
+				var mix := posmod(x*37+y*43+x*y,23)
+				if mix%3==0:
+					_r(Rect2(x,y+2,4+mix%5,2),palette[1])
+	# Winter's snow settles on ground while water and timber paths retain
+	# their proper materials.
+	if _farm.season_name()=="Winter" and kind in [0,4,7]:
+		draw_rect(PLAY,Color(0.89,0.93,0.92,0.37))
+	for path in PATHS[id]:
+		var p: Rect2 = path
+		_r(p,palette[2])
+		_tile(1,p,118.0)
+	# Deliberate sparse borders avoid foliage over the actual passage lanes.
+
+	for entry in DECORATIONS[id]:
+		_object(entry[0],entry[1],entry[2],_season_tint(0))
+
 func _tag(p: Vector2, text: String, width := 96.0) -> void:
-	_box(Rect2(p.x-width*0.5,p.y-16,width,16),"#243d36","#8ba17b")
-	_t(text,Vector2(p.x-width*0.5,p.y-4),width,10,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+	var measured := _font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x+18.0
+	width = clampf(maxf(width,measured),50.0,147.0)
+	var center := clampf(p.x,6.0+width*0.5,634.0-width*0.5)
+	var y := clampf(p.y,66.0,298.0)
+	var plate := Rect2(center-width*0.5,y-15,width,15)
+	_r(Rect2(plate.position+Vector2(1,2),plate.size),"#142d2e88")
+	_box(plate,"#223d37ed","#c5b98a")
+	_t(text,Vector2(center-width*0.5,y-4),width,10,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _draw() -> void:
 	if not _active or id.is_empty():
@@ -450,66 +615,84 @@ func _draw() -> void:
 		"Summer":
 			palette[1] = "#a7c372"
 	_r(Rect2(0,0,640,360),"#243831")
-	_r(PLAY,palette[0])
-	for y in range(57,298,16):
-		for x in range(28,614,16):
-			var mix := posmod(x*37+y*43+x*y,23)
-			if mix % 3 == 0:
-				_r(Rect2(x,y+2,4+mix%5,2),palette[1])
-			if id in ["meadow","plain"] and mix==8 and _farm.season_name() != "Winter":
-				_r(Rect2(x,y+4,2,5),"#68895c")
-				_r(Rect2(x-1,y+2,4,2),"#f5dc9f" if x%3==0 else "#d9b9b7")
-	# Worn tracks lead between landmarks.
-	_r(Rect2(24,164,592,38),palette[2])
-	_r(Rect2(301,53,38,246),palette[2])
+	_ground(palette)
+	# Draw the connected meadow river banks in a separate pass; a sand
+	# border must not cross over the water of the adjacent section.
+	if id=="meadow":
+		for b in BLOCKERS[id]: _water_bank(b)
+	var obstacle_index := 0
 	for b in BLOCKERS[id]:
 		if id in ["coast","creek","reservoir","meadow"] and not (id=="reservoir" and b.position.y>250):
-			_water(b,id=="coast")
+			if id!="coast" or obstacle_index==0:
+				_water(b,id=="coast",id!="meadow")
 		elif id=="village":
-			_house(b,int(b.position.x))
+			_house(b,[2,10,3,0][obstacle_index])
 		elif id in ["westfield","plain"]:
 			_field(b)
 		elif id=="backmountain":
-			for x in range(int(b.position.x)+9,int(b.end.x)-6,19):
-				for y in range(int(b.position.y)+22,int(b.end.y)-4,24):
-					_pine(Vector2(x,y),x+y)
+			_tile(4,b,84.0)
+			for y in range(int(b.position.y)+24,int(b.end.y)-4,25):
+				var row_offset := posmod(y*3,9)
+				for x in range(int(b.position.x)+13+row_offset,int(b.end.x)-7,30):
+					_pine(Vector2(x+posmod(x+y,4),y+posmod(x*7,5)),x+y)
 		else:
 			_rock(b,int(b.position.x))
+		obstacle_index += 1
 	if id=="creek":
 		_box(Rect2(280,190,81,45),"#af8a59","#755b44")
 		for y in range(194,235,5):
 			_r(Rect2(280,y,81,1),"#796347")
+			_r(Rect2(286,y+1,69,3),"#ba9262" if y%2==0 else "#a98358")
+			_r(Rect2(288+posmod(y*7,30),y+2,19,0.7),"#80644499")
+		for x in [281,355]:
+			_r(Rect2(x,187,5,49),"#664f3c")
+			for y in [187,204,222,236]:
+				_r(Rect2(x-1,y-1,7,6),"#b4936a")
 	if id=="reservoir":
 		_box(Rect2(144,237,448,12),"#aaa695","#635f60")
 		for x in range(148,591,13):
 			_r(Rect2(x,240,11,3),"#dbd0ab")
+		_r(Rect2(144,249,448,6),"#676c64")
+		draw_line(Vector2(144,235),Vector2(592,235),Color("#eee1b6"),2.0)
+		for x in range(154,592,29):
+			_r(Rect2(x,229,2,13),"#676c64")
 	if id=="village":
-		_person(Vector2(145,137),0)
-		_person(Vector2(318,137),1)
+		_person(Vector2(145,137),1)
+		_person(Vector2(318,137),3)
 		_person(Vector2(488,137),2)
 		for shop in SHOPS:
-			_tag(shop[1]+Vector2(0,-33),shop[0],84)
-		_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
-		_r(Rect2(440,227,46,10),"#806747")
+			if shop[2]!="market": _tag(shop[1]+Vector2(0,-39),shop[0],84)
+		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
+		_ellipse_shadow(Vector2(463,237),78,15)
+		if not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
+			_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
+			_r(Rect2(440,227,46,10),"#806747")
 		if market_day(): _person(Vector2(463,244),0)
-		else: _tag(Vector2(463,262),"오늘은 휴장",78)
+		else: _tag(Vector2(463,262),"오늘은 휴장",70)
+		_tag(Vector2(463,181),"중앙시장 오일장",85)
 	if id=="range":
-		_box(Rect2(MINE-Vector2(20,36),Vector2(40,38)),"#3f4948","#a6aea1")
-		_r(Rect2(MINE-Vector2(12,27),Vector2(24,29)),"#172b31")
+		_ellipse_shadow(MINE,64,14)
+		if not _object(11,MINE+Vector2(0,2),Vector2(63,70)):
+			_box(Rect2(MINE-Vector2(20,36),Vector2(40,38)),"#3f4948","#a6aea1")
+			_r(Rect2(MINE-Vector2(12,27),Vector2(24,29)),"#172b31")
 		_tag(MINE-Vector2(0,39),"산중 광산",80)
 	if FISHING.has(id):
 		var p: Vector2 = FISHING[id]
 		_r(Rect2(p-Vector2(10,4),Vector2(20,8)),"#bd9a63")
 		_tag(p-Vector2(0,4),"민물 낚시",76)
 	if NPC.has(id):
-		_person(NPC[id][1],2)
-		_tag(NPC[id][1]-Vector2(0,31),NPC[id][0],88)
+		_person(NPC[id][1],0 if id=="village" else 2)
+		var plaque: Vector2 = NPC[id][1]-Vector2(24 if id=="range" else 0,38)
+		_tag(plaque,NPC[id][0],65)
 	for gate in GATES[id]:
 		var p: Vector2 = gate[1]
 		_box(Rect2(p-Vector2(10,10),Vector2(20,20)),"#a7986b","#f4e6a4")
 		var arrow := (p-PLAY.get_center()).normalized()
 		draw_colored_polygon(PackedVector2Array([p+arrow*7,p-arrow*5+arrow.orthogonal()*5,p-arrow*5-arrow.orthogonal()*5]),GOLD)
-		_tag(p+Vector2(0,-12 if p.y>91 else 27),gate[2],78)
+		# At side gates, signs sit below the arrow; at the top and bottom
+		# they sit to the left, outside the character silhouette.
+		var plaque_offset := Vector2(0,28) if p.x<100 or p.x>540 else Vector2(-64,5)
+		_tag(p+plaque_offset,gate[2],51)
 	if pet_position.y < avatar.y:
 		_draw_pet()
 	Actor.draw_actor(self,avatar.round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))

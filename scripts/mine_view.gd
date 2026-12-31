@@ -9,6 +9,7 @@ const MINT := Color("#88ebcf")
 const GOLD := Color("#f7c16b")
 const PINK := Color("#ff9583")
 const BLUE := Color("#9db8ef")
+const Minhwa = preload("res://scripts/minhwa_art.gd")
 const Vitals = preload("res://scripts/player_vitals.gd")
 const Mine = preload("res://scripts/expedition.gd")
 const HERO := [
@@ -485,8 +486,10 @@ func _dungeon() -> void:
 				_box(left+seed_value%15+5,top+21-face,2,face+1,deep)
 				_box(left+17,top+10,6,2,edge)
 				_box(left+15,top+12,2,3,edge)
+				Minhwa.tile(self,6,Rect2(left+1,top+1,22,22),stone.lightened(0.24),48.0)
 				continue
 			_box(left,top,SIZE,SIZE,track if seed_value % 3 else track.lightened(0.028))
+			Minhwa.tile(self,6,Rect2(left,top,SIZE,SIZE),track.lightened(0.10),72.0)
 			if _mine.tile(p + Vector2i.UP) == "#":
 				_box(left,top,SIZE,4,deep)
 			if _mine.tile(p + Vector2i.LEFT) == "#":
@@ -496,7 +499,8 @@ func _dungeon() -> void:
 			if _mine.pos == p:
 				_box(left,top,24,24,Color("#9059342e"))
 				draw_rect(Rect2(left+1,top+1,22,22),GOLD,false,2)
-				_sprite(HERO,left+4,top+3,1,HERO_COLORS)
+				if not Minhwa.sprite(self,"characters",0,Rect2(left+2,top+1,20,20)):
+					_sprite(HERO,left+4,top+3,1,HERO_COLORS)
 				_box(left+10,top+20,4,2,GOLD)
 			elif ORE.has(tile):
 				var key_color: Color = ORE[tile]
@@ -548,6 +552,7 @@ func _arena() -> void:
 	_bar(273,74,147,7,_mine.enemy_hp,_mine.enemy_max(),PINK)
 	# Layered cavern silhouettes, a mineral shelf and floating motes.
 	_box(20,94,404,114,stone.darkened(0.69))
+	Minhwa.tile(self,6,Rect2(20,94,404,114),stone.darkened(0.36),112.0)
 	for i in range(18):
 		var left := 20 + i * 22
 		var height := 8+(i*13+i*i*3)%30
@@ -567,7 +572,9 @@ func _arena() -> void:
 	if hurt:
 		for key in hero_palette:
 			hero_palette[key] = hero_palette[key].lerp(PINK, _hero_flash * 4.0)
-	_sprite(HERO,80 - (roundi(_hero_flash * 30) if hurt else 0),130 + ((_glint>>2)%2),4,hero_palette)
+	var hero_x := 80 - (roundi(_hero_flash * 30) if hurt else 0)
+	if not Minhwa.sprite(self,"characters",4,Rect2(hero_x,111,76,84),Color.WHITE.lerp(PINK,0.3) if hurt else Color.WHITE):
+		_sprite(HERO,hero_x,130 + ((_glint>>2)%2),4,hero_palette)
 	# Pickaxe in the explorer's right hand.
 	for i in range(16):
 		_box(131+i*2,177-i*2,5,4,Color("#c59556"))

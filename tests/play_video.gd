@@ -1,5 +1,5 @@
 extends SceneTree
-## Automated real-render QA walkthrough. Some travel is skipped between scenes.
+## Automated real-render QA walkthrough. Prepared late-game plots and livestock; travel shortened.
 const Scene = preload("res://scenes/main.tscn")
 const Angling = preload("res://scripts/creek_angling.gd")
 var world
@@ -43,24 +43,68 @@ func run() -> void:
 	await tap(KEY_ENTER)
 	await wait_frames(36)
 	await tap(KEY_J)
+	# A genuine fresh-start sow and water action.
 	await tap(KEY_U)
-	await wait_frames(20)
-	input_key(KEY_D,true)
-	await wait_frames(35)
-	input_key(KEY_D,false)
-	await tap(KEY_Z)
-	input_key(KEY_A,true)
-	await wait_frames(38)
-	input_key(KEY_A,false)
-	await tap(KEY_Z)
-	place(world.EXITS["village"])
-	await wait_frames(16)
+	place(world.PLOTS[3]+Vector2(0,12))
+	await wait_frames(18)
 	await tap(KEY_E)
-	await wait_frames(40)
+	await wait_frames(28)
+	await tap(KEY_E)
+	await wait_frames(30)
+	# QA-only staging: populate mature plots and unlock pens so their artwork
+	# can be seen in one short preview without waiting several game seasons.
+	world.state.minute_of_day = 660
+	var ids := ["carrot","springbell","potato","lettuce","corn","buckwheat","honeybean","ember_pumpkin","tomato","cucumber","pepper","zucchini"]
+	for i in range(12):
+		world.state.crop_ids[i] = ids[i]
+		world.state.crop_states[i] = world.GameState.CropState.RIPE
+		world.state.tilled[i] = true
+		world.state.crop_timers[i] = 0.0
+	world.state.add_item("wood",40)
+	world.state.vitals.refill()
+	world.state.perform_action(11)
+	for target in world.RANCH_TARGETS:
+		if not world.state.animal_owned(target): world.state.perform_action(target)
+	world.state.vitals.refill()
+	world.state.tree_states[0] = world.GameState.TreeState.MATURE
+	world.state.tree_states[1] = world.GameState.TreeState.MATURE
+	place(Vector2(185,420))
+	await wait_frames(35)
+	input_key(KEY_S,true)
+	await wait_frames(32)
+	input_key(KEY_S,false)
+	await wait_frames(12)
+	place(world.WEST_PLOTS[3]+Vector2(0,15))
+	await wait_frames(18)
+	await tap(KEY_E)
+	await wait_frames(36)
+	place(Vector2(1150,365))
+	await wait_frames(35)
 	input_key(KEY_D,true)
-	await wait_frames(40)
+	await wait_frames(36)
 	input_key(KEY_D,false)
 	await wait_frames(12)
+	# Real mount acquire/toggle input; travel between landmarks compressed.
+	place(world.BARN_STATION+Vector2(0,14))
+	await tap(KEY_H)
+	await tap(KEY_H)
+	await wait_frames(12)
+	place(Vector2(840,410))
+	input_key(KEY_D,true)
+	await wait_frames(48)
+	input_key(KEY_D,false)
+	await tap(KEY_H)
+	place(world.EXITS["village"])
+	await wait_frames(12)
+	await tap(KEY_E)
+	await wait_frames(25)
+	input_key(KEY_D,true)
+	await wait_frames(38)
+	input_key(KEY_D,false)
+	world.regions.avatar = world.RegionMap.NPC["village"][1]+Vector2(0,14)
+	await wait_frames(12)
+	await tap(KEY_E)
+	await wait_frames(40)
 	await tap(KEY_ESCAPE)
 	place(world.EXITS["creek"])
 	await wait_frames(10)

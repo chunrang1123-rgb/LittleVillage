@@ -1,6 +1,7 @@
 extends Node2D
 ## Farm presentation and input. Authoritative single-player simulation lives in GameState.
-## All art is original, drawn with pixel-aligned primitives.
+## Original Korean folk-painting assets share the original interaction footprints.
+## Pixel primitives remain a complete fallback when a sheet is absent.
 
 const SeasonalLight = preload("res://scripts/seasonal_light.gd")
 const Toolbelt = preload("res://scripts/toolbelt.gd")
@@ -12,6 +13,9 @@ var mine_view: Control
 const GuardianView = preload("res://scripts/guardian_view.gd")
 const GuardianArt = preload("res://scripts/guardian_art.gd")
 const RuralActor = preload("res://scripts/rural_actor.gd")
+const MinhwaArt = preload("res://scripts/minhwa_art.gd")
+const MINHWA_CROP_IDS := ["potato","corn","buckwheat","carrot","springbell","honeybean","ember_pumpkin","frostleaf","moonroot","tomato","cucumber","pepper","lettuce","zucchini"]
+const MINHWA_RANCH_ICONS := {12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
 const RegionMap = preload("res://scripts/region_map.gd")
 const CreekAngling = preload("res://scripts/creek_angling.gd")
 const EXITS := {"village":Vector2(1428,398),"creek":Vector2(740,620),"backmountain":Vector2(900,50),"westfield":Vector2(32,398),"meadow":Vector2(32,607)}
@@ -123,6 +127,7 @@ var meal_check_timer := 0.0
 func _ready() -> void:
 	world_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
 	world_font.allow_system_fallback = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	# Feet-based collision, independent of the taller visual sprites.
 	obstacles.append(HOUSE)
 	obstacles.append(POND)
@@ -1159,15 +1164,54 @@ func _r(x: float, y: float, w: float, h: float, tint: String) -> void:
 func _at(origin: Vector2, x: int, y: int, w: int, h: int, tint: String) -> void:
 	_r(origin.x + x, origin.y + y, w, h, tint)
 
+func _shadow(at: Vector2, width: float, depth: float = 7.0, alpha: float = 0.17) -> void:
+	# Two flattened ink washes seat painted objects and animals on the ground.
+	for k in range(2):
+		var points := PackedVector2Array()
+		for i in range(20):
+			var angle := TAU * float(i) / 20.0
+			points.append(at + Vector2(cos(angle)*width*(0.5-0.075*k),sin(angle)*depth*(0.5-0.06*k)))
+		draw_colored_polygon(points,Color(0.12,0.17,0.13,alpha*(0.7 if k==0 else 0.5)))
+
+func _object(index: int, bounds: Rect2, tint: Color = Color.WHITE) -> bool:
+	return MinhwaArt.sprite(self,"world_objects",index,bounds,tint,true)
+
+func _animal_picture(index: int, bounds: Rect2, tint: Color = Color.WHITE) -> bool:
+	return MinhwaArt.sprite(self,"animals",index,bounds,tint,true)
+
+func _crop_picture(index: int, bounds: Rect2, tint: Color = Color.WHITE) -> bool:
+	return MinhwaArt.sprite(self,"crops",index,bounds,tint,true)
+
+func _surface(index: int, bounds: Rect2, tint: Color = Color.WHITE, unit: float = 96.0) -> bool:
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return false
+	return MinhwaArt.tile(self,index,bounds,tint,unit)
+
+func _ground_tint() -> Color:
+	match state.season_name():
+		"Summer": return Color("#f2f5dd")
+		"Autumn": return Color("#eacd9a")
+		"Winter": return Color("#d1e0d8")
+	return Color("#e7ebdb")
+
+func _tree_tint(season: String, pine: bool) -> Color:
+	match season:
+		"Autumn": return Color("#ecddc1") if pine else Color("#ffca87")
+		"Winter": return Color("#bbcbd1")
+	return Color("#f5f1e5")
+
+func _path(bounds: Rect2, border: float = 2.0) -> void:
+	draw_rect(bounds.grow(border),Color(0.69,0.59,0.42,0.58))
+	# Muted pale footpaths keep the player readable against textured grass.
+	if not _surface(1,bounds,Color("#f7e9ce"),104.0):
+		draw_rect(bounds,Color("#d9c585"))
+
 func _draw() -> void:
 	_draw_land()
-	_draw_mine_gate()
-	_draw_cottage()
 	_draw_sleep_spot()
 	_draw_pond()
 	_draw_fishing_spot()
 	_draw_pasture()
-	_draw_barn()
 	_draw_forestry()
 	_draw_feed_mill()
 	_draw_compost_bin()
@@ -1185,10 +1229,15 @@ func _draw() -> void:
 		_draw_guardian_stone(GUARDIAN_POINTS[i], i)
 	_draw_jangseung(Vector2(569, 390), false)
 	_draw_jangseung(Vector2(601, 390), true)
-	_draw_crate(SEEDS, true)
-	_draw_crate(SELL, false)
-	# Draw depth-sorted trees and the player for natural canopy occlusion.
-	var entities: Array[Dictionary] = []
+	# Feet and building foundations use the same depth ordering. The collision
+	# map remains unchanged; an actor south of a roof appears in front of it.
+	var entities: Array[Dictionary] = [
+		{"y":HOUSE.end.y,"position":HOUSE.position,"building":"home","player":false},
+		{"y":BARN.end.y,"position":BARN.position,"building":"barn","player":false},
+		{"y":MINE_GATE.y,"position":MINE_GATE,"building":"mine","player":false},
+		{"y":SEEDS.y,"position":SEEDS,"building":"seeds","player":false},
+		{"y":SELL.y,"position":SELL,"building":"sales","player":false},
+	]
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
 	entities.append({"y": COW.y, "position": COW, "cow": true, "player": false})
@@ -1207,6 +1256,13 @@ func _draw() -> void:
 			_draw_cow(entity["position"])
 		elif entity.has("animal"):
 			_draw_ranch_animal(entity["animal"], entity["position"])
+		elif entity.has("building"):
+			match str(entity.building):
+				"home": _draw_cottage()
+				"barn": _draw_barn()
+				"mine": _draw_mine_gate()
+				"seeds": _draw_crate(SEEDS,true)
+				"sales": _draw_crate(SELL,false)
 		else:
 			_draw_tree(entity["position"])
 	_draw_atmosphere()
@@ -1225,7 +1281,11 @@ func _draw() -> void:
 	var target := _target()
 	if target >= 0:
 		var location: Vector2 = TARGET_POINTS[target]
-		draw_rect(Rect2(location - Vector2(18, 18), Vector2(36, 36)), Color("#fff0ad"), false, 1.0)
+		# Small corner brackets leave the artwork and nearby actor visible.
+		for side in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+			var corner: Vector2 = location + side*18.0
+			draw_line(corner,corner-Vector2(side.x*6.0,0),Color("#fff0ad"),1.1,true)
+			draw_line(corner,corner-Vector2(0,side.y*6.0),Color("#fff0ad"),1.1,true)
 		# Readable interaction badge follows the closest station, not the player.
 		_station_label(location + Vector2(18, -25), "E", "#ffe29a")
 
@@ -1243,12 +1303,10 @@ func _draw_atmosphere() -> void:
 	if darkness > 0.0:
 		draw_rect(Rect2(0,-108,MAP.x,MAP.y+246), Color(0.13, 0.22, 0.42, darkness * 0.34))
 	if darkness > 0.12:
-		for x in [17,55,94,132]:
-			var window := HOUSE.position + Vector2(x,47)
-			draw_circle(window,23, Color(1,0.67,0.17,0.055*darkness))
-			for dx in [-9,-3,3]:
-				for dy in [-8,-2,4]:
-					draw_rect(Rect2(window+Vector2(dx,dy),Vector2(5,5)), Color(1.0,0.73,0.26,0.86*darkness))
+		for x in [31,76,121]:
+			var window := HOUSE.position + Vector2(x,50)
+			for radius in [31.0,22.0,14.0]:
+				draw_circle(window,radius,Color(1,0.70,0.27,0.047*darkness))
 	var weather: String = state.weather_name()
 	var season := state.season_name()
 	if not gentle and weather != "Rain":
@@ -1301,13 +1359,34 @@ func _draw_land() -> void:
 			flower = "#f7f9df"
 	# Continue the hillside under the HUD so edge destinations remain in view.
 	_r(0, -108, MAP.x, MAP.y + 246, ground)
+	var meadow := Rect2(0,0,MAP.x,MAP.y)
+	var textured := _surface(0,meadow,_ground_tint(),116.0)
 	var snow := season == "Winter"
+	if textured:
+		# Seasonal washes preserve the tile's brushwork while changing the palette.
+		if snow:
+			draw_rect(meadow,Color(0.84,0.90,0.95,0.64))
+		elif season == "Autumn":
+			draw_rect(meadow,Color(0.83,0.65,0.39,0.20))
 	var autumn := season == "Autumn"
 	for side in [-1, 1]:
 		if side == -1 and player.y > 290 or side == 1 and player.y < 345:
 			continue
 		var edge := 0 if side < 0 else int(MAP.y)
-		_r(0,edge-108 if side < 0 else edge,MAP.x,108 if side < 0 else 138,"#a7bec4" if snow else ("#947742" if autumn else "#426c53"))
+		var hillside := Rect2(0,edge-108 if side < 0 else edge,MAP.x,108 if side < 0 else 138)
+		draw_rect(hillside,Color("#a7bec4" if snow else ("#947742" if autumn else "#426c53")))
+		if textured:
+			_surface(6,hillside,Color("#bdc4c4" if snow else ("#c6a47d" if autumn else "#9fae99")),104.0)
+			# Mountain border is scenery only. Keep travel entrances at existing map coordinates.
+			for row in range(2):
+				for x in range(-30+row*43,int(MAP.x)+40,82):
+					if absf(float(x)-player.x) > 780:
+						continue
+					var h := 54.0+float(posmod(x*7+row*21,30))
+					var foot := float(edge+((row-1)*48+4 if side<0 else 74+row*52))
+					var tint := _tree_tint(season,true).darkened(0.12 if row==0 else 0.0)
+					_object(4,Rect2(float(x)-37.0,foot-h,74.0,h),tint)
+			continue
 		for row in range(3):
 			var shade: String = (["#869ea7","#729394","#456d72"] if snow else (["#9f6732","#80533a","#674539"] if autumn else ["#457759","#365f53","#264e46"]))[row]
 			for x in range(-24, int(MAP.x)+25, 36):
@@ -1323,63 +1402,78 @@ func _draw_land() -> void:
 					if j in [1,3,5]:
 						_r(center-half,top,half+3,3,"#dce9df" if snow else ("#c6803f" if autumn else "#5a8c65"))
 				_r(center-3,foot+2,6,7,"#614b38")
-	for y in range(0, int(MAP.y), 16):
-		for x in range(0, int(MAP.x), 16):
-			var v := (x * 41 + y * 67 + (x * y) / 256) as int
-			if posmod(v, 11) < 3:
-				_r(x + 2, y + 9, 2, 3, grass)
-				_r(x + 5, y + 7, 1, 4, grass)
-			if posmod(v, 37) == 0:
-				_r(x + 10, y + 3, 2, 2, flower)
+	if textured:
+		# Moss, low wildflowers and small stones, away from interaction centres.
+		for p in [Vector2(73,93),Vector2(200,76),Vector2(476,128),Vector2(668,104),Vector2(846,118),Vector2(910,227),Vector2(1355,112),Vector2(104,574),Vector2(245,591),Vector2(402,601),Vector2(615,541),Vector2(906,551),Vector2(1357,568)]:
+			_surface(4,Rect2(p-Vector2(22,10),Vector2(44,20)),_ground_tint(),72.0)
+			_object(7,Rect2(p-Vector2(16,22),Vector2(32,25)),Color("#e8e5d7"))
+		for p in [Vector2(21,107),Vector2(46,284),Vector2(144,184),Vector2(229,142),Vector2(476,183),Vector2(669,162),Vector2(821,217),Vector2(909,87),Vector2(1407,206),Vector2(334,544),Vector2(573,585),Vector2(836,567),Vector2(918,613),Vector2(1400,513)]:
+			var shrub_color := Color("#d0d7d2") if snow else _ground_tint()
+			_object(12,Rect2(p-Vector2(18,25),Vector2(36,29)),shrub_color)
+	else:
+		for y in range(0, int(MAP.y), 16):
+			for x in range(0, int(MAP.x), 16):
+				var v := (x * 41 + y * 67 + (x * y) / 256) as int
+				if posmod(v, 11) < 3:
+					_r(x + 2, y + 9, 2, 3, grass)
+					_r(x + 5, y + 7, 1, 4, grass)
+				if posmod(v, 37) == 0:
+					_r(x + 10, y + 3, 2, 2, flower)
 	# Paths with dark edging and a light worn center.
-	_r(354, 204, 38, 175, "#a9a06a")
-	_r(357, 204, 32, 175, "#d9c585")
-	_r(0, 374, MAP.x, 48, "#a9a06a")
-	_r(0, 378, MAP.x, 40, "#dac78c")
-	_r(518, 234, 36, 145, "#a9a06a")
-	_r(522, 235, 28, 145, "#dac78c")
-	for x in range(12, int(MAP.x), 36):
-		_r(x, 389 + (x % 19), 3, 2, "#c5b178")
-	# A narrow stone path leads north from the market to the mine.
-	for i in range(16):
-		var x := 608 + (i % 3) * 3
-		var y := 219 + 10 * i
-		_r(x, y, 12, 6, "#8e866e")
-		_r(x, y, 11, 4, "#c8bd98")
-		_r(x + 13, y + 2, 5, 4, "#d4c9aa")
+	_path(Rect2(351,204,44,175),3.0)
+	_path(Rect2(0,375,MAP.x,46),2.0)
+	_path(Rect2(516,234,41,145),3.0)
+	if not textured:
+		for x in range(12,int(MAP.x),36):
+			_r(x,389+(x%19),3,2,"#c5b178")
+	# Granite stepping stones lead from the market to the mine.
+	if textured:
+		draw_rect(Rect2(603,218,21,156),Color("#a49d7e"))
+		_surface(6,Rect2(603,218,21,156),Color("#eaddc4"),44.0)
+	else:
+		for i in range(16):
+			var x := 608 + (i % 3) * 3
+			var y := 219 + 10 * i
+			_r(x, y, 12, 6, "#8e866e")
+			_r(x, y, 11, 4, "#c8bd98")
+			_r(x + 13, y + 2, 5, 4, "#d4c9aa")
 	# East ranch lanes link each gate to the existing road.
 	for i in range(ANIMAL_PLOTS.size()):
 		var p: Vector2 = ANIMAL_PLOTS[i]
 		if i < 4:
-			_r(p.x - 15, p.y + 44, 30, 374 - p.y - 44, "#cebb81")
+			_path(Rect2(p.x-15,p.y+44,30,374-p.y-44),1.0)
 		else:
-			_r(p.x - 15, 422, 30, p.y - 43 - 422, "#cebb81")
+			_path(Rect2(p.x-15,422,30,p.y-43-422),1.0)
 	for p in POULTRY_PLOTS:
-		_r(p.x - 14, p.y + 44, 28, 50, "#cebb81")
+		_path(Rect2(p.x-14,p.y+44,28,50),1.0)
 	# Compact dirt lanes connect the barn, feed mill, compost bin and forest.
-	_r(246, 278, 22, 99, "#d4bc78")
-	_r(316, 311, 37, 23, "#c5ad73")
-	_r(321, 419, 26, 59, "#d4bc78")
-	_r(347, 454, 191, 31, "#cbb779")
+	_path(Rect2(246,278,22,99),1.0)
+	_path(Rect2(316,311,37,23),1.0)
+	_path(Rect2(321,419,26,59),1.0)
+	_path(Rect2(347,454,191,31),1.0)
 	# West field connects to the road by a small gravel track.
-	_r(137, 420, 20, 24, "#b1a477")
-	_r(50, 425, 194, 98, "#688e52")
-	_r(53, 428, 188, 92, "#8ca66a")
+	_path(Rect2(137,420,20,24),1.0)
+	_r(50,425,194,98,"#688e52")
+	_r(53,428,188,92,"#8ca66a")
+	_surface(4,Rect2(53,428,188,92),_ground_tint(),78.0)
 	for x in range(54, 241, 16):
 		_r(x, 425, 3, 3, "#c5b88a")
 		_r(x, 520, 3, 3, "#c5b88a")
 	# Garden border and natural meadow patches.
-	_r(392, 249, 112, 105, "#77a264")
-	_r(397, 253, 102, 96, "#6e9757")
+	_r(392,249,112,105,"#799665")
+	_r(397,253,102,96,"#6e9757")
+	_surface(4,Rect2(397,253,102,96),_ground_tint(),78.0)
 	for x in range(36, 930, 52):
 		_r(x, 574 + (x % 13), 3, 4, "#f1d685")
 		_r(x + 3, 578 + (x % 13), 2, 3, "#608f49")
 
 func _draw_ranch() -> void:
 	# A cohesive east pasture district, clearly connected to the original farm.
-	_r(944, 213, 465, 144, "#7ea768")
-	_r(999, 421, 349, 134, "#7ea768")
-	_r(944, 79, 230, 130, "#7ea768")
+	_r(944,213,465,144,"#7ea768")
+	_r(999,421,349,134,"#7ea768")
+	_r(944,79,230,130,"#7ea768")
+	for bounds in [Rect2(944,213,465,144),Rect2(999,421,349,134),Rect2(944,79,230,130)]:
+		_surface(0,bounds,Color("#e5eacb"),116.0)
 	for target in RANCH_TARGETS:
 		_draw_ranch_pen(target, TARGET_POINTS[target])
 	# Direction signs are inside the original camera view and along the east road.
@@ -1389,8 +1483,9 @@ func _draw_ranch() -> void:
 
 func _draw_ranch_pen(target: int, p: Vector2) -> void:
 	var owned: bool = state.animal_owned(target)
-	_at(p, -48, -45, 96, 94, "#6e995c")
+	draw_rect(Rect2(p-Vector2(48,45),Vector2(96,94)),Color(0.31,0.37,0.17,0.38))
 	_at(p, -44, -41, 88, 86, "#98bc76" if owned else "#91a779")
+	_surface(0,Rect2(p-Vector2(44,41),Vector2(88,86)),Color("#f1efda" if owned else "#bfc8b1"),94.0)
 	for o in [Vector2(-33, -20), Vector2(30, 21), Vector2(-31, 29), Vector2(26, -27)]:
 		_at(p + o, 0, 0, 3, 5, "#6f995c")
 		_at(p + o, 5, 3, 2, 3, "#82a967")
@@ -1420,20 +1515,27 @@ func _draw_ranch_pen(target: int, p: Vector2) -> void:
 		_at(p, -25, 17, 13, 3, "#886840")
 
 func _draw_ranch_animal(target: int, p: Vector2) -> void:
-	_at(p, -17, -2, 34, 6, "#719b61")
-	match target:
-		12: _draw_chicken(p)
-		13: _draw_sheep(p)
-		14: _draw_goat(p)
-		15: _draw_duck(p)
-		16: _draw_angora(p)
-		17: _draw_alpaca(p)
-		18: _draw_pig(p)
-		32: _draw_silkie(p)
-		33: _draw_pheasant(p)
+	var owned := state.animal_owned(target)
+	var bird := target in [12,15,32,33]
+	var w := 38.0 if bird else (42.0 if target == 16 else 58.0)
+	var h := 34.0 if bird else (36.0 if target == 16 else 49.0)
+	_shadow(p, w*0.85, 8,0.22 if owned else 0.12)
+	var painted := _animal_picture(int(MINHWA_RANCH_ICONS.get(target,0)),Rect2(p-Vector2(w*0.5,h-2.0),Vector2(w,h)),Color.WHITE if owned else Color(0.7,0.76,0.64,0.62))
+	if not painted:
+		_at(p, -17, -2, 34, 6, "#719b61")
+		match target:
+			12: _draw_chicken(p)
+			13: _draw_sheep(p)
+			14: _draw_goat(p)
+			15: _draw_duck(p)
+			16: _draw_angora(p)
+			17: _draw_alpaca(p)
+			18: _draw_pig(p)
+			32: _draw_silkie(p)
+			33: _draw_pheasant(p)
 	if not state.animal_owned(target):
 		# Muted preview plus lock icon: no animal is active until the pen is built.
-		draw_rect(Rect2(p - Vector2(24, 41), Vector2(48, 44)), Color(0.57, 0.66, 0.47, 0.5))
+		if not painted: draw_rect(Rect2(p - Vector2(24, 41), Vector2(48, 44)), Color(0.57, 0.66, 0.47, 0.5))
 		_at(p, -7, 9, 14, 11, "#4d674e")
 		_at(p, -5, 5, 10, 5, "#4d674e")
 		_at(p, -3, 6, 6, 4, "#9cb480")
@@ -1591,7 +1693,8 @@ func _draw_ranch_labels() -> void:
 
 func _draw_pasture() -> void:
 	_r(193, 306, 138, 75, "#6f9d5c")
-	_r(201, 314, 122, 59, "#90bc73")
+	_r(201,314,122,59,"#90bc73")
+	_surface(0,Rect2(201,314,122,59),Color("#f1efda"),94.0)
 	for p in [Vector2(212, 324), Vector2(306, 347), Vector2(214, 360)]:
 		_at(p, 0, 0, 3, 5, "#639957")
 		_at(p, 4, 2, 3, 5, "#75a95e")
@@ -1610,6 +1713,13 @@ func _draw_pasture() -> void:
 
 func _draw_barn() -> void:
 	var p := BARN.position
+	_shadow(p+Vector2(66,68),143,15)
+	if _object(1,Rect2(p-Vector2(8,45),Vector2(148,113)),Color("#e0f1e5") if state.barn_upgraded else Color.WHITE):
+		if state.barn_upgraded:
+			var seal := p+Vector2(66,48)
+			draw_circle(seal,5,Color("#e4cf93"))
+			draw_circle(seal,3,Color("#54887a"))
+		return
 	var roof := "#4a7271" if state.barn_upgraded else "#8a4d41"
 	var highlight := "#6c9990" if state.barn_upgraded else "#aa6550"
 	_at(p, 4, 5, 132, 70, "#67965b")
@@ -1635,6 +1745,9 @@ func _draw_barn() -> void:
 
 func _draw_feed_mill() -> void:
 	var p := FEED
+	_shadow(p+Vector2(0,4),36,8)
+	if _object(10,Rect2(p-Vector2(19,38),Vector2(38,43))):
+		return
 	_at(p, -16, 2, 35, 9, "#72965b")
 	_at(p, -14, -23, 28, 28, "#917548")
 	_at(p, -11, -21, 22, 23, "#d4ad73")
@@ -1647,24 +1760,28 @@ func _draw_feed_mill() -> void:
 	_at(p, 10, -1, 4, 7, "#70513b")
 
 func _draw_cow(p: Vector2) -> void:
-	_at(p, -19, -3, 38, 6, "#649457")
-	_at(p, -17, -19, 29, 16, "#494b43")
-	_at(p, -15, -21, 29, 17, "#f7ebce")
-	_at(p, -13, -21, 7, 9, "#5d5c52")
-	_at(p, 3, -21, 6, 7, "#6d665a")
-	_at(p, -17, -5, 5, 8, "#68584a")
-	_at(p, -7, -5, 4, 8, "#68584a")
-	_at(p, 7, -5, 4, 8, "#68584a")
-	_at(p, 12, -5, 4, 8, "#68584a")
-	_at(p, -6, -6, 9, 4, "#ce9990")
-	_at(p, 11, -20, 12, 13, "#e9d9bb")
-	_at(p, 10, -23, 4, 6, "#6d665a")
-	_at(p, 20, -22, 4, 6, "#6d665a")
-	_at(p, 12, -13, 13, 6, "#ccaaa0")
-	_at(p, 15, -18, 2, 2, "#443e37")
-	_at(p, 22, -18, 2, 2, "#443e37")
-	_at(p, -19, -20, 3, 10, "#696050")
-	_at(p, -20, -14, 4, 4, "#5a5143")
+	_shadow(p,49,8)
+	var painted := _animal_picture(0,Rect2(p-Vector2(28,39),Vector2(56,42)))
+	if not painted:
+		_at(p, -19, -3, 38, 6, "#649457")
+		_at(p, -17, -19, 29, 16, "#494b43")
+		_at(p, -15, -21, 29, 17, "#f7ebce")
+		_at(p, -13, -21, 7, 9, "#5d5c52")
+		_at(p, 3, -21, 6, 7, "#6d665a")
+		_at(p, -17, -5, 5, 8, "#68584a")
+		_at(p, -7, -5, 4, 8, "#68584a")
+		_at(p, 7, -5, 4, 8, "#68584a")
+		_at(p, 12, -5, 4, 8, "#68584a")
+		_at(p, -6, -6, 9, 4, "#ce9990")
+		_at(p, 11, -20, 12, 13, "#e9d9bb")
+		_at(p, 10, -23, 4, 6, "#6d665a")
+		_at(p, 20, -22, 4, 6, "#6d665a")
+		_at(p, 12, -13, 13, 6, "#ccaaa0")
+		_at(p, 15, -18, 2, 2, "#443e37")
+		_at(p, 22, -18, 2, 2, "#443e37")
+		_at(p, -19, -20, 3, 10, "#696050")
+		_at(p, -20, -14, 4, 4, "#5a5143")
+	if painted: p.y -= 12
 	match state.cow_state:
 		0:
 			_at(p, -4, -32, 8, 7, "#e7c97a")
@@ -1679,23 +1796,27 @@ func _draw_cow(p: Vector2) -> void:
 
 func _draw_forestry() -> void:
 	_r(397, 434, 143, 65, "#719954")
-	_r(402, 439, 133, 55, "#8fa96c")
+	_r(402,439,133,55,"#8fa96c")
+	_surface(4,Rect2(402,439,133,55),_ground_tint(),80.0)
 	for i in range(FOREST_PLOTS.size()):
 		var p: Vector2 = FOREST_PLOTS[i]
 		_at(p, -23, -18, 46, 36, "#697a4c")
 		_at(p, -20, -15, 40, 30, "#a07850")
-		_at(p, -18, -13, 36, 26, "#b48e5b")
-		_at(p, -13, 5, 6, 2, "#8d6f48")
+		_at(p,-18,-13,36,26,"#b48e5b")
+		_surface(2,Rect2(p-Vector2(18,13),Vector2(36,26)),Color("#ecd2aa"),54.0)
+		_at(p,-13,5,6,2,"#8d6f48")
 		_at(p, 7, -6, 8, 2, "#957149")
 		match state.tree_states[i]:
 			0:
-				_at(p, -2, -4, 4, 4, "#72513c")
-				_at(p, 4, 1, 4, 3, "#a98b59")
+				if not _object(14,Rect2(p-Vector2(15,14),Vector2(30,19))):
+					_at(p, -2, -4, 4, 4, "#72513c")
+					_at(p, 4, 1, 4, 3, "#a98b59")
 			1:
-				_at(p, -2, -17, 4, 18, "#7a523a")
-				_at(p, -7, -18, 14, 4, "#4c9254")
-				_at(p, -5, -24, 10, 9, "#70b76b")
-				_at(p, -1, -28, 4, 8, "#85c678")
+				if not _object(4,Rect2(p-Vector2(14,29),Vector2(28,31)),_tree_tint(state.season_name(),true)):
+					_at(p, -2, -17, 4, 18, "#7a523a")
+					_at(p, -7, -18, 14, 4, "#4c9254")
+					_at(p, -5, -24, 10, 9, "#70b76b")
+					_at(p, -1, -28, 4, 8, "#85c678")
 				_at(p, -13, -33, 26, 4, "#43584a")
 				_at(p, -12, -32, clampi(roundi(24.0 * (1.0 - state.tree_timers[i] / GameState.TREE_SECONDS)), 0, 24), 2, "#b0d17c")
 			2:
@@ -1742,6 +1863,9 @@ func _station_label(p: Vector2, text: String, tint: String = "#fff1c0") -> void:
 
 func _draw_mine_gate() -> void:
 	var p := MINE_GATE
+	_shadow(p,75,10)
+	if _object(11,Rect2(p-Vector2(43,67),Vector2(86,69))):
+		return
 	for i in range(5):
 		_at(p, -9 - i * 6, -53 + i * 9, 18 + i * 12, 12, "#4b5362")
 		_at(p, -7 - i * 6, -53 + i * 9, 13 + i * 9, 4, "#86919a")
@@ -1779,6 +1903,10 @@ func _draw_station_labels() -> void:
 
 func _draw_cottage() -> void:
 	var p := HOUSE.position
+	_shadow(p+Vector2(76,72),175,16)
+	if _object(0,Rect2(p-Vector2(16,58),Vector2(184,130))):
+		_object(15,Rect2(p+Vector2(150,41),Vector2(34,26)))
+		return
 	# 강원 산촌 기와집: 자연석 기단, 회벽과 목구조, 곡선 처마, 한지 창호.
 	_at(p,-11,8,174,72,"#789360")
 	_at(p,-5,61,162,14,"#746f61")
@@ -1845,6 +1973,14 @@ func _draw_pond() -> void:
 	_at(p, 6, 6, 172, 114, "#5f9cbc")
 	_at(p, 11, 11, 162, 104, "#77b4c8")
 	_at(p, 16, 16, 152, 94, "#85c1cd" if state.season_name() != "Winter" else "#9abfce")
+	if _surface(5,Rect2(p+Vector2(1,1),Vector2(182,124)),Color("#dad6b4"),70.0):
+		_surface(3,Rect2(p+Vector2(8,8),Vector2(168,110)),Color("#e2f0ff" if state.season_name() != "Winter" else "#c9dbea"),93.0)
+		for i in range(10):
+			var a := p+Vector2(16+fposmod(float(i*43)+ambience_phase*4,150),18+posmod(i*31,91))
+			draw_line(a,a+Vector2(5+i%3*4,0),Color(0.95,0.99,0.87,0.35+0.13*sin(ambience_phase*1.8+i)),0.8,true)
+		for o in [Vector2(4,21),Vector2(150,28),Vector2(146,123),Vector2(23,118)]:
+			_object(13,Rect2(p+o-Vector2(13,23),Vector2(30,26)))
+		return
 	# Original pixel water: slight moving glints, never alter collision.
 	for i in range(8):
 		var glint_x := 19 + posmod(i * 29 + floori(ambience_phase * 5.0), 138)
@@ -1871,15 +2007,18 @@ func _draw_plot(p: Vector2, i: int) -> void:
 	var phase: int = state.crop_states[i]
 	if not state.tilled[i]:
 		_at(p,-16,-16,32,32,"#839554")
+		if _surface(7,Rect2(p-Vector2(16,16),Vector2(32,32)),_ground_tint(),44.0): return
 		for o in [Vector2(-8,-8),Vector2(7,4),Vector2(-6,10)]:
 			_at(p+o,0,0,5,2,"#577748")
 			_at(p+o,2,-3,2,5,"#71914e")
 		return
 	if phase == GameState.CropState.WATERED and not state.crop_needs_care(i):
 		_at(p, -16, -16, 32, 32, "#79604a")
-	for y in [-11, -1, 10]:
-		_at(p, -15, y, 30, 2, "#946544" if phase != GameState.CropState.WATERED else "#69543f")
-		_at(p, -12, y+2, 22, 1, "#c18c59" if phase != GameState.CropState.WATERED else "#8b6d50")
+	var moist := phase == GameState.CropState.WATERED and not state.crop_needs_care(i)
+	if not _surface(2,Rect2(p-Vector2(16,16),Vector2(32,32)),Color("#b6a497" if moist else "#e8d6b8"),43.0):
+		for y in [-11, -1, 10]:
+			_at(p, -15, y, 30, 2, "#946544" if phase != GameState.CropState.WATERED else "#69543f")
+			_at(p, -12, y+2, 22, 1, "#c18c59" if phase != GameState.CropState.WATERED else "#8b6d50")
 	if state.fertilized[i]:
 		for o in [Vector2(-13,-13), Vector2(12,12), Vector2(-13,12)]:
 			_at(p + o, 0, 0, 3, 2, "#b8d877")
@@ -1893,8 +2032,9 @@ func _draw_plot(p: Vector2, i: int) -> void:
 		return
 	var ratio: float = state.crop_growth_ratio(i)
 	var stage := 2 if phase == GameState.CropState.RIPE else (1 if ratio >= 0.5 or state.harvest_round(i) > 1 else 0)
-	for o in [Vector2(-8,5), Vector2(8,-3)]:
-		_draw_crop_sprite(p + o, id, stage, Color(spec.color))
+	if stage != 2 or not _crop_picture(MINHWA_CROP_IDS.find(id),Rect2(p-Vector2(17,29),Vector2(34,38))):
+		for o in [Vector2(-8,5), Vector2(8,-3)]:
+			_draw_crop_sprite(p + o, id, stage, Color(spec.color))
 	if phase == GameState.CropState.PLANTED:
 		_at(p,12,-18,3,6,"#a1e3ff")
 		_at(p,11,-15,5,2,"#c4f2ff")
@@ -1909,6 +2049,10 @@ func _draw_plot(p: Vector2, i: int) -> void:
 		_at(p,12,-17,6,2,"#fff4ae")
 
 func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
+	var index := 14 if stage == 0 else (15 if stage == 1 else MINHWA_CROP_IDS.find(id))
+	var picture_width := 19.0 if stage < 2 else 25.0
+	if index >= 0 and _crop_picture(index,Rect2(p-Vector2(picture_width*0.5,19),Vector2(picture_width,24))):
+		return
 	var bright := "#" + tint.lightened(0.22).to_html(false)
 	var base := "#" + tint.to_html(false)
 	var deep := "#" + tint.darkened(0.25).to_html(false)
@@ -1990,6 +2134,11 @@ func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
 			if stage == 2: _at(p,-1,8,2,3,bright)
 
 func _draw_squirrel(p: Vector2) -> void:
+	_shadow(p,28,5)
+	if _animal_picture(11,Rect2(p-Vector2(17,32)+Vector2(0,sin(ambience_phase*4.5)*1.5),Vector2(34,34))):
+		draw_line(p+Vector2(-14,-32),p+Vector2(-14,-24),Color("#fff0a8"),1.0,true)
+		draw_line(p+Vector2(-18,-28),p+Vector2(-10,-28),Color("#fff0a8"),1.0,true)
+		return
 	_at(p,-10,-1,20,3,"#647346")
 	var bob := roundi(sin(ambience_phase*4.5))
 	var tail := p + Vector2(-9,bob*2)
@@ -2017,10 +2166,11 @@ func _draw_forage(p: Vector2, site: int) -> void:
 	_at(p,-15,-11,30,22,"#698c53")
 	_at(p,-12,-8,24,16,"#8fa76b")
 	if state.forage_available(site):
-		for offset in [Vector2(-7,2),Vector2(5,-3)]:
-			_at(p+offset,-2,-8,4,11,"#3d784b")
-			_at(p+offset,-6,-6,6,4,"#9ec67a")
-			_at(p+offset,2,-9,6,4,"#b6d895")
+		if not _crop_picture(8 if site == 2 else 4,Rect2(p-Vector2(13,20),Vector2(26,27))):
+			for offset in [Vector2(-7,2),Vector2(5,-3)]:
+				_at(p+offset,-2,-8,4,11,"#3d784b")
+				_at(p+offset,-6,-6,6,4,"#9ec67a")
+				_at(p+offset,2,-9,6,4,"#b6d895")
 		_at(p,10,-12,2,6,"#ffe3a0")
 		_at(p,8,-10,6,2,"#ffe3a0")
 	else:
@@ -2028,6 +2178,12 @@ func _draw_forage(p: Vector2, site: int) -> void:
 	_station_label(p + Vector2(0,13),"산더덕 씨앗" if site == 2 else "냉이 씨앗","#dcebb4" if state.forage_available(site) else "#9eae91")
 
 func _draw_guardian_stone(p: Vector2, index: int) -> void:
+	_shadow(p+Vector2(0,2),35,8)
+	if _object(9,Rect2(p-Vector2(23,40),Vector2(46,46))):
+		draw_circle(p+Vector2(0,0),4,Color("#faf0cd"))
+		draw_circle(p+Vector2(0,0),2.8,Color(GUARDIAN_COLORS[index]))
+		_station_label(p+Vector2(0,13),GUARDIAN_NAMES[index])
+		return
 	_at(p,-13,0,26,6,"#626858")
 	_at(p,-10,-5,20,7,"#a2a292")
 	_at(p,-8,-32,16,29,"#777d70")
@@ -2053,6 +2209,9 @@ func _draw_jangseung(p: Vector2, right: bool) -> void:
 	if right: _at(p,-5,-32,10,3,"#615248")
 
 func _draw_crate(p: Vector2, is_seed: bool) -> void:
+	_shadow(p+Vector2(0,4),48,8)
+	if _object(2 if is_seed else 8,Rect2(p-Vector2(26,47),Vector2(52,54))):
+		return
 	_at(p, -15, -11, 31, 21, "#795b3a")
 	_at(p, -13, -15, 27, 22, "#c18f5a")
 	_at(p, -10, -12, 21, 8, "#604e39")
@@ -2068,6 +2227,11 @@ func _draw_crate(p: Vector2, is_seed: bool) -> void:
 	_at(p, -1, -26, 2, 5, "#477951")
 
 func _draw_tree(p: Vector2) -> void:
+	_shadow(p,49,10)
+	var pine := int(p.x)%3 == 0
+	var fruit := state.season_name() == "Autumn" and int(p.x)%2 == 0
+	if _object(4 if pine else (6 if fruit else 5),Rect2(p-Vector2(31,66),Vector2(62,68)),_tree_tint(state.season_name(),pine)):
+		return
 	_at(p, -14, -5, 28, 7, "#6f995c")
 	_at(p, -5, -17, 10, 19, "#71513e")
 	_at(p, -2, -16, 3, 17, "#a4774d")

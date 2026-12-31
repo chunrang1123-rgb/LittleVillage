@@ -66,6 +66,7 @@ def main():
             pack = ["--main-pack", str(args.pack.resolve())]
             tests.append(("pack_self", pack + ["--", "--self-test"]))
             tests.append(("pack_dawn", pack + ["--script", str(project / "tests/dawn_integration_test.gd")]))
+            tests.append(("pack_art", pack + ["--script", str(project / "tests/minhwa_art_test.gd")]))
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             failed = sum(pool.map(run, tests))
         print(f"{len(tests)+1-failed}/{len(tests)+1} checks passed")

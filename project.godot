@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="LittleVillage"
-config/version="0.1.6"
+config/version="0.1.7"
 config/description="Original rural life, livestock, farming and forestry adventure"
 config/icon="res://assets/icon.png"
 run/main_scene="res://scenes/main.tscn"
@@ -19,4 +19,4 @@ window/stretch/mode="canvas_items"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
+textures/canvas_textures/default_texture_filter=1

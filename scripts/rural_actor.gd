@@ -2,6 +2,7 @@ extends RefCounted
 ## Original integer-pixel silhouettes. Each row is a palette of shapes.
 ## A canvas item (or a QA recorder with the same draw_rect API) receives the
 ## draw commands. Keeping geometry pure allows tests without a display.
+const Art = preload("res://scripts/minhwa_art.gd")
 const INKS := {
 	"k":"#302c30","h":"#593a30","a":"#85583e","s":"#e9b688","n":"#c78461",
 	"u":"#f3dbb2","b":"#967043","t":"#c89c50","l":"#f0d483",
@@ -24,8 +25,24 @@ static func _shapes(c,p:Vector2,list:Array,flip:=false)->void:
 		_r(c,p,v[0],v[1],v[2],v[3],v[4],flip)
 
 static func _shadow(c,p:Vector2,w:int)->void:
+	if c is CanvasItem:
+		# An ink-like contact shadow follows the feet without a hard bar.
+		for j in range(3):
+			var oval := PackedVector2Array()
+			for i in range(20):
+				var a := TAU*float(i)/20.0
+				oval.append(p+Vector2(cos(a)*float(w)*0.5*(1.0-j*0.15),1+sin(a)*(3.8-j*0.7)))
+			c.draw_colored_polygon(oval,Color(0.13,0.21,0.16,0.12+j*0.045))
+		return
 	c.draw_rect(Rect2(p-Vector2(floori(w*0.5),2),Vector2(w,3)),Color("#243b3288"))
 	c.draw_rect(Rect2(p-Vector2(floori(w*0.5)-3,3),Vector2(w-6,5)),Color("#243b3266"))
+
+# A four-beat idle/stride gait retains the full-body cardinal direction.
+static func sprite_frame(facing:Vector2,walking:bool,phase:float)->int:
+	var frame := 0
+	if walking:
+		frame = [0,1,0,2][clampi(floori(fposmod(phase,TAU)*4.0/TAU),0,3)]
+	return orientation(facing)*4+frame
 
 static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mounted:=false,running:=false)->void:
 	p=p.round()
@@ -34,12 +51,29 @@ static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mount
 	var step:=roundi(cycle*(5 if running else 3))
 	var bob:=roundi(absf(cycle)*(2 if running else 1))
 	if mounted:
+		# Mounted sprites have their own matching saddle pose, reins, full-body
+		# orientation and walking silhouette. Their anchor is still the hoof.
+		if c is CanvasItem and Art.texture("mounts") != null:
+			var stride_frame := 1 if walking and absf(cycle)>0.48 else 0
+			var rise_px := roundi(absf(cycle)*(2 if running else 1))
+			var width := 76 if d in [1,3] else 50
+			_shadow(c,p,width-13)
+			var mirror_stride := d in [0,2] and stride_frame==1 and cycle<0.0
+			if Art.sprite(c,"mounts",d*2+stride_frame,Rect2(p+Vector2(-width/2.0,-62-rise_px),Vector2(width,62)),Color.WHITE,true,mirror_stride):
+				return
 		var stride:=roundi(cycle*(6 if running else 4))
 		var rise:=roundi(absf(cycle)*(3 if running else 2))
 		if d in [0,2]: _mount_vertical(c,p,d==2,stride,rise)
 		else: _mount_profile(c,p,d==3,stride,rise)
 		return
 	_shadow(c,p,22)
+	# Keep the original ground anchor and collision footprint.
+	if c is CanvasItem:
+		var frame := sprite_frame(facing,walking,phase)
+		var rise := 1 if walking and frame%4!=0 and running else 0
+		var mirror_stride := d in [0,2] and frame%4==2
+		if Art.sprite(c,"characters",frame,Rect2(p+Vector2(-23,-42-rise),Vector2(46,42)),Color.WHITE,true,mirror_stride):
+			return
 	if d in [0,2]: _vertical(c,p,d==2,step,bob,false)
 	else: _profile(c,p,d==3,step,bob,false)
 

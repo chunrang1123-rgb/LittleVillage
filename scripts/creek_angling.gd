@@ -4,6 +4,7 @@ extends Control
 signal resolved(outcome:int)
 signal cancelled
 enum Stage {READY,WAIT,BITE,REEL,RESULT}
+const Minhwa = preload("res://scripts/minhwa_art.gd")
 const INK:=Color("#152c39")
 const CREAM:=Color("#f9eacb")
 const GOLD:=Color("#ffcf86")
@@ -42,6 +43,7 @@ var _season:="Spring"
 var _weather:="Clear"
 
 func _ready()->void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	focus_mode=Control.FOCUS_ALL
@@ -284,36 +286,50 @@ func _draw()->void:
 	var autumn:=_season=="Autumn"
 	var bank:=Color("#c7d8d0") if winter else (Color("#ad985f") if autumn else Color("#77975c"))
 	var ridge:=Color("#7faba9") if winter else Color("#698e85")
-	_box(0,44,640,83,Color("#a2c5c0"))
-	# Layered Korean mountain ridges and conifers along the opposite bank.
-	for y in range(44,108,3):
-		_box(0,y,640,3,Color("#a2c5c0").lerp(Color("#cbdab3"),float(y-44)/64.0))
-	for i in range(11):
-		var x:=i*65-20
-		var peak:=67-posmod(i*17,21)
-		for j in range(14):
-			_box(x-j*3,peak+j*3,20+j*6,3,ridge.darkened(0.12 if i%2 else 0))
-	_box(0,105,640,23,bank.darkened(0.38))
-	for i in range(22):
-		var x:=i*31+7
-		_pine(x,114,12+posmod(i*11,9),Color("#3a6255") if i%3 else Color("#4f7861"))
-	_box(0,121,640,13,bank)
-	for y in range(134,223,3):
-		_box(0,y,640,3,Color("#32758b").lerp(Color("#173c55"),float(y-134)/89.0))
-	# Animated ripples, tiny light fragments and river stones.
-	for i in range(100):
-		var x:=fmod(float(posmod(i*197,650))+animation*(8+i%4),650.0)-20
-		var y:=138+posmod(i*17,82)
-		_box(floorf(x),y,8+posmod(i*9,23),1,Color("#86bdc2") if i%5==0 else Color("#377f92"))
-	for i in range(18):
-		_rock(i*40-7,130+posmod(i*11,8),22+posmod(i*17,12))
-	_box(0,223,640,11,bank.darkened(0.35))
-	for i in range(17):
-		_rock(i*42-8,225+posmod(i*11,9),29)
+	var tint := Color("#d3e0e7") if winter else (Color("#f2dfbb") if autumn else Color.WHITE)
+	var illustrated := Minhwa.fishing_background(self,SCENE,tint)
+	if illustrated:
+		# A small amount of moving translucent brushwork keeps the painted
+		# surface alive without obscuring the bobber or line.
+		for i in range(23):
+			var x := fmod(float(posmod(i*197,654))+animation*(4+i%4),654.0)-12
+			var y := 132.0+posmod(i*17,88)
+			var fade := 0.13+0.11*sin(animation*2.4+i)
+			draw_line(Vector2(x,y),Vector2(x+7+posmod(i*9,25),y+0.6),Color(0.91,0.97,0.86,fade),0.65,true)
+	else:
+		_box(0,44,640,83,Color("#a2c5c0"))
+		# Layered Korean mountain ridges and conifers along the opposite bank.
+		for y in range(44,108,3):
+			_box(0,y,640,3,Color("#a2c5c0").lerp(Color("#cbdab3"),float(y-44)/64.0))
+		for i in range(11):
+			var x:=i*65-20
+			var peak:=67-posmod(i*17,21)
+			for j in range(14):
+				_box(x-j*3,peak+j*3,20+j*6,3,ridge.darkened(0.12 if i%2 else 0))
+		_box(0,105,640,23,bank.darkened(0.38))
+		for i in range(22):
+			var x:=i*31+7
+			_pine(x,114,12+posmod(i*11,9),Color("#3a6255") if i%3 else Color("#4f7861"))
+		_box(0,121,640,13,bank)
+		for y in range(134,223,3):
+			_box(0,y,640,3,Color("#32758b").lerp(Color("#173c55"),float(y-134)/89.0))
+		# Animated ripples, tiny light fragments and river stones.
+		for i in range(100):
+			var x:=fmod(float(posmod(i*197,650))+animation*(8+i%4),650.0)-20
+			var y:=138+posmod(i*17,82)
+			_box(floorf(x),y,8+posmod(i*9,23),1,Color("#86bdc2") if i%5==0 else Color("#377f92"))
+		for i in range(18):
+			_rock(i*40-7,130+posmod(i*11,8),22+posmod(i*17,12))
+		_box(0,223,640,11,bank.darkened(0.35))
+		for i in range(17):
+			_rock(i*42-8,225+posmod(i*11,9),29)
 	# Fishing rod enters frame, bobber and fishing line stretch into the creek.
 	var rod_tip:=Vector2(237,147)
-	draw_line(Vector2(22,234),Vector2(159,157),Color("#664333"),4,false)
-	draw_line(Vector2(159,157),rod_tip,Color("#c6ac70"),2,false)
+	draw_polyline(PackedVector2Array([Vector2(22,234),Vector2(84,206),Vector2(159,157),Vector2(204,149),rod_tip]),Color("#543e2d"),4.4,true)
+	draw_polyline(PackedVector2Array([Vector2(22,232),Vector2(84,204),Vector2(159,155),Vector2(204,148),rod_tip]),Color("#d3aa65"),1.65,true)
+	for i in range(3):
+		var guide := [Vector2(93,199),Vector2(160,155),Vector2(204,148)][i] as Vector2
+		draw_arc(guide,2.0,0,TAU,12,Color("#e2d6be"),0.8,true)
 	var bob:=Vector2(280,195)
 	if stage==Stage.WAIT:
 		bob=Vector2(347+sin(animation*1.8)*6,176+sin(animation*3.5)*2)
@@ -322,10 +338,10 @@ func _draw()->void:
 	elif stage>=Stage.REEL:
 		bob=Vector2(238+clampf(distance,0,1.2)*238+sin(animation*4)*12,200-clampf(distance,0,1.2)*46)
 	if stage!=Stage.READY:
-		draw_line(rod_tip,bob,Color("#c1d3cc"),1,false)
+		draw_line(rod_tip,bob,Color("#f8ead9c6"),0.8,true)
 		for i in range(3):
 			var r:=8+i*6+fmod(animation*12,6.0)
-			draw_arc(bob+Vector2(0,2),r,0,TAU,24,Color("#a2d8df70"),1,false)
+			draw_arc(bob+Vector2(0,2),r,0,TAU,24,Color("#dff3e6a6"),1.1,true)
 		_box(bob.x-3,bob.y-6,7,8,Color("#e6eac7"))
 		_box(bob.x-3,bob.y-7,7,4,Color("#ec7966"))
 		_box(bob.x-1,bob.y-10,3,4,Color("#ffbf88"))
@@ -360,6 +376,13 @@ func _draw()->void:
 	_box(13,341,302*(1.0-clampf(distance,0,1)),8,MINT)
 
 func _fish(at:Vector2,tint:Color,bright:bool)->void:
+	var size := Vector2(49,38) if bright else Vector2(39,21)
+	var dest := Rect2(at-size*0.5,size)
+	if Minhwa.sprite(self,"fishes",7 if bright else 6,dest,Color.WHITE if bright else Color(0.80,0.94,0.91,0.88)):
+		if bright:
+			draw_line(at+Vector2(-13,-20),at+Vector2(-13,-25),CREAM,1,true)
+			draw_line(at+Vector2(-16,-22.5),at+Vector2(-10,-22.5),CREAM,1,true)
+		return
 	var x:=floorf(at.x)
 	var y:=floorf(at.y)
 	_box(x-9,y-4,15,8,tint.darkened(0.4))
