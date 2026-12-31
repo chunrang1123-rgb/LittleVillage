@@ -2,7 +2,7 @@ extends RefCounted
 ## Original minhwa atlas renderer. No authoritative state is modified.
 ## Textures are imported by Godot; use precomputed content boxes so every
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
-const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes"]
+const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern"]
 static var _textures: Dictionary = {}
 static var _boxes: Dictionary = {}
 static var _manifest_loaded := false
@@ -20,6 +20,12 @@ static func texture(sheet: String) -> Texture2D:
 		var path := "res://assets/minhwa/" + sheet + ".webp"
 		_textures[sheet] = load(path) if ResourceLoader.exists(path) else null
 	return _textures[sheet] as Texture2D
+
+static func clear_cache() -> void:
+	# Release art handles during world teardown; imported assets reload when needed.
+	_textures.clear()
+	_boxes.clear()
+	_manifest_loaded = false
 
 static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
@@ -80,14 +86,17 @@ static func tile(c,index: int,bounds: Rect2,tint: Color = Color.WHITE,tile_size:
 	return true
 
 static func fishing_background(c,bounds: Rect2,tint: Color = Color.WHITE) -> bool:
-	if not c is CanvasItem: return false
-	var tex := texture("fishing")
+	return backdrop(c,"fishing",bounds,tint,0.68)
+
+static func backdrop(c,sheet: String,bounds: Rect2,tint: Color = Color.WHITE,vertical_bias: float = 0.5) -> bool:
+	if not c is CanvasItem or not bounds.has_area(): return false
+	var tex := texture(sheet)
 	if tex == null: return false
 	var w := float(tex.get_width())
 	var h := float(tex.get_height())
 	# Wide crop biased downward: bank and open water are always visible.
 	var crop_h := minf(h,w*bounds.size.y/bounds.size.x)
 	var crop_w := minf(w,h*bounds.size.x/bounds.size.y)
-	var crop := Rect2((w-crop_w)*0.5,(h-crop_h)*0.68,crop_w,crop_h)
+	var crop := Rect2((w-crop_w)*0.5,(h-crop_h)*clampf(vertical_bias,0.0,1.0),crop_w,crop_h)
 	c.draw_texture_rect_region(tex,bounds,crop,tint,false,true)
 	return true

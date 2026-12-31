@@ -1,7 +1,9 @@
 extends SceneTree
-## Automated real-render QA walkthrough. Prepared late-game plots and livestock; travel shortened.
+## Captures a real Godot playthrough using keyboard events. The staged crops,
+## late livestock and guardian care days are QA-only; some travel is shortened.
 const Scene = preload("res://scenes/main.tscn")
 const Angling = preload("res://scripts/creek_angling.gd")
+const Art = preload("res://scripts/minhwa_art.gd")
 var world
 func _initialize() -> void:
 	run.call_deferred()
@@ -21,7 +23,7 @@ func tap(code: int) -> void:
 	await wait_frames(2)
 func place(at: Vector2) -> void:
 	world.player = at
-	world.pet_at = at+Vector2(-18,3)
+	world.pet_at = at+Vector2(-26,5)
 	world.move_velocity = Vector2.ZERO
 	world.camera.position = at
 	world.camera.reset_smoothing()
@@ -33,26 +35,23 @@ func run() -> void:
 	world.night_path = "user://qa_video_night.json"
 	root.add_child(world)
 	world._present_title()
-	await wait_frames(60)
+	await wait_frames(40)
 	await tap(KEY_ENTER)
-	await wait_frames(80)
-	await tap(KEY_RIGHT)
-	await wait_frames(28)
-	await tap(KEY_LEFT)
-	await wait_frames(25)
+	await wait_frames(48)
 	await tap(KEY_ENTER)
-	await wait_frames(36)
+	await wait_frames(35)
+	world.book._show_page(7)
+	await wait_frames(48)
 	await tap(KEY_J)
-	# A genuine fresh-start sow and water action.
-	await tap(KEY_U)
 	place(world.PLOTS[3]+Vector2(0,12))
+	await tap(KEY_E)
 	await wait_frames(18)
 	await tap(KEY_E)
-	await wait_frames(28)
-	await tap(KEY_E)
-	await wait_frames(30)
-	# QA-only staging: populate mature plots and unlock pens so their artwork
-	# can be seen in one short preview without waiting several game seasons.
+	await wait_frames(22)
+	var planted: bool = world.state.crop_states[3] == world.GameState.CropState.WATERED
+	# Staging only: care on nine distinct days, crops ready to harvest, full ranch.
+	for i in range(1,10): world.state.guardians.care(i)
+	world.state.day=9
 	world.state.minute_of_day = 660
 	var ids := ["carrot","springbell","potato","lettuce","corn","buckwheat","honeybean","ember_pumpkin","tomato","cucumber","pepper","zucchini"]
 	for i in range(12):
@@ -68,52 +67,57 @@ func run() -> void:
 	world.state.vitals.refill()
 	world.state.tree_states[0] = world.GameState.TreeState.MATURE
 	world.state.tree_states[1] = world.GameState.TreeState.MATURE
-	place(Vector2(185,420))
-	await wait_frames(35)
-	input_key(KEY_S,true)
-	await wait_frames(32)
-	input_key(KEY_S,false)
-	await wait_frames(12)
 	place(world.WEST_PLOTS[3]+Vector2(0,15))
 	await wait_frames(18)
 	await tap(KEY_E)
-	await wait_frames(36)
-	place(Vector2(1150,365))
 	await wait_frames(35)
+	place(Vector2(1150,370))
+	await wait_frames(30)
 	input_key(KEY_D,true)
-	await wait_frames(36)
+	await wait_frames(35)
 	input_key(KEY_D,false)
-	await wait_frames(12)
-	# Real mount acquire/toggle input; travel between landmarks compressed.
-	place(world.BARN_STATION+Vector2(0,14))
-	await tap(KEY_H)
-	await tap(KEY_H)
-	await wait_frames(12)
-	place(Vector2(840,410))
-	input_key(KEY_D,true)
-	await wait_frames(48)
-	input_key(KEY_D,false)
-	await tap(KEY_H)
-	place(world.EXITS["village"])
+	await tap(KEY_P)
+	await wait_frames(34)
+	await tap(KEY_P)
+	# Full game mine: keyboard entry, actual mining followed by an opt-in fight.
+	place(world.MINE_GATE+Vector2(0,12))
+	await tap(KEY_E)
+	await wait_frames(20)
+	for i in range(3):
+		await tap(KEY_D)
+		await wait_frames(5)
+	await tap(KEY_E)
+	await wait_frames(24)
+	var mined: bool = world.state.item_count("copper") > 0
+	world.state.mine.pos = Vector2i(12,6)
 	await wait_frames(12)
 	await tap(KEY_E)
+	await wait_frames(30)
+	await tap(KEY_2)
+	await wait_frames(21)
+	await tap(KEY_1)
 	await wait_frames(25)
+	await tap(KEY_1)
+	await wait_frames(31)
+	var fought: bool = world.state.item_count("prism") > 0
+	await tap(KEY_ESCAPE)
+	place(world.EXITS["village"])
+	await tap(KEY_E)
+	await wait_frames(23)
 	input_key(KEY_D,true)
-	await wait_frames(38)
+	await wait_frames(26)
 	input_key(KEY_D,false)
 	world.regions.avatar = world.RegionMap.NPC["village"][1]+Vector2(0,14)
-	await wait_frames(12)
 	await tap(KEY_E)
-	await wait_frames(40)
+	await wait_frames(32)
 	await tap(KEY_ESCAPE)
 	place(world.EXITS["creek"])
-	await wait_frames(10)
 	await tap(KEY_E)
 	await wait_frames(34)
 	world.regions.avatar = world.RegionMap.FISHING["creek"]
-	await wait_frames(20)
+	await wait_frames(16)
 	await tap(KEY_E)
-	await wait_frames(32)
+	await wait_frames(22)
 	await tap(KEY_SPACE)
 	for i in range(240):
 		if world.angling.stage == Angling.Stage.BITE: break
@@ -126,6 +130,14 @@ func run() -> void:
 			input_key(KEY_SPACE,should_hold)
 		await process_frame
 	input_key(KEY_SPACE,false)
-	await wait_frames(70)
-	print("PLAY VIDEO: catches=",world.state.fishing.discovered()," remaining=",world.state.fishing.remaining(world.state.day))
-	quit(0 if world.state.fishing.remaining(world.state.day) == 2 and not world.state.fishing.discovered().is_empty() else 1)
+	await wait_frames(56)
+	var caught: bool = world.state.fishing.remaining(world.state.day) == 2 and not world.state.fishing.discovered().is_empty()
+	var adult: bool = world.state.guardians.stage(world.state.guardians.active)==2
+	print("PLAY VIDEO: planted=",planted," mined=",mined," victory=",fought," adult=",adult," caught=",caught)
+	var ok := planted and mined and fought and adult and caught
+	world.queue_free()
+	await process_frame
+	world=null
+	Art.clear_cache()
+	await process_frame
+	quit(0 if ok else 1)

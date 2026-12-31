@@ -16,6 +16,19 @@ const CREAM := Color("#fff2d2")
 const GOLD := Color("#f2d58e")
 const PLAY := Rect2(24,53,592,246)
 const REACH := 33.0
+# Purely pictorial patches break up repeated atlas patterns. None changes the
+# walkable domain: paths, navigation gates and collision remain authoritative.
+const GROUND_PATCHES := {
+	"village":[[7,Rect2(27,57,65,68)],[4,Rect2(202,71,80,73)],[7,Rect2(352,82,91,63)],[7,Rect2(35,211,70,78)],[4,Rect2(242,216,70,82)],[7,Rect2(510,208,99,87)]],
+	"coast":[[7,Rect2(48,56,135,92)],[5,Rect2(320,96,157,202)],[7,Rect2(44,215,183,79)],[4,Rect2(220,57,119,88)]],
+	"creek":[[4,Rect2(31,54,113,69)],[7,Rect2(159,56,123,65)],[7,Rect2(376,57,233,75)],[4,Rect2(29,244,190,53)],[7,Rect2(402,246,201,52)]],
+	"reservoir":[[5,Rect2(124,86,479,26)],[4,Rect2(28,111,72,138)],[7,Rect2(172,261,219,36)]],
+	"backmountain":[[0,Rect2(239,54,158,95)],[7,Rect2(207,209,215,87)],[0,Rect2(24,166,138,40)]],
+	"range":[[4,Rect2(24,156,158,54)],[0,Rect2(408,153,196,60)],[4,Rect2(219,216,223,80)]],
+	"westfield":[[7,Rect2(24,55,61,98)],[7,Rect2(255,58,116,91)],[4,Rect2(563,78,50,70)],[7,Rect2(25,213,64,79)],[7,Rect2(257,211,124,85)]],
+	"plain":[[7,Rect2(29,56,286,18)],[7,Rect2(340,56,269,21)],[7,Rect2(27,207,58,90)],[4,Rect2(542,207,72,91)]],
+	"meadow":[[0,Rect2(35,58,151,45)],[4,Rect2(24,215,92,81)],[0,Rect2(167,67,111,101)],[0,Rect2(362,90,252,32)],[0,Rect2(474,161,130,62)]],
+}
 const GROUND_ART := {"village":0,"coast":5,"creek":0,"reservoir":0,"backmountain":4,"range":6,"westfield":0,"plain":0,"meadow":7}
 # The mineral paths, embankments and broad village lanes match the same
 # collision map as the older prototype. Rectangular collision footprints
@@ -119,6 +132,11 @@ var _shop := ""
 var _shop_seed := "carrot"
 var _clock := 0.0
 var _active := false
+# Cache clipped polygon geometry, not scene state. Each region's textures are
+# painted in world coordinates even where curved patches intersect one another.
+var _brush_cache: Dictionary = {}
+var _foliage_cache: Dictionary = {}
+var _grove_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -437,16 +455,83 @@ func _object(index: int, p: Vector2, extent: Vector2, tint := Color.WHITE) -> bo
 		index = 5
 	return Art.sprite(self,"world_objects",index,Rect2(p-Vector2(extent.x*0.5,extent.y),extent),tint,true)
 
+# A chamfered, gently undulating outline. The sign of each wave is seeded
+# by map geometry, never simulation RNG. Slices are clipped to the playable
+# map and to the source tile, which avoids bleeding into adjacent atlas cells.
+func _organic_outline(bounds: Rect2, amplitude: float, seed: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var roundness := minf(8.0,minf(bounds.size.x,bounds.size.y)*0.16)
+	var corners := [bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]
+	for edge in range(4):
+		var a: Vector2 = corners[edge]
+		var z: Vector2 = corners[(edge+1)%4]
+		var direction := (z-a).normalized()
+		var normal := Vector2(direction.y,-direction.x)
+		var extent := a.distance_to(z)
+		var segments := maxi(2,ceili(extent/26.0))
+		for j in range(segments+1):
+			var t := float(j)/float(segments)
+			var wave := (sin(t*TAU*1.4+seed+edge)*0.64+sin(t*TAU*2.7-seed+edge*2.1)*0.36)*amplitude
+			var point := a+direction*lerpf(roundness,extent-roundness,t)+normal*wave*sin(t*PI)
+			points.append(point)
+	return points
+
+func _rect_polygon(bounds: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)])
+
+func _brush(index: int, bounds: Rect2, amplitude: float, seed: float, tint: Color, tile_size: float = 124.0) -> bool:
+	var tex := Art.texture("terrain")
+	var source := Art.source_box("terrain",index)
+	if tex == null or not source.has_area(): return false
+	var key := str([id,index,bounds,amplitude,seed,tile_size])
+	if not _brush_cache.has(key):
+		var parts: Array = []
+		var outline := _organic_outline(bounds,amplitude,seed)
+		var extent := bounds.grow(amplitude).intersection(PLAY)
+		if extent.has_area():
+			var x0 := floorf(extent.position.x/tile_size)*tile_size
+			var y0 := floorf(extent.position.y/tile_size)*tile_size
+			var y := y0
+			var tex_size := Vector2(tex.get_size())
+			# Source interiors only, with a half-pixel buffer for bilinear filtering.
+			var safe_source := source.grow(-0.8)
+			while y < extent.end.y:
+				var x := x0
+				while x < extent.end.x:
+					var full := Rect2(x,y,tile_size,tile_size)
+					var clip := full.intersection(PLAY).intersection(extent)
+					if clip.has_area():
+						for polygon in Geometry2D.intersect_polygons(outline,_rect_polygon(clip)):
+							if polygon.size()<3 or Geometry2D.triangulate_polygon(polygon).is_empty(): continue
+							var uv := PackedVector2Array()
+							for point in polygon:
+								uv.append((safe_source.position+(point-full.position)/tile_size*safe_source.size)/tex_size)
+							parts.append([polygon,uv])
+					x += tile_size
+				y += tile_size
+		_brush_cache[key] = parts
+	var parts: Array = _brush_cache[key]
+	for part in parts:
+		draw_polygon(part[0],PackedColorArray([tint]),part[1],tex)
+	return not parts.is_empty()
+
+func _water_shape(bounds: Rect2) -> Rect2:
+	# The water edge remains within the existing five-pixel collision margin.
+	# Extending by two pixels lets moving ripples reach the true obstacle edge.
+	return bounds.grow(2.0)
+
 func _water_bank(bounds: Rect2, sea := false) -> void:
-	var bank := bounds.grow(5.0).intersection(PLAY)
-	_r(bank,"#b6c4a0" if not sea else "#dfc6a0")
-	_tile(5,bank,90.0)
+	var bank := bounds.grow(7.0)
+	var tint := Color("#e6cc9d") if sea else Color("#cdd4af")
+	if not _brush(5,bank,5.0,bounds.position.x*0.04,tint,99.0):
+		_r(bank.intersection(PLAY),"#b6c4a0" if not sea else "#dfc6a0")
 
 func _water(bounds: Rect2, sea := false, bank := true) -> void:
 	if bank:
 		_water_bank(bounds,sea)
-	_r(bounds,"#3a8093" if not sea else "#327a98")
-	var painted := Art.tile(self,3,bounds.intersection(PLAY),Color("#b4d5ed") if sea else Color("#d2e9d8"),106.0)
+	var wet := _water_shape(bounds)
+	var painted := _brush(3,wet,2.0,bounds.position.x*0.04,Color("#aed3e9") if sea else Color("#d2e9d8"),116.0)
+	if not painted: _r(wet.intersection(PLAY),"#3a8093" if not sea else "#327a98")
 	for i in range(23 if painted else 36):
 		var x := bounds.position.x + posmod(i*67, maxi(1,int(bounds.size.x)-16))
 		var y := bounds.position.y + posmod(i*83,int(bounds.size.y)-6)
@@ -467,12 +552,17 @@ func _water(bounds: Rect2, sea := false, bank := true) -> void:
 		# outer bank corners, leaving every approach to a fishing spot free.
 		for n in range(0, max(1,int(bounds.size.x/78.0))):
 			var p := Vector2(bounds.position.x+17+n*78.0,bounds.end.y-1)
-			_object(13,p,Vector2(29,23),Color("#dce8cd"))
+			_object(13,p,Vector2(24+float(n%3)*4,18+float(n%4)*3),Color("#dce8cd"))
+		# Tiny stones, light-colored silt and bank reeds soften the seam.
+		for n in range(maxi(1,int(bounds.size.x/47.0))):
+			var p := Vector2(bounds.position.x+15+n*47.0,bounds.position.y+3+sin(float(n))*2.0)
+			if PLAY.grow(-10.0).has_point(p):
+				_object(7,p,Vector2(14+float(n%3)*3,10+float(n%3)*2),Color("#e3d7c1"))
 
 func _house(b: Rect2, index: int) -> void:
-	var foundation := Rect2(b.position+Vector2(0,4),b.size)
-	_r(foundation,"#9a987e")
-	_tile(5,foundation,88.0)
+	var foundation := Rect2(b.position+Vector2(-3,9),b.size+Vector2(6,-1))
+	if not _brush(5,foundation,4.0,b.position.x*0.04,Color("#e1d7bd"),101.0):
+		_r(foundation,"#b5aa8b")
 	_ellipse_shadow(Vector2(b.get_center().x,b.end.y),b.size.x+12.0,18.0)
 	if _object(index,Vector2(b.get_center().x,b.end.y+1.0),Vector2(b.size.x+8.0,b.end.y - maxf(49.0,b.position.y-25.0)+3.0)):
 		return
@@ -491,8 +581,8 @@ func _house(b: Rect2, index: int) -> void:
 
 func _pine(p: Vector2, kind: int) -> void:
 	var index := 4 if kind%4!=0 else 5
-	var height := 40.0+float(posmod(kind*7,18))
-	var width := 30.0+float(posmod(kind*11,20))
+	var height := 34.0+float(posmod(kind*7,30))
+	var width := 28.0+float(posmod(kind*11,26))
 	var tint := _season_tint(4)
 	if index == 5 and _farm.season_name() == "Autumn":
 		tint = Color("#f8ca92")
@@ -507,20 +597,41 @@ func _pine(p: Vector2, kind: int) -> void:
 		_r(Rect2(p+Vector2(-hw,y),Vector2(hw*2+1,9)),["#2b5b49","#39795a","#47865f","#376b55"][i])
 		_r(Rect2(p+Vector2(-hw+1,y),Vector2(hw+2,2)),"#a0b97e" if kind%3==0 else "#6a9b7a")
 
+# A grove is generated once, placed by minimum-distance sampling and sorted
+# back to front. Existing blocker footprints still determine traversability.
+func _grove(b: Rect2, rocky: bool) -> Array:
+	var key := str([id,b,rocky])
+	if _grove_cache.has(key): return _grove_cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(b.position.x)*173+int(b.position.y)*421+937
+	var result: Array = []
+	var count := maxi(3,roundi(b.get_area()/(1140.0 if rocky else 810.0)))
+	var padding := minf(19.0,b.size.x*0.16)
+	for n in range(count*12):
+		var p := Vector2(rng.randf_range(b.position.x+padding,b.end.x-padding),rng.randf_range(b.position.y+22.0,b.end.y-3.0))
+		var roomy := true
+		for entry in result:
+			if Vector2(entry[0]).distance_to(p)<(27.0 if rocky else 18.0):
+				roomy = false
+				break
+		if not roomy: continue
+		result.append([p,rng.randi_range(1,10000)])
+		if result.size()>=count: break
+	result.sort_custom(func(a,b): return a[0].y<b[0].y)
+	_grove_cache[key] = result
+	return result
+
 func _rock(b: Rect2, index: int) -> void:
-	_r(b,"#747f76")
-	var textured := _tile(6,b,104.0)
+	var textured := _brush(6,b.grow(3.0),5.0,index*0.02,_season_tint(6),120.0)
+	if not textured: _r(b,"#747f76")
 	if textured:
-		for row in range(maxi(1,int(b.size.y/29.0))):
-			for col in range(maxi(1,int(b.size.x/40.0))):
-				var p := b.position+Vector2(20+col*40.0+float(row%2)*5.0,28+row*28.0)
-				p.x = minf(p.x,b.end.x-15)
-				p.y = minf(p.y,b.end.y-2)
-				var height := float(27+posmod(index+col*7+row*13,16))
-				var width := float(33+posmod(index+col*17+row*9,13))
-				_ellipse_shadow(p,width*0.84,11)
-				_object(7,p,Vector2(width,height),Color("#d3d6c5").lerp(Color.WHITE,float(posmod(col*7+row*3,5))/9.0))
-		draw_rect(Rect2(b.position.x+5,b.end.y-5,b.size.x-10,5),Color("#35463e30"))
+		for entry in _grove(b,true):
+			var p: Vector2 = entry[0]
+			var pattern: int = entry[1]
+			var height := float(22+posmod(pattern*7,26))
+			var width := float(27+posmod(pattern*17,26))
+			_ellipse_shadow(p,width*0.84,11)
+			_object(7,p,Vector2(width,height),Color("#c1c7bc").lerp(Color.WHITE,float(posmod(pattern*3,11))/11.0))
 		return
 	_r(Rect2(b.position+Vector2(3,7),b.size-Vector2(3,4)),"#5d665f")
 	for y in range(int(b.position.y),int(b.end.y)-5,7):
@@ -530,8 +641,9 @@ func _rock(b: Rect2, index: int) -> void:
 		_r(Rect2(b.position.x+4+posmod(n*47,int(b.size.x)-10),b.position.y+4+posmod(n*23,int(b.size.y)-8),8,2),"#c1c3ac")
 
 func _field(b: Rect2) -> void:
-	_box(b,"#8c684e","#d3ba88")
-	var painted := _tile(2,b.grow(-1.0),94.0)
+	_brush(5,b.grow(4.0),3.0,b.position.x*0.03,Color("#cfc8a1"),112.0)
+	var painted := _brush(2,b.grow(-1.0),2.5,b.position.x*0.03,_season_tint(2),112.0)
+	if not painted: _box(b,"#8c684e","#d3ba88")
 	var season: String = _farm.season_name()
 	var crop_index: int = 14 if int(b.position.x)%2==0 else 15
 	if season == "Summer":
@@ -555,7 +667,8 @@ func _field(b: Rect2) -> void:
 func _person(p: Vector2, role: int, player := false) -> void:
 	var index: int = [3,11,7,15][role%4] if id=="village" else NPC_ART.get(id,15)
 	_ellipse_shadow(p,19,7)
-	if not player and Art.sprite(self,"characters",index,Rect2(p-Vector2(16,37),Vector2(32,37)),Color.WHITE,true):
+	var breathe := 37.0+sin(_clock*2.1+p.x*0.07)*0.45
+	if not player and Art.sprite(self,"characters",index,Rect2(p-Vector2(16,breathe),Vector2(32,breathe)),Color.WHITE,true):
 		return
 	var swing := roundi(sin(step_phase)*2.0) if player else 0
 	var color: String = ["#d7b474","#ae7073","#73aa99","#6d88a9"][role%4]
@@ -571,7 +684,7 @@ func _person(p: Vector2, role: int, player := false) -> void:
 func _ground(palette: Array) -> void:
 	_r(PLAY,palette[0])
 	var kind: int = GROUND_ART[id]
-	if not _tile(kind,PLAY,128.0 if kind==6 else 96.0):
+	if not _tile(kind,PLAY,145.0 if kind==6 else 121.0):
 		for y in range(57,298,16):
 			for x in range(28,614,16):
 				var mix := posmod(x*37+y*43+x*y,23)
@@ -581,24 +694,97 @@ func _ground(palette: Array) -> void:
 	# their proper materials.
 	if _farm.season_name()=="Winter" and kind in [0,4,7]:
 		draw_rect(PLAY,Color(0.89,0.93,0.92,0.37))
+	# A mix of the original grass, flowers, sand and shaded forest wash.
+	# Blend rather than place crisp rectangles over the landscape.
+	for patch in GROUND_PATCHES[id]:
+		var patch_kind: int = patch[0]
+		var patch_rect: Rect2 = patch[1]
+		var phase := patch_rect.position.x*0.021+patch_rect.position.y*0.015
+		# Three transparent ink washes give each patch a soft tonal rim.
+		# Matching UV phases keep the layers from becoming noisy.
+		for depth in range(3):
+			var inset := minf(float(depth)*5.0,minf(patch_rect.size.x,patch_rect.size.y)*0.16)
+			var alpha: float = [0.17,0.25,0.42][depth] if patch_kind==5 else [0.12,0.18,0.21][depth]
+			_brush(patch_kind,patch_rect.grow(-inset),12.0,phase,Color(_season_tint(patch_kind),alpha),132.0)
+	# Painting the shoulder and trail separately hides squared join lines.
+	# The shoulder is the same earth at lower opacity, and is cosmetic.
 	for path in PATHS[id]:
 		var p: Rect2 = path
-		_r(p,palette[2])
-		_tile(1,p,118.0)
-	# Deliberate sparse borders avoid foliage over the actual passage lanes.
-
+		var phase := p.position.x*0.023+p.position.y*0.039
+		_brush(1,p.grow(8.0),8.0,phase,Color(_season_tint(1),0.17),134.0)
+		_brush(1,p.grow(4.0),7.0,phase,Color(_season_tint(1),0.34),134.0)
+	for path in PATHS[id]:
+		var p: Rect2 = path
+		var phase := p.position.x*0.023+p.position.y*0.039
+		if not _brush(1,p,6.0,phase,_season_tint(1),134.0):
+			_r(p,palette[2])
 	for entry in DECORATIONS[id]:
 		_object(entry[0],entry[1],entry[2],_season_tint(0))
 
-func _tag(p: Vector2, text: String, width := 96.0) -> void:
-	var measured := _font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x+18.0
-	width = clampf(maxf(width,measured),50.0,147.0)
-	var center := clampf(p.x,6.0+width*0.5,634.0-width*0.5)
-	var y := clampf(p.y,66.0,298.0)
-	var plate := Rect2(center-width*0.5,y-15,width,15)
-	_r(Rect2(plate.position+Vector2(1,2),plate.size),"#142d2e88")
-	_box(plate,"#223d37ed","#c5b98a")
-	_t(text,Vector2(center-width*0.5,y-4),width,10,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+func _foliage_clear(p: Vector2) -> bool:
+	for b in BLOCKERS[id]:
+		if b.grow(12.0).has_point(p): return false
+	for path in PATHS[id]:
+		if path.grow(12.0).has_point(p): return false
+	for gate in GATES[id]:
+		if Vector2(gate[1]).distance_to(p)<45.0: return false
+	if NPC.has(id) and Vector2(NPC[id][1]).distance_to(p)<42.0: return false
+	if FISHING.has(id) and Vector2(FISHING[id]).distance_to(p)<34.0: return false
+	for entry in DECORATIONS[id]:
+		if Vector2(entry[1]).distance_to(p)<33.0: return false
+	if id=="village":
+		for station in SHOPS:
+			if Vector2(station[1]).distance_to(p)<45.0: return false
+	if id=="range" and MINE.distance_to(p)<39.0: return false
+	return true
+
+func _scatter_foliage() -> void:
+	# Seeded, sparse, ground-level decoration never blocks a station or lane.
+	# Only tiny tufts are added in walkable areas, with no phantom collision.
+	if not _foliage_cache.has(id):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 18371+IDS.find(id)*271
+		var extra: Array = []
+		for n in range(55):
+			var p := Vector2(rng.randf_range(35.0,605.0),rng.randf_range(78.0,291.0))
+			if not _foliage_clear(p): continue
+			var too_close := false
+			for prior in extra:
+				if Vector2(prior[1]).distance_to(p)<36.0: too_close = true
+			if too_close: continue
+			var index := 13 if id in ["creek","meadow","reservoir"] else 12
+			if id in ["range","coast"] and n%3!=0: index = 7
+			var width := rng.randf_range(12.0,25.0)
+			var height := width*rng.randf_range(0.58,0.76)
+			extra.append([index,p,Vector2(width,height)])
+			if extra.size()>=12: break
+		_foliage_cache[id] = extra
+	for entry in _foliage_cache[id]:
+		_object(entry[0],entry[1],entry[2],_season_tint(0))
+
+func _tag(p: Vector2, text: String, width := 74.0, focused := false) -> void:
+	var pixels := 10 if focused else 9
+	var measured := _font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x+12.0
+	width = clampf(maxf(minf(width,95.0),measured),35.0,147.0)
+	var center := clampf(p.x,25.0+width*0.5,615.0-width*0.5)
+	var y := clampf(p.y,69.0,297.0)
+	var plate := Rect2(center-width*0.5,y-13,width,13)
+	_r(Rect2(plate.position+Vector2(1,2),plate.size),"#182f2480")
+	_box(plate,"#e8d4a8f5" if not focused else "#244839f7","#9d815b" if not focused else "#efd78b")
+	_t(text,Vector2(center-width*0.5,y-3),width,pixels,CREAM if focused else Color("#3b4531"),HORIZONTAL_ALIGNMENT_CENTER)
+
+func _waymarker(gate: Array) -> void:
+	var p: Vector2 = gate[1]
+	var active := _near(p)
+	# Small trail marker, legible by shape and text even without an open prompt.
+	var arrow := (p-PLAY.get_center()).normalized()
+	var radius := 8.0 if active else 6.5
+	_ellipse_shadow(p+Vector2(0,2),18.0,8.0)
+	draw_circle(p,radius+2.0,Color("#2c4239c9"),true,-1.0,true)
+	draw_circle(p,radius+1.0,GOLD if active else Color("#cebb89"),false,1.0,true)
+	draw_colored_polygon(PackedVector2Array([p+arrow*radius,p-arrow*radius*0.72+arrow.orthogonal()*radius*0.69,p-arrow*radius*0.72-arrow.orthogonal()*radius*0.69]),GOLD if active else Color("#ecd9a5"))
+	var offset := Vector2(0,24) if p.x<100 or p.x>540 else Vector2(-45,6)
+	_tag(p+offset,gate[2],42,active)
 
 func _draw() -> void:
 	if not _active or id.is_empty():
@@ -616,6 +802,7 @@ func _draw() -> void:
 			palette[1] = "#a7c372"
 	_r(Rect2(0,0,640,360),"#243831")
 	_ground(palette)
+	_scatter_foliage()
 	# Draw the connected meadow river banks in a separate pass; a sand
 	# border must not cross over the water of the adjacent section.
 	if id=="meadow":
@@ -630,11 +817,9 @@ func _draw() -> void:
 		elif id in ["westfield","plain"]:
 			_field(b)
 		elif id=="backmountain":
-			_tile(4,b,84.0)
-			for y in range(int(b.position.y)+24,int(b.end.y)-4,25):
-				var row_offset := posmod(y*3,9)
-				for x in range(int(b.position.x)+13+row_offset,int(b.end.x)-7,30):
-					_pine(Vector2(x+posmod(x+y,4),y+posmod(x*7,5)),x+y)
+			_brush(4,b.grow(2.0),6.0,b.position.x*0.03,_season_tint(4),105.0)
+			for entry in _grove(b,false):
+				_pine(entry[0],entry[1])
 		else:
 			_rock(b,int(b.position.x))
 		obstacle_index += 1
@@ -661,38 +846,38 @@ func _draw() -> void:
 		_person(Vector2(318,137),3)
 		_person(Vector2(488,137),2)
 		for shop in SHOPS:
-			if shop[2]!="market": _tag(shop[1]+Vector2(0,-39),shop[0],84)
+			if shop[2]!="market":
+				_tag(shop[1]+Vector2(0,-43),shop[0],62,_near(shop[1]))
 		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
 		_ellipse_shadow(Vector2(463,237),78,15)
 		if not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
 			_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
 			_r(Rect2(440,227,46,10),"#806747")
 		if market_day(): _person(Vector2(463,244),0)
-		else: _tag(Vector2(463,262),"오늘은 휴장",70)
-		_tag(Vector2(463,181),"중앙시장 오일장",85)
+		_tag(Vector2(463,183),"오일장 · 열림" if market_day() else "오일장 · 휴장",70,_near(SHOPS[3][1]))
 	if id=="range":
 		_ellipse_shadow(MINE,64,14)
 		if not _object(11,MINE+Vector2(0,2),Vector2(63,70)):
 			_box(Rect2(MINE-Vector2(20,36),Vector2(40,38)),"#3f4948","#a6aea1")
 			_r(Rect2(MINE-Vector2(12,27),Vector2(24,29)),"#172b31")
-		_tag(MINE-Vector2(0,39),"산중 광산",80)
+		_tag(MINE-Vector2(0,45),"산중 광산",64,_near(MINE))
 	if FISHING.has(id):
 		var p: Vector2 = FISHING[id]
-		_r(Rect2(p-Vector2(10,4),Vector2(20,8)),"#bd9a63")
-		_tag(p-Vector2(0,4),"민물 낚시",76)
+		_ellipse_shadow(p+Vector2(0,2),30,9)
+		var pier := Rect2(p-Vector2(11,4),Vector2(22,9))
+		_box(pier,"#b9915d","#786348")
+		for x in range(int(pier.position.x)+4,int(pier.end.x)-1,5):
+			draw_line(Vector2(x,pier.position.y+1),Vector2(x,pier.end.y-1),Color("#8c6a47"),0.8)
+		_tag(p-Vector2(0,5),"민물 낚시",63,_near(p))
 	if NPC.has(id):
-		_person(NPC[id][1],0 if id=="village" else 2)
-		var plaque: Vector2 = NPC[id][1]-Vector2(24 if id=="range" else 0,38)
-		_tag(plaque,NPC[id][0],65)
+		var npc_point: Vector2 = NPC[id][1]
+		_person(npc_point,0 if id=="village" else 2)
+		# Names appear only nearby; the footer shows the exact interaction on E.
+		if avatar.distance_to(npc_point)<94.0:
+			var plaque := npc_point-Vector2(24 if id=="range" else 0,39)
+			_tag(plaque,NPC[id][0],50,_near(npc_point))
 	for gate in GATES[id]:
-		var p: Vector2 = gate[1]
-		_box(Rect2(p-Vector2(10,10),Vector2(20,20)),"#a7986b","#f4e6a4")
-		var arrow := (p-PLAY.get_center()).normalized()
-		draw_colored_polygon(PackedVector2Array([p+arrow*7,p-arrow*5+arrow.orthogonal()*5,p-arrow*5-arrow.orthogonal()*5]),GOLD)
-		# At side gates, signs sit below the arrow; at the top and bottom
-		# they sit to the left, outside the character silhouette.
-		var plaque_offset := Vector2(0,28) if p.x<100 or p.x>540 else Vector2(-64,5)
-		_tag(p+plaque_offset,gate[2],51)
+		_waymarker(gate)
 	if pet_position.y < avatar.y:
 		_draw_pet()
 	Actor.draw_actor(self,avatar.round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))
@@ -701,13 +886,19 @@ func _draw() -> void:
 	var darkness: float = Light.darkness(_farm.day,_farm.minute_of_day)
 	if darkness>0.0:
 		draw_rect(PLAY,Color(0.12,0.21,0.38,darkness*0.23))
-	_box(Rect2(10,7,620,39),"#1c332c","#78926e")
-	_t(TITLES[id],Vector2(22,23),190,17)
-	_t("산골 둘레길",Vector2(22,39),170,10,Color("#9fc6ac"))
-	_t("%s · %s원  ·  기력 %d" % [_farm.time_text(),_farm.coins,_farm.vitals.stamina],Vector2(285,30),331,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	_box(Rect2(10,304,620,48),"#203b33","#78926e")
-	_t(hint(),Vector2(22,320),596,11,GOLD)
-	_t(message,Vector2(22,338),596,12,CREAM)
+	# Shared palette with quieter chrome. Show only actionable information.
+	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
+	_t(TITLES[id],Vector2(22,28),245,17)
+	_t("%s · %s원  ·  기력 %d" % [_farm.time_text(),_farm.coins,_farm.vitals.stamina],Vector2(276,28),341,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
+	_box(Rect2(10,304,620,48),"#203b33","#788e70")
+	if hint().begins_with("E"):
+		_box(Rect2(21,312,18,15),"#ad9361","#d3bf8a")
+		_t("E",Vector2(21,323),18,10,Color("#273b31"),HORIZONTAL_ALIGNMENT_CENTER)
+		_t(hint().substr(1).strip_edges(),Vector2(46,323),572,11,GOLD)
+	else:
+		_t(hint(),Vector2(22,323),596,10,Color("#d0dec5"))
+	_t(message,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()
 

@@ -11,16 +11,23 @@ signal toast_requested(message: String)
 
 const GameState = preload("res://scripts/game_state.gd")
 const HomesteadProgress = preload("res://scripts/homestead_progress.gd")
-# Warm paper, charcoal roof tile, jade lacquer, and red clay accents.
-const CREAM := Color("#f7e8ca")
-const MUTED := Color("#ccd5c6")
-const GOLD := Color("#f0cc85")
-const DARK := Color("#293b42")
-const PANEL := Color("#344c50")
-const EDGE := Color("#68877f")
-const JADE := Color("#a0ca8d")
-const RED_CLAY := Color("#df8c7b")
-const WATER_BLUE := Color("#8fbddd")
+const Art = preload("res://scripts/minhwa_art.gd")
+const CROP_ART := ["potato","corn","buckwheat","carrot","springbell","honeybean","ember_pumpkin","frostleaf","moonroot","tomato","cucumber","pepper","lettuce","zucchini"]
+const ANIMAL_ART := {7:0,12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
+const FISH_ART := ["fish_minnow","fish_pale_chub","fish_dark_chub","fish_shiner","fish_gudgeon","fish_mountain_trout"]
+# Rice paper and jade lacquer. Ink values have comfortable contrast on paper;
+# bright text is reserved for the dark binding and active buttons.
+const CREAM := Color("#322f26")
+const MUTED := Color("#625b48")
+const GOLD := Color("#86612e")
+const DARK := Color("#27473d")
+const PAPER := Color("#efe2c6")
+const PANEL := Color("#f9eed6")
+const EDGE := Color("#c8b68f")
+const LIGHT_INK := Color("#fff5d9")
+const JADE := Color("#326d51")
+const RED_CLAY := Color("#a74438")
+const WATER_BLUE := Color("#356d88")
 const Vitals = preload("res://scripts/player_vitals.gd")
 const ITEMS := {
 	"copper":"구리", "iron":"철", "quartz":"석영", "prism":"무지개 결정",
@@ -65,57 +72,88 @@ func _ready() -> void:
 	var t := Theme.new()
 	t.default_font = system_font
 	t.default_font_size = 12
+	# Quantity fields and scroll bars are part of the same paper palette.
+	for state in ["normal", "read_only"]:
+		t.set_stylebox(state, "LineEdit", _style(PAPER, EDGE, 4))
+	t.set_stylebox("focus", "LineEdit", _style(Color(0,0,0,0), JADE, 4))
+	t.set_color("font_color", "LineEdit", CREAM)
+	t.set_color("font_uneditable_color", "LineEdit", MUTED)
+	t.set_color("font_selected_color", "LineEdit", LIGHT_INK)
+	t.set_color("selection_color", "LineEdit", JADE)
+	t.set_color("caret_color", "LineEdit", CREAM)
+	t.set_stylebox("scroll", "VScrollBar", _scroll_style(Color("#dfcda6"), Color("#cdbb94")))
+	t.set_stylebox("grabber", "VScrollBar", _scroll_style(Color("#648672"), Color("#527562")))
+	t.set_stylebox("grabber_highlight", "VScrollBar", _scroll_style(JADE, JADE))
+	t.set_stylebox("grabber_pressed", "VScrollBar", _scroll_style(DARK, DARK))
 	theme = t
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.08, 0.11, 0.82)
+	dim.color = Color(0.035, 0.075, 0.055, 0.72)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	var frame := Panel.new()
 	frame.position = Vector2(18, 12)
 	frame.size = Vector2(604, 336)
-	frame.add_theme_stylebox_override("panel", _style(DARK, Color("#bea87a"), 5))
+	var binding := _style(PAPER, Color("#9f8660"), 8)
+	binding.set_border_width_all(2)
+	binding.shadow_color = Color(0.04,0.08,0.06,0.6)
+	binding.shadow_size = 8
+	binding.shadow_offset = Vector2(0,4)
+	frame.add_theme_stylebox_override("panel", binding)
 	add_child(frame)
-	# A narrow original roof-beam treatment, with local material colours.
-	# Ignore mouse input so the trim never obstructs navigation.
-	for i in range(4):
-		var trim := ColorRect.new()
-		trim.color = [Color("#be7357"), Color("#e5be74"), Color("#6eab91"), Color("#536a7c")][i]
-		trim.position = Vector2(8 + i * 147.0, 2)
-		trim.size = Vector2(147, 4)
-		trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_child(trim)
-	_place_label(frame, Vector2(16, 10), Vector2(430, 27), "LittleVillage  |  산골마을 농사 수첩", 20, CREAM)
-	_summary = _place_label(frame, Vector2(17, 40), Vector2(500, 20), "", 11, MUTED)
+	# Continuous ink-coloured binding with a narrow cinnabar bookmark.
+	var header := Panel.new()
+	header.position = Vector2(2, 2)
+	header.size = Vector2(600, 48)
+	var head_style := _style(DARK, DARK, 6)
+	head_style.corner_radius_bottom_left = 0
+	head_style.corner_radius_bottom_right = 0
+	header.add_theme_stylebox_override("panel", head_style)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(header)
+	_rect_marker(frame, Vector2(14,7), Vector2(4,34), Color("#b96c50"))
+	_place_label(frame, Vector2(25, 5), Vector2(440, 25), "산골마을 농사 수첩", 19, LIGHT_INK)
+	_summary = _place_label(frame, Vector2(26, 31), Vector2(440, 16), "", 11, Color("#e8d7aa"))
 	var close := _button("닫기  [J / Esc]", Vector2(116, 28))
-	close.position = Vector2(470, 12)
+	close.position = Vector2(470, 10)
 	close.pressed.connect(func(): resume_requested.emit())
 	frame.add_child(close)
 	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(16, 68)
-	tabs.size = Vector2(572, 30)
+	tabs.position = Vector2(16, 56)
+	tabs.size = Vector2(572, 29)
 	tabs.add_theme_constant_override("separation", 3)
 	frame.add_child(tabs)
 	for i in range(TABS.size()):
 		var tab := _button(TABS[i], Vector2(56, 29))
+		_tab_style(tab)
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_page.bind(i))
 		tabs.add_child(tab)
 		_tab_buttons.append(tab)
+	_rect_marker(frame, Vector2(16,90), Vector2(572,1), EDGE)
 	_scroll = ScrollContainer.new()
-	_scroll.position = Vector2(16, 107)
-	_scroll.size = Vector2(572, 192)
+	_scroll.position = Vector2(16, 97)
+	_scroll.size = Vector2(572, 207)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	frame.add_child(_scroll)
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("separation", 6)
+	_content.add_theme_constant_override("separation", 5)
 	_scroll.add_child(_content)
-	_notice = _place_label(frame, Vector2(16, 304), Vector2(572, 26), "농장 수첩을 열면 시간이 잠시 멈춥니다.", 11, GOLD)
+	_rect_marker(frame, Vector2(16,308), Vector2(572,1), EDGE)
+	_notice = _place_label(frame, Vector2(17, 312), Vector2(570, 19), "농장 수첩을 열면 시간이 잠시 멈춥니다.", 11, GOLD)
 	_notice.clip_text = true
 	hide()
+
+func _rect_marker(parent: Control, at: Vector2, extent: Vector2, color: Color) -> void:
+	var r := ColorRect.new()
+	r.color = color
+	r.position = at
+	r.size = extent
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(r)
 
 func _style(bg: Color, border: Color, radius: int) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -129,20 +167,41 @@ func _style(bg: Color, border: Color, radius: int) -> StyleBoxFlat:
 	s.content_margin_bottom = 4
 	return s
 
+func _scroll_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var s := _style(bg, border, 4)
+	# A compact track leaves room for text while keeping a generous hit area.
+	s.content_margin_left = 5
+	s.content_margin_right = 5
+	s.content_margin_top = 2
+	s.content_margin_bottom = 2
+	return s
+
 func _button(caption: String, minimum: Vector2) -> Button:
 	var b := Button.new()
 	b.text = caption
 	b.custom_minimum_size = minimum
-	b.add_theme_color_override("font_color", CREAM)
-	b.add_theme_color_override("font_pressed_color", Color("#21352a"))
-	b.add_theme_color_override("font_hover_color", CREAM)
-	b.add_theme_color_override("font_disabled_color", Color("#7e9a83"))
-	b.add_theme_stylebox_override("normal", _style(Color("#39575a"), EDGE, 5))
-	b.add_theme_stylebox_override("hover", _style(Color("#4d716d"), GOLD, 5))
-	b.add_theme_stylebox_override("pressed", _style(Color("#d8ba76"), GOLD, 5))
-	b.add_theme_stylebox_override("disabled", _style(Color("#304346"), Color("#536b6b"), 5))
-	b.add_theme_stylebox_override("focus", _style(Color("#00000000"), GOLD, 5))
+	b.add_theme_color_override("font_color", LIGHT_INK)
+	b.add_theme_color_override("font_pressed_color", LIGHT_INK)
+	b.add_theme_color_override("font_hover_color", LIGHT_INK)
+	b.add_theme_color_override("font_focus_color", LIGHT_INK)
+	b.add_theme_color_override("font_disabled_color", Color("#746b56"))
+	b.add_theme_stylebox_override("normal", _style(Color("#436c57"), Color("#365442"), 5))
+	b.add_theme_stylebox_override("hover", _style(Color("#517e62"), Color("#284939"), 5))
+	b.add_theme_stylebox_override("pressed", _style(Color("#294d3c"), Color("#284939"), 5))
+	b.add_theme_stylebox_override("disabled", _style(Color("#dfd4b8"), Color("#beae88"), 5))
+	var focus := _style(Color(0,0,0,0), Color("#bd743d"), 5)
+	focus.set_border_width_all(2)
+	b.add_theme_stylebox_override("focus", focus)
 	return b
+
+func _tab_style(b: Button) -> void:
+	b.add_theme_color_override("font_color", CREAM)
+	b.add_theme_color_override("font_hover_color", CREAM)
+	b.add_theme_color_override("font_focus_color", CREAM)
+	b.add_theme_color_override("font_pressed_color", LIGHT_INK)
+	b.add_theme_stylebox_override("normal", _style(Color("#e3d3ac"), Color("#c8b68f"), 5))
+	b.add_theme_stylebox_override("hover", _style(Color("#f9edd3"), Color("#9d865d"), 5))
+	b.add_theme_stylebox_override("pressed", _style(DARK, DARK, 5))
 
 func _place_label(parent: Control, at: Vector2, extent: Vector2, value: String, font_size: int, color: Color) -> Label:
 	var l := _label(value, font_size, color)
@@ -228,9 +287,20 @@ func _show_page(index: int) -> void:
 	_scroll.scroll_vertical = 0
 
 func _section(value: String) -> void:
-	var l := _label(value, 14, GOLD)
-	l.custom_minimum_size.y = 23
-	_content.add_child(l)
+	var band := HBoxContainer.new()
+	band.add_theme_constant_override("separation", 7)
+	band.custom_minimum_size.y = 23
+	_content.add_child(band)
+	var accent := ColorRect.new()
+	accent.color = JADE
+	accent.custom_minimum_size = Vector2(3,17)
+	accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.add_child(accent)
+	var l := _label(value, 14, JADE)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	band.add_child(l)
 
 func _paragraph(value: String) -> void:
 	var l := _label(value, 12, MUTED)
@@ -253,7 +323,40 @@ func _item_name(id: String) -> String:
 		return str(GameState.FOODS[id].label)
 	return ITEMS.get(id, id)
 
-func _row(title: String, details: String, status: String = "", action: Callable = Callable(), enabled: bool = true) -> void:
+func _thumbnail(sheet: String, index: int, side: float, faded: bool = false) -> TextureRect:
+	if index < 0:
+		return null
+	var source := Art.texture(sheet)
+	if source == null:
+		return null
+	var region := Art.source_box(sheet, index)
+	if not region.has_area():
+		return null
+	var atlas := AtlasTexture.new()
+	atlas.atlas = source
+	atlas.region = region
+	atlas.filter_clip = true
+	var picture := TextureRect.new()
+	picture.texture = atlas
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.custom_minimum_size = Vector2(side,side)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if faded:
+		picture.modulate = Color(0.86,0.84,0.76,0.44)
+	return picture
+
+func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
+	for crop in CROP_ART:
+		if crop == id or GameState.CROPS[crop].seed == id:
+			return _thumbnail("crops", CROP_ART.find(crop), side, faded)
+	var fish_index := FISH_ART.find(id)
+	if fish_index >= 0:
+		return _thumbnail("fishes", fish_index, side, faded)
+	return null
+
+func _row(title: String, details: String, status: String = "", action: Callable = Callable(), enabled: bool = true, picture: TextureRect = null) -> void:
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -261,6 +364,8 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	box.add_child(h)
+	if picture != null:
+		h.add_child(picture)
 	var labels := VBoxContainer.new()
 	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	labels.add_theme_constant_override("separation", 2)
@@ -280,7 +385,10 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 			b.pressed.connect(action)
 			h.add_child(b)
 		else:
-			var right := _label(status, 12, GOLD)
+			var color := JADE if status in ["수확 가능", "받음", "발견", "사용 중"] else GOLD
+			if status in ["급수 필요", "먹이 필요", "우리 미건설", "파종 불가"]:
+				color = RED_CLAY
+			var right := _label(status, 12, color)
 			right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			right.custom_minimum_size.x = 82
@@ -396,7 +504,7 @@ func _vital_bar(parent: HBoxContainer, caption: String, current: int, maximum: i
 	bar.max_value = float(maximum)
 	bar.value = float(current)
 	var base := StyleBoxFlat.new()
-	base.bg_color = Color("#202e32")
+	base.bg_color = Color("#dac8a1")
 	base.set_corner_radius_all(3)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
@@ -430,10 +538,10 @@ func _skill_card(skill: String) -> void:
 	bar.max_value = float(threshold if threshold > 0 else maxi(xp, 1))
 	bar.value = float(xp)
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color("#172c23")
+	back.bg_color = Color("#dac8a1")
 	back.set_corner_radius_all(3)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#bbd38b") if level < 5 else GOLD
+	fill.bg_color = JADE if level < 5 else GOLD
 	fill.set_corner_radius_all(3)
 	bar.add_theme_stylebox_override("background", back)
 	bar.add_theme_stylebox_override("fill", fill)
@@ -457,13 +565,13 @@ func _inventory() -> void:
 	for id in catalog:
 		var food: Dictionary = catalog[id]
 		var stock: int = _state.item_count(id)
-		# Recipes have their own list. Keep the bag accessible
-		# without scrolling past every dish the player has yet to cook.
-		if stock == 0 and GameState.Kitchen.RECIPES.has(id):
+		# Keep quick eating accessible: only show foods that can actually
+		# be found in the bag, not a long list of empty recipe/crop rows.
+		if stock == 0:
 			continue
 		var can_eat: bool = stock > 0 and _food_helpful(food)
 		var action := "먹기" if can_eat else ("회복 불필요" if stock > 0 else "없음")
-		_row("%s  ×%d" % [food.label, stock], "기력 +%d · 체력 +%d · 마나 +%d" % [int(food.stamina), int(food.health), int(food.mana)], action, _eat_food.bind(str(id), _page_generation), can_eat)
+		_row("%s  ×%d" % [food.label, stock], "기력 +%d · 체력 +%d · 마나 +%d" % [int(food.stamina), int(food.health), int(food.mana)], action, _eat_food.bind(str(id), _page_generation), can_eat, _item_thumbnail(str(id), 32.0))
 	_section("보유 물품")
 	var crops: Array[String] = []
 	var seeds: Array[String] = []
@@ -510,9 +618,18 @@ func _inventory_group(title: String, group: Array) -> void:
 		cell.custom_minimum_size = Vector2(168, 32)
 		cell.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 4))
 		row.add_child(cell)
-		var l := _label("%s  ×%d" % [_item_name(id), _state.item_count(id)], 12, CREAM)
+		var stock: int = _state.item_count(id)
+		var item_row := HBoxContainer.new()
+		item_row.add_theme_constant_override("separation", 4)
+		cell.add_child(item_row)
+		var picture := _item_thumbnail(id, 28, stock == 0)
+		if picture != null:
+			item_row.add_child(picture)
+		var l := _label("%s  ×%d" % [_item_name(id), stock], 12, CREAM if stock > 0 else MUTED)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cell.add_child(l)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		item_row.add_child(l)
 	for _i in range((3 - (group.size() % 3)) % 3):
 		var filler := Control.new()
 		filler.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -546,7 +663,7 @@ func _animal_card(target: int) -> void:
 			GameState.CowState.HUNGRY: status = "먹이 필요"
 			GameState.CowState.PROCESSING: status = "%d초 남음" % ceili(GameState.production_real_seconds(_state.animal_timer(target)))
 			GameState.CowState.READY: status = "수확 가능"
-	_row(name, details, status)
+	_row(name, details, status, Callable(), true, _thumbnail("animals", ANIMAL_ART.get(target, -1), 42, not _state.animal_owned(target)))
 
 func _orders() -> void:
 	_section("마을 주문 · 한 번 완료할 수 있는 의뢰")
@@ -751,7 +868,7 @@ func _seed_card(id: String) -> void:
 	var affordable: int = mini(99, mini(int(float(_state.coins) / price), GameState.MAX_ITEM_COUNT - stock)) if is_shop and price > 0 else 0
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _style(Color("#435e56") if selected else PANEL, GOLD if selected else EDGE, 5))
+	panel.add_theme_stylebox_override("panel", _style(Color("#e2ead3") if selected else PANEL, JADE if selected else EDGE, 5))
 	_content.add_child(panel)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 5)
@@ -759,11 +876,15 @@ func _seed_card(id: String) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 7)
 	lines.add_child(h)
-	var badge := ColorRect.new()
-	badge.color = Color(str(crop.color))
-	badge.custom_minimum_size = Vector2(5, 30)
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(badge)
+	var picture := _item_thumbnail(id, 45, not plantable)
+	if picture != null:
+		h.add_child(picture)
+	else:
+		var badge := ColorRect.new()
+		badge.color = Color(str(crop.color))
+		badge.custom_minimum_size = Vector2(5, 30)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(badge)
 	var labels := VBoxContainer.new()
 	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(labels)
@@ -879,7 +1000,8 @@ func _kitchen() -> void:
 		var hours := PackedStringArray()
 		for interval in fish.hours:
 			hours.append("%02d시~%02d시" % [floori(interval[0]/60.0), floori(interval[1]/60.0)])
-		_row(fish.label, "%s  |  %s  |  %s  |  판매가 %d원" % [_seasons_text(fish.seasons), "·".join(skies), ", ".join(hours), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if id in _state.fishing.discovered() else "미발견")
+		var discovered: bool = id in _state.fishing.discovered()
+		_row(fish.label, "%s  |  %s  |  %s  |  판매가 %d원" % [_seasons_text(fish.seasons), "·".join(skies), ", ".join(hours), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if discovered else "미발견", Callable(), true, _thumbnail("fishes", FISH_ART.find(id), 42, not discovered))
 
 func _cook_one(id: String, generation: int) -> void:
 	if not visible or _page != 8 or generation != _page_generation or not _kitchen_allowed:

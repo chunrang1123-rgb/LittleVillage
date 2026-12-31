@@ -3,6 +3,7 @@ signal chosen(id: String)
 signal changed(message: String)
 signal closed
 const Art = preload("res://scripts/guardian_art.gd")
+const Atlas = preload("res://scripts/minhwa_art.gd")
 const Pet = preload("res://scripts/guardian_pet.gd")
 const COLORS := [Color("#87d9cb"),Color("#e3e8e4"),Color("#ffac77"),Color("#acc89f")]
 var farm
@@ -114,13 +115,17 @@ func _draw() -> void:
 		var id: String = Pet.IDS[i]
 		var owned: bool = farm.guardians.has_pet(id)
 		var stage: int = farm.guardians.stage(id) if owned else 0
-		var p := Vector2(107+i*142,146)
+		var p := Vector2(107+i*142,159)
 		draw_circle(p-Vector2(0,17),29,Color(COLORS[i],0.13))
-		if portraits != null and stage == 0:
+		if Atlas.texture("spirits") == null and portraits != null and stage == 0:
 			var source: Rect2 = [Rect2(45,560,410,335),Rect2(452,556,395,335),Rect2(818,535,420,340),Rect2(1230,566,410,335)][i]
 			draw_texture_rect_region(portraits,Rect2(45+i*142,89,125,77),source)
 		else:
-			Art.draw_pet(self,p,id,stage,phase+i,1,1.75)
+			Art.draw_pet(self,p,id,stage,phase+i,1,1.58)
+			if owned:
+				var ratio := 1.0 if stage==2 else clampf(float(farm.guardians.xp(id))/maxf(1.0,float(farm.guardians.next_xp(id))),0.0,1.0)
+				draw_rect(Rect2(card.position+Vector2(12,80),Vector2(111,3)),Color("#102b29"))
+				draw_rect(Rect2(card.position+Vector2(12,80),Vector2(111*ratio,3)),COLORS[i])
 		if not owned and not initial: draw_rect(Rect2(p-Vector2(37,43),Vector2(74,48)),Color("#172d3055"))
 	var f: Font = heading.get_theme_font("font") if heading else ThemeDB.fallback_font
 	var caption := "%s와 시작하기  Enter" % Pet.SPECS[Pet.IDS[index]].name if initial else "동행하기  Enter"

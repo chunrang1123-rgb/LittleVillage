@@ -9,7 +9,7 @@ func _initialize() -> void:
 			printerr("FAIL missing art ",sheet)
 			failures += 1
 			continue
-		if sheet == "fishing":
+		if sheet in ["fishing","cavern"]:
 			if texture.get_width() < 1000: failures += 1
 			continue
 		var seen := {}

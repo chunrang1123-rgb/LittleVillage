@@ -5,11 +5,11 @@ signal resolved(outcome:int)
 signal cancelled
 enum Stage {READY,WAIT,BITE,REEL,RESULT}
 const Minhwa = preload("res://scripts/minhwa_art.gd")
-const INK:=Color("#152c39")
+const INK:=Color("#19322f")
 const CREAM:=Color("#f9eacb")
 const GOLD:=Color("#ffcf86")
 const MINT:=Color("#9de1c8")
-const BLUE:=Color("#224d63")
+const BLUE:=Color("#385b50")
 const SPEED:=Rect2(443,12,86,28)
 const EXIT:=Rect2(535,12,92,28)
 const ACTION:=Rect2(338,293,289,36)
@@ -242,25 +242,27 @@ func _refresh()->void:
 	else:
 		match stage:
 			Stage.READY:
-				_state.text="01   낚싯대 준비"
+				_state.text="낚싯대 준비"
 				_tip.text="낚싯대를 던져 입질을 기다리세요."
 				_button.text="던지기"
 			Stage.WAIT:
-				_state.text="02   찌를 살피세요"
+				_state.text="찌를 살피세요"
 				_tip.text="아직 기다리는 중… 찌가 물속으로 쑥 내려가면 당기세요!"
 				_button.text="입질 기다리기"
 			Stage.BITE:
-				_state.text="03   입질이다!"
+				_state.text="입질이다!"
 				_tip.text="지금! 찌가 잠겼을 때 재빨리 낚아채세요."
+				_range.text="입질 반응 시간   %.1f초" % maxf(0.0,hook_time-elapsed)
 				_button.text="당기기!"
 			Stage.REEL:
-				_state.text="04   릴 감기"
+				_state.text="릴 감기"
 				_tip.text="누르고 감기 · 장력이 높으면 손 떼기" if tension<0.8 else "위험! 지금 손을 떼면 장력이 떨어져요."
 				_button.text="손 떼기 · 장력 완화" if held else "누르고 있기 · 릴 감기"
 			Stage.RESULT:
-				_state.text="05   낚시 성공" if outcome==1 else "05   놓쳤어요"
+				_state.text="낚시 성공" if outcome==1 else "놓쳤어요"
 				_tip.text=result_text
 				_button.text="돌아가기"
+				_range.text="물고기 획득" if outcome==1 else "낚시 종료"
 	queue_redraw()
 
 func _box(x:float,y:float,w:float,h:float,tint:Color)->void:
@@ -323,28 +325,39 @@ func _draw()->void:
 		_box(0,223,640,11,bank.darkened(0.35))
 		for i in range(17):
 			_rock(i*42-8,225+posmod(i*11,9),29)
-	# Fishing rod enters frame, bobber and fishing line stretch into the creek.
-	var rod_tip:=Vector2(237,147)
-	draw_polyline(PackedVector2Array([Vector2(22,234),Vector2(84,206),Vector2(159,157),Vector2(204,149),rod_tip]),Color("#543e2d"),4.4,true)
-	draw_polyline(PackedVector2Array([Vector2(22,232),Vector2(84,204),Vector2(159,155),Vector2(204,148),rod_tip]),Color("#d3aa65"),1.65,true)
-	for i in range(3):
-		var guide := [Vector2(93,199),Vector2(160,155),Vector2(204,148)][i] as Vector2
-		draw_arc(guide,2.0,0,TAU,12,Color("#e2d6be"),0.8,true)
+	# The rod flexes under tension and the first cast follows a visible arc.
+	# Geometry affects presentation only, never bite or reel timing.
+	var bend := tension*29.0+sin(animation*3.8)*1.4 if stage==Stage.REEL else (12.0 if stage==Stage.BITE else 0.0)
+	var cast_arc := sin(clampf(elapsed/0.52,0.0,1.0)*PI)*24.0 if stage==Stage.WAIT and elapsed<0.52 else 0.0
+	var rod_tip := Vector2(237-0.25*bend,147+bend-cast_arc)
+	var rod := PackedVector2Array([Vector2(22,234),Vector2(84,206),Vector2(159,157+bend*0.24-cast_arc*0.24),Vector2(204,149+bend*0.52-cast_arc*0.52),rod_tip])
+	draw_polyline(rod,Color("#543e2d"),4.4,true)
+	var shine := PackedVector2Array()
+	for point in rod: shine.append(point-Vector2(0,1.1))
+	draw_polyline(shine,Color("#d3aa65"),1.65,true)
+	for i in [1,2,3]: draw_arc(rod[i],2.0,0,TAU,12,Color("#e2d6be"),0.8,true)
 	var bob:=Vector2(280,195)
+	var in_flight:=false
 	if stage==Stage.WAIT:
-		bob=Vector2(347+sin(animation*1.8)*6,176+sin(animation*3.5)*2)
+		var water_at:=Vector2(347+sin(animation*1.8)*6,176+sin(animation*3.5)*2)
+		var flight:=clampf(elapsed/0.52,0.0,1.0)
+		in_flight=flight<1.0
+		bob=rod_tip.lerp(water_at,flight)-Vector2(0,sin(flight*PI)*46.0)
 	elif stage==Stage.BITE:
 		bob=Vector2(347+sin(animation*20)*5,185)
 	elif stage>=Stage.REEL:
 		bob=Vector2(238+clampf(distance,0,1.2)*238+sin(animation*4)*12,200-clampf(distance,0,1.2)*46)
 	if stage!=Stage.READY:
-		draw_line(rod_tip,bob,Color("#f8ead9c6"),0.8,true)
-		for i in range(3):
-			var r:=8+i*6+fmod(animation*12,6.0)
-			draw_arc(bob+Vector2(0,2),r,0,TAU,24,Color("#dff3e6a6"),1.1,true)
-		_box(bob.x-3,bob.y-6,7,8,Color("#e6eac7"))
-		_box(bob.x-3,bob.y-7,7,4,Color("#ec7966"))
-		_box(bob.x-1,bob.y-10,3,4,Color("#ffbf88"))
+		var mid:=rod_tip.lerp(bob,0.5)+Vector2(0,7.0*(1.0-clampf(tension,0,1)))
+		draw_polyline(PackedVector2Array([rod_tip,mid,bob]),Color("#f8ead9c6"),0.8,true)
+		if not in_flight:
+			for i in range(3):
+				var r:=8+i*6+fmod(animation*12,6.0)
+				draw_arc(bob+Vector2(0,2),r,0,TAU,24,Color("#dff3e6a6"),1.1,true)
+		draw_circle(bob+Vector2(0,-3),4.0,Color("#f4e6bd"),true,-1,true)
+		draw_circle(bob+Vector2(0,-5),3.0,Color("#d45d4f"),true,-1,true)
+		draw_line(bob+Vector2(0,-7),bob+Vector2(0,-11),Color("#f1bf78"),1.8,true)
+
 	if stage==Stage.BITE or stage==Stage.RESULT or (stage==Stage.REEL and sin(fight_time*2.3)>0.4):
 		for i in range(13):
 			var radius:=10+i%4*5
@@ -365,15 +378,22 @@ func _draw()->void:
 	_box(0,0,640,44,INK)
 	_box(0,234,640,126,INK)
 	_box(0,234,640,2,Color("#a78f66"))
-	draw_rect(SPEED,BLUE)
-	draw_rect(EXIT,BLUE)
-	draw_rect(ACTION,GOLD if stage==Stage.BITE else (Color("#efa67d") if tension>=0.8 else MINT))
+	for r in [SPEED,EXIT]:
+		draw_rect(r,BLUE)
+		draw_rect(r,Color("#88a290"),false,1)
+	var button_tint:=GOLD if stage==Stage.BITE else (Color("#efa67d") if tension>=0.8 else MINT)
+	if stage==Stage.WAIT: button_tint=Color("#a4b8a6")
+	draw_rect(ACTION.grow(1),Color("#bda982"))
+	draw_rect(ACTION,button_tint)
+	draw_rect(Rect2(ACTION.position,Vector2(ACTION.size.x,2)),button_tint.lightened(0.28))
 	_box(13,310,302,9,Color("#294250"))
+	_box(254,310,61,9,Color("#a35e4e"))
 	var bar:=Color("#e88972") if tension>=0.8 else GOLD
 	_box(13,310,302*clampf(tension,0,1),9,bar)
 	_box(254,310,2,9,CREAM)
 	_box(13,341,302,8,Color("#294250"))
-	_box(13,341,302*(1.0-clampf(distance,0,1)),8,MINT)
+	var ratio:=clampf(1.0-elapsed/maxf(0.1,hook_time),0,1) if stage==Stage.BITE else 1.0-clampf(distance,0,1)
+	_box(13,341,302*ratio,8,GOLD if stage==Stage.BITE else MINT)
 
 func _fish(at:Vector2,tint:Color,bright:bool)->void:
 	var size := Vector2(49,38) if bright else Vector2(39,21)

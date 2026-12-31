@@ -45,7 +45,7 @@ static func sprite_frame(facing:Vector2,walking:bool,phase:float)->int:
 	return orientation(facing)*4+frame
 
 static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mounted:=false,running:=false)->void:
-	p=p.round()
+	if not c is CanvasItem: p=p.round()
 	var d:=orientation(facing)
 	var cycle:=sin(phase) if walking else 0.0
 	var step:=roundi(cycle*(5 if running else 3))
@@ -55,7 +55,7 @@ static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mount
 		# orientation and walking silhouette. Their anchor is still the hoof.
 		if c is CanvasItem and Art.texture("mounts") != null:
 			var stride_frame := 1 if walking and absf(cycle)>0.48 else 0
-			var rise_px := roundi(absf(cycle)*(2 if running else 1))
+			var rise_px := absf(cycle)*(2.0 if running else 1.0)
 			var width := 76 if d in [1,3] else 50
 			_shadow(c,p,width-13)
 			var mirror_stride := d in [0,2] and stride_frame==1 and cycle<0.0
@@ -70,7 +70,7 @@ static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mount
 	# Keep the original ground anchor and collision footprint.
 	if c is CanvasItem:
 		var frame := sprite_frame(facing,walking,phase)
-		var rise := 1 if walking and frame%4!=0 and running else 0
+		var rise := absf(cycle)*(1.45 if running else 0.65) if walking else 0.0
 		var mirror_stride := d in [0,2] and frame%4==2
 		if Art.sprite(c,"characters",frame,Rect2(p+Vector2(-23,-42-rise),Vector2(46,42)),Color.WHITE,true,mirror_stride):
 			return

@@ -1,6 +1,12 @@
 extends RefCounted
 const Art = preload("res://scripts/minhwa_art.gd")
 const SPIRIT_INDEX := {"cheongryong":12,"baekho":13,"jujak":14,"hyeonmu":15}
+const SPIRIT_ROW := {"cheongryong":0,"baekho":1,"jujak":2,"hyeonmu":3}
+static func stage_frame(id: String,stage: int,alert := false) -> int:
+	if not SPIRIT_ROW.has(id): return -1
+	var age := clampi(stage,0,2)
+	return int(SPIRIT_ROW[id])*4+ (3 if age==2 and alert else age)
+
 const SPIRIT_GLOW := {
 	"cheongryong":Color("#89d9c5"), "baekho":Color("#f7eede"),
 	"jujak":Color("#ffba72"), "hyeonmu":Color("#c0ce91")}
@@ -19,9 +25,9 @@ static func draw_pet(c: CanvasItem,p: Vector2,id: String,stage: int,phase: float
 	# A growing companion stays feet-anchored to the same follow target.
 	# The larger silhouette and distinct aura mark each development stage.
 	var age := clampi(stage,0,2)
-	var height := float([23,31,36][age])*scale_factor
-	var width := float([30,39,46][age])*scale_factor
-	var bob := roundf(sin(phase)*1.2*scale_factor)
+	var height := float([24,33,43][age])*scale_factor
+	var width := float([32,44,58][age])*scale_factor
+	var bob := sin(phase)*1.2*scale_factor
 	if id == "jujak": bob = -2.0*scale_factor+bob
 	var ground := p+Vector2(0,bob)
 	var shade: Color = SPIRIT_GLOW[id]
@@ -32,7 +38,8 @@ static func draw_pet(c: CanvasItem,p: Vector2,id: String,stage: int,phase: float
 			var a := TAU*float(i)/16.0
 			oval.append(p+Vector2(cos(a)*width*0.32*(1.0-j*0.22),sin(a)*(2.0-j*0.6)*scale_factor+1))
 		c.draw_colored_polygon(oval,Color(0.13,0.21,0.16,0.13+j*0.08))
-	if Art.sprite(c,"animals",int(SPIRIT_INDEX[id]),Rect2(ground-Vector2(width*0.5,height),Vector2(width,height)),Color.WHITE,true,face>0):
+	var bounds := Rect2(ground-Vector2(width*0.5,height),Vector2(width,height))
+	if Art.sprite(c,"spirits",stage_frame(id,age,sin(phase*0.55)>0.88),bounds,Color.WHITE,true,face>0) or Art.sprite(c,"animals",int(SPIRIT_INDEX[id]),bounds,Color.WHITE,true,face>0):
 		# Young spirits leave a tiny twinkle; mature spirits have softly
 		# orbiting gold-edged particles in their own elemental color.
 		if age > 0:

@@ -120,6 +120,7 @@ var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
 var hud_message: Label
+var hud_hint_panel: Panel
 var message := "작은 마을에 오신 것을 환영합니다. J로 농장 수첩을 열 수 있어요."
 var message_time := 4.0
 var meal_check_timer := 0.0
@@ -222,7 +223,7 @@ func _physics_process(delta: float) -> void:
 			if not suggested.is_empty():
 				_notify("마을 소식 · 오늘 %s 어때요?  [J → 요리 수첩]" % GameState.Kitchen.RECIPES[suggested].label)
 				message_time = 12.0
-	camera.position = player.round()
+	camera.position = player
 	impact.advance(delta)
 	camera.offset = Vector2.ZERO if gentle else impact.shake()
 	camera.zoom = Vector2.ONE * zoom_target if gentle else camera.zoom.lerp(Vector2.ONE * zoom_target, minf(1.0, delta * 12.0))
@@ -367,6 +368,7 @@ func _save_preferences() -> void:
 func _exit_tree() -> void:
 	if option_delay > 0.0:
 		_save_preferences()
+	MinhwaArt.clear_cache()
 
 func _toggle_gentle() -> void:
 	gentle = not gentle
@@ -884,12 +886,12 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	# Keep the horizon free between the two compact corner displays.
-	_panel(root, Rect2(10, 8, 167, 57), Color("#163731e8"), Color("#87ab92"))
-	hud_pet = _label(root,Vector2(18,12),11,Color("#fff1c5"),"")
-	hud_pet.size = Vector2(151,49)
+	_panel(root, Rect2(10, 8, 159, 42), Color("#173a33d9"), Color("#a1b49a"))
+	hud_pet = _label(root,Vector2(17,10),11,Color("#fff1c5"),"")
+	hud_pet.size = Vector2(145,37)
 	hud_pet.clip_text = true
-	_panel(root, Rect2(450,300,180,52), Color("#163731e8"),Color("#87ab92"))
-	_panel(root, Rect2(394, 8, 236, 57), Color("#163731e8"), Color("#87ab92"))
+	_panel(root, Rect2(450,300,180,52), Color("#173a33e2"),Color("#a1b49a"))
+	_panel(root, Rect2(394, 8, 236, 57), Color("#173a33dc"), Color("#a1b49a"))
 	hud_clock = _label(root, Vector2(403, 11), 12, Color("#fff1c5"), "")
 	hud_stats = _label(root, Vector2(403, 29), 11, Color("#ffdb86"), "")
 	hud_tip = _label(root, Vector2(403, 45), 10, Color("#bde3c9"), "")
@@ -923,10 +925,11 @@ func _make_hud() -> void:
 		root.add_child(bar)
 		bar.size = Vector2(94,6)
 		hud_vital_bars.append(bar)
-	_panel(root, Rect2(10, 272, 430, 44), Color("#263d30"), Color("#b0b789"))
+	hud_hint_panel = _panel(root, Rect2(10, 272, 430, 44), Color("#233d32e8"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(20, 275), 12, Color("#fff3c7"), "")
 	hud_action.size.x = 408.0
 	hud_action.clip_text = true
+	hud_action.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hud_message = _label(root, Vector2(20, 293), 11, Color("#bde3b3"), "")
 	hud_message.size.x = 408.0
 	hud_message.clip_text = true
@@ -1054,7 +1057,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I / Esc 닫기 · J 농장 수첩 · 안내 중 시간 정지")
 	guide_panel.hide()
 
-func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> void:
+func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
 	var panel := Panel.new()
 	panel.position = bounds.position
 	panel.size = bounds.size
@@ -1066,6 +1069,7 @@ func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> void
 	style.set_corner_radius_all(4)
 	panel.add_theme_stylebox_override("panel", style)
 	parent.add_child(panel)
+	return panel
 
 func _label(parent: Control, at: Vector2, font_size: int, tint: Color, value: String) -> Label:
 	var label := Label.new()
@@ -1115,8 +1119,8 @@ func _update_hud() -> void:
 		hud_vital_bars[i].value = values[i]
 		hud_vital_labels[i].text = "%s  %d" % [["기력","체력","마나"][i],values[i]]
 	var id: String = state.guardians.active
-	hud_pet.text = "P 사방신 선택" if id.is_empty() else "%s · %s" % [GameState.GuardianPet.SPECS[id].name,state.guardians.stage_name(id)]
-	hud_pet.text += "\n%s  ·  Z 달리기\nH 탈것  ·  U 돌보기" % ("탑승" if state.rider.mounted else ("달리기" if state.rider.running else "걷기"))
+	hud_pet.text = "P 사방신 선택" if id.is_empty() else "%s · %s · P" % [GameState.GuardianPet.SPECS[id].name,state.guardians.stage_name(id)]
+	hud_pet.text += "\n%s(Z) · H 탈것 · U 돌봄" % ("탑승" if state.rider.mounted else ("달리기" if state.rider.running else "걷기"))
 	var target := _target()
 	hud_action.text = _world_hint(target)
 	if target == 20:
@@ -1125,7 +1129,17 @@ func _update_hud() -> void:
 		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
-	hud_message.text = message if message_time > 0.0 else "WASD 이동  ·  E 작업  ·  R 도구  ·  C 휴식  ·  G 지도  ·  J 수첩  ·  K 저장"
+	var contextual := target >= 0 or not _near_exit().is_empty()
+	hud_action.visible = contextual
+	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 안내 · G 지도 · J 수첩"
+	# A nearby action and fresh notification share two rows; otherwise the
+	# single unobtrusive footer leaves the painted farm visible.
+	hud_message.visible = not contextual or message_time > 0.0
+	var two_lines := hud_action.visible and hud_message.visible
+	hud_hint_panel.position.y = 272.0 if two_lines else 292.0
+	hud_hint_panel.size.y = 44.0 if two_lines else 24.0
+	hud_action.position.y = hud_hint_panel.position.y + 3.0
+	hud_message.position.y = hud_hint_panel.position.y + (21.0 if two_lines else 3.0)
 
 func _world_hint(target: int) -> String:
 	if not _near_exit().is_empty(): return "%s  ·  E 이동" % EXIT_NAMES[_near_exit()]
@@ -1200,11 +1214,99 @@ func _tree_tint(season: String, pine: bool) -> Color:
 		"Winter": return Color("#bbcbd1")
 	return Color("#f5f1e5")
 
+func _path_edges(bounds: Rect2, horizontal: bool, along: float, border: float) -> Vector2:
+	var half := (bounds.size.y if horizontal else bounds.size.x) * 0.5
+	var center := (bounds.get_center().y if horizontal else bounds.get_center().x)
+	# Keep variation within the old lane footprint: the road is decoration
+	# and never changes the accessible collision map.
+	var wiggle := minf(4.0,half*0.19)
+	var skew := (sin(along*0.048+center*0.019)*0.68+sin(along*0.12)*0.32)*wiggle
+	var swell := (sin(along*0.031+center*0.083)*0.65+sin(along*0.084)*0.35)*wiggle
+	return Vector2(center-half+skew+swell-border,center+half+skew-swell+border)
+
+func _path_vertex(horizontal: bool, along: float, across: float) -> Vector2:
+	return Vector2(along,across) if horizontal else Vector2(across,along)
+
 func _path(bounds: Rect2, border: float = 2.0) -> void:
-	draw_rect(bounds.grow(border),Color(0.69,0.59,0.42,0.58))
-	# Muted pale footpaths keep the player readable against textured grass.
-	if not _surface(1,bounds,Color("#f7e9ce"),104.0):
+	# Natural earthen ribbon edges rather than a rectangular paved grid.
+	if not bounds.has_area(): return
+	var tex := MinhwaArt.texture("terrain")
+	var source := MinhwaArt.source_box("terrain",1)
+	if tex == null or not source.has_area():
+		draw_rect(bounds.grow(border),Color(0.69,0.59,0.42,0.58))
 		draw_rect(bounds,Color("#d9c585"))
+		return
+	var horizontal := bounds.size.x >= bounds.size.y
+	var first := bounds.position.x if horizontal else bounds.position.y
+	var last := bounds.end.x if horizontal else bounds.end.y
+	var size_tex := tex.get_size()
+	var cursor := first
+	var step := 25.0
+	var repeat := 100.0
+	var tint := Color("#f4e5cb")
+	while cursor < last-0.01:
+		var phase := fposmod(cursor,repeat)
+		var next := minf(last,minf(cursor+step,cursor+repeat-phase))
+		var e0 := _path_edges(bounds,horizontal,cursor,0.0)
+		var e1 := _path_edges(bounds,horizontal,next,0.0)
+		var fringe := maxf(2.0,border)+2.0
+		var bank := Color(0.70,0.59,0.43,0.55)
+		var clear := Color(bank,0.0)
+		draw_polygon(PackedVector2Array([
+			_path_vertex(horizontal,cursor,e0.x-fringe),_path_vertex(horizontal,next,e1.x-fringe),
+			_path_vertex(horizontal,next,e1.x),_path_vertex(horizontal,cursor,e0.x)]),PackedColorArray([clear,clear,bank,bank]))
+		draw_polygon(PackedVector2Array([
+			_path_vertex(horizontal,cursor,e0.y),_path_vertex(horizontal,next,e1.y),
+			_path_vertex(horizontal,next,e1.y+fringe),_path_vertex(horizontal,cursor,e0.y+fringe)]),PackedColorArray([bank,bank,clear,clear]))
+		# UVs are normalized within the dirt tile; at the tile seam the
+		# ribbon continues without changing width or lane direction.
+		var t0 := phase/repeat
+		var t1 := (phase+next-cursor)/repeat
+		var f0 := Vector2(t0,0.10) if horizontal else Vector2(0.10,t0)
+		var f1 := Vector2(t1,0.10) if horizontal else Vector2(0.10,t1)
+		var f2 := Vector2(t1,0.90) if horizontal else Vector2(0.90,t1)
+		var f3 := Vector2(t0,0.90) if horizontal else Vector2(0.90,t0)
+		var pts := PackedVector2Array([
+			_path_vertex(horizontal,cursor,e0.x),_path_vertex(horizontal,next,e1.x),
+			_path_vertex(horizontal,next,e1.y),_path_vertex(horizontal,cursor,e0.y)])
+		var uv := PackedVector2Array([(source.position+source.size*f0)/size_tex,(source.position+source.size*f1)/size_tex,(source.position+source.size*f2)/size_tex,(source.position+source.size*f3)/size_tex])
+		draw_polygon(pts,PackedColorArray([tint]),uv,tex)
+		cursor = next
+
+func _ground_wash(center: Vector2, radius: Vector2, index: int, tint: Color, opacity: float) -> void:
+	# Four overlapping fan wedges feather small areas of other original
+	# grass textures into the meadow. Deterministic layout: nothing flickers.
+	var tex := MinhwaArt.texture("terrain")
+	var box := MinhwaArt.source_box("terrain",index)
+	if tex == null or not box.has_area(): return
+	var tex_size := tex.get_size()
+	var middle := box.get_center()/tex_size
+	var soft := Color(tint,0.0)
+	var strong := Color(tint,opacity)
+	for part in range(8):
+		var a := TAU*float(part)/8.0
+		var b := TAU*float(part+1)/8.0
+		var direction_a := Vector2(cos(a),sin(a))
+		var direction_b := Vector2(cos(b),sin(b))
+		var u0 := (box.get_center()+direction_a*box.size*0.46)/tex_size
+		var u1 := (box.get_center()+direction_b*box.size*0.46)/tex_size
+		draw_polygon(PackedVector2Array([center,center+direction_a*radius,center+direction_b*radius]),PackedColorArray([strong,soft,soft]),PackedVector2Array([middle,u0,u1]),tex)
+
+func _animal_phase(target: int) -> float:
+	return ambience_phase * (0.82 if target in [12,15,32,33] else 0.58) + target*1.79
+
+func _animal_feet(target: int, center: Vector2) -> Vector2:
+	# Pure presentation: the action point, pen and gameplay state stay fixed.
+	# Wide-bodied animals only move a few pixels so they never cross a rail.
+	if gentle or not state.animal_owned(target): return center
+	var phase := _animal_phase(target)
+	var bird := target in [12,15,32,33]
+	var amplitude := 14.0 if bird else (13.0 if target == 7 else 10.0)
+	return center + Vector2(sin(phase)*amplitude,cos(phase*0.72+target)*4.0)
+
+func _animal_breath(target: int) -> float:
+	if gentle or not state.animal_owned(target): return 0.0
+	return sin(ambience_phase*2.5+target*2.13)*0.65
 
 func _draw() -> void:
 	_draw_land()
@@ -1240,12 +1342,13 @@ func _draw() -> void:
 	]
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
-	entities.append({"y": COW.y, "position": COW, "cow": true, "player": false})
+	var cow_feet := _animal_feet(7,COW)
+	entities.append({"y": cow_feet.y, "position": cow_feet, "cow": true, "player": false})
 	for target in RANCH_TARGETS:
-		var p: Vector2 = TARGET_POINTS[target]
+		var p := _animal_feet(target,TARGET_POINTS[target])
 		entities.append({"y": p.y, "position": p, "animal": target, "player": false})
 	if not state.guardians.active.is_empty(): entities.append({"y":pet_at.y,"position":pet_at.round(),"pet":true,"player":false})
-	entities.append({"y": player.y, "position": player.round(), "player": true})
+	entities.append({"y": player.y, "position": player, "player": true})
 	entities.sort_custom(func(a, b): return a["y"] < b["y"])
 	for entity in entities:
 		if entity["player"]:
@@ -1276,8 +1379,12 @@ func _draw() -> void:
 	_draw_ranch_labels()
 	for id in EXITS:
 		var at: Vector2 = EXITS[id]
-		draw_circle(at,13,Color("#355547b0"))
-		_station_label(at+Vector2(0,-20),EXIT_NAMES[id],"#fff1c5")
+		var near := player.distance_to(at)
+		draw_circle(at,9,Color("#355547b0") if near<45.0 else Color("#35554766"))
+		var arrow := (MAP*0.5-at).normalized()*-1.0
+		var tip := at+arrow*5.0
+		draw_colored_polygon(PackedVector2Array([tip,at-arrow*3.0+arrow.orthogonal()*3.5,at-arrow*3.0-arrow.orthogonal()*3.5]),Color("#f1e4b9"))
+		_station_label(at+Vector2(0,-19),EXIT_NAMES[id],"#fff1c5",184.0)
 	var target := _target()
 	if target >= 0:
 		var location: Vector2 = TARGET_POINTS[target]
@@ -1287,7 +1394,7 @@ func _draw() -> void:
 			draw_line(corner,corner-Vector2(side.x*6.0,0),Color("#fff0ad"),1.1,true)
 			draw_line(corner,corner-Vector2(0,side.y*6.0),Color("#fff0ad"),1.1,true)
 		# Readable interaction badge follows the closest station, not the player.
-		_station_label(location + Vector2(18, -25), "E", "#ffe29a")
+		_station_label(location + Vector2(18, -25), "E", "#ffe29a",0.0)
 
 func _draw_sleep_spot() -> void:
 	_at(SLEEP, -11, -4, 22, 8, "#a37953")
@@ -1360,9 +1467,18 @@ func _draw_land() -> void:
 	# Continue the hillside under the HUD so edge destinations remain in view.
 	_r(0, -108, MAP.x, MAP.y + 246, ground)
 	var meadow := Rect2(0,0,MAP.x,MAP.y)
-	var textured := _surface(0,meadow,_ground_tint(),116.0)
+	var textured := _surface(0,meadow,_ground_tint(),148.0)
 	var snow := season == "Winter"
 	if textured:
+		# Broad irregular texture blends interrupt repetitious grass stamps.
+		# The pseudo-random placements are fixed across all sessions.
+		var screen_center := camera.get_screen_center_position()
+		for i in range(60):
+			var center := Vector2(22+posmod(i*137+31,int(MAP.x)-44),20+posmod(i*83+17,int(MAP.y)-40))
+			if absf(center.x-screen_center.x)>530.0 or absf(center.y-screen_center.y)>350.0: continue
+			var radius := Vector2(44+posmod(i*47,57),28+posmod(i*29,47))
+			var variant := 4 if i%4==0 else (7 if i%3==0 else 0)
+			_ground_wash(center,radius,variant,_ground_tint().lerp(Color("#d9cb98"),0.11 if i%2==0 else 0.0),0.52 if variant!=0 else 0.29)
 		# Seasonal washes preserve the tile's brushwork while changing the palette.
 		if snow:
 			draw_rect(meadow,Color(0.84,0.90,0.95,0.64))
@@ -1405,7 +1521,7 @@ func _draw_land() -> void:
 	if textured:
 		# Moss, low wildflowers and small stones, away from interaction centres.
 		for p in [Vector2(73,93),Vector2(200,76),Vector2(476,128),Vector2(668,104),Vector2(846,118),Vector2(910,227),Vector2(1355,112),Vector2(104,574),Vector2(245,591),Vector2(402,601),Vector2(615,541),Vector2(906,551),Vector2(1357,568)]:
-			_surface(4,Rect2(p-Vector2(22,10),Vector2(44,20)),_ground_tint(),72.0)
+			_ground_wash(p,Vector2(25,15),4,_ground_tint(),0.77)
 			_object(7,Rect2(p-Vector2(16,22),Vector2(32,25)),Color("#e8e5d7"))
 		for p in [Vector2(21,107),Vector2(46,284),Vector2(144,184),Vector2(229,142),Vector2(476,183),Vector2(669,162),Vector2(821,217),Vector2(909,87),Vector2(1407,206),Vector2(334,544),Vector2(573,585),Vector2(836,567),Vector2(918,613),Vector2(1400,513)]:
 			var shrub_color := Color("#d0d7d2") if snow else _ground_tint()
@@ -1453,33 +1569,61 @@ func _draw_land() -> void:
 	_path(Rect2(347,454,191,31),1.0)
 	# West field connects to the road by a small gravel track.
 	_path(Rect2(137,420,20,24),1.0)
-	_r(50,425,194,98,"#688e52")
-	_r(53,428,188,92,"#8ca66a")
-	_surface(4,Rect2(53,428,188,92),_ground_tint(),78.0)
-	for x in range(54, 241, 16):
-		_r(x, 425, 3, 3, "#c5b88a")
-		_r(x, 520, 3, 3, "#c5b88a")
-	# Garden border and natural meadow patches.
-	_r(392,249,112,105,"#799665")
-	_r(397,253,102,96,"#6e9757")
-	_surface(4,Rect2(397,253,102,96),_ground_tint(),78.0)
+	if textured:
+		# A shared soft ground seam around the clearly separated farmland
+		# parcels. The plot edges themselves remain visible for exact work.
+		_ground_wash(Vector2(147,474),Vector2(111,61),4,Color("#d0c7a0"),0.64)
+		_ground_wash(Vector2(448,302),Vector2(66,65),4,Color("#d6cba8"),0.62)
+	else:
+		_r(50,425,194,98,"#688e52")
+		_r(53,428,188,92,"#8ca66a")
+		_r(392,249,112,105,"#799665")
+		_r(397,253,102,96,"#6e9757")
 	for x in range(36, 930, 52):
 		_r(x, 574 + (x % 13), 3, 4, "#f1d685")
 		_r(x + 3, 578 + (x % 13), 2, 3, "#608f49")
 
 func _draw_ranch() -> void:
 	# A cohesive east pasture district, clearly connected to the original farm.
-	_r(944,213,465,144,"#7ea768")
-	_r(999,421,349,134,"#7ea768")
-	_r(944,79,230,130,"#7ea768")
-	for bounds in [Rect2(944,213,465,144),Rect2(999,421,349,134),Rect2(944,79,230,130)]:
-		_surface(0,bounds,Color("#e5eacb"),116.0)
+	for base in [Vector2(1010,286),Vector2(1210,286),Vector2(1304,286),Vector2(1095,488),Vector2(1255,488),Vector2(1057,145)]:
+		_ground_wash(base,Vector2(108,80),0,Color("#e5e9ce"),0.56)
 	for target in RANCH_TARGETS:
 		_draw_ranch_pen(target, TARGET_POINTS[target])
 	# Direction signs are inside the original camera view and along the east road.
-	for p in [Vector2(611, 397), Vector2(902, 397), Vector2(1010, 397)]:
-		_at(p, -2, 2, 4, 12, "#71513e")
-		_station_label(p + Vector2(0, -10), "목장 →" if p.x < 1000 else "동쪽 목장")
+	for p in [Vector2(611,397),Vector2(902,397),Vector2(1010,397)]:
+		_road_post(p)
+		_station_label(p + Vector2(0,-28),"목장 →" if p.x<1000 else "동쪽 목장","#fff1c0",124.0)
+
+func _road_post(p: Vector2) -> void:
+	_shadow(p+Vector2(0,13),19,4,0.15)
+	draw_line(p+Vector2(0,-10),p+Vector2(0,12),Color("#73563b"),4.0,true)
+	draw_line(p+Vector2(-1,-10),p+Vector2(-1,11),Color("#bd9969"),1.0,true)
+	# A compact wooden directional board remains visible even with no label.
+	var board := PackedVector2Array([p+Vector2(-12,-12),p+Vector2(8,-12),p+Vector2(14,-7),p+Vector2(8,-2),p+Vector2(-12,-2)])
+	draw_colored_polygon(board,Color("#694d36"))
+	var face := PackedVector2Array([p+Vector2(-10,-11),p+Vector2(7,-11),p+Vector2(12,-7),p+Vector2(7,-3),p+Vector2(-10,-3)])
+	draw_colored_polygon(face,Color("#c0a078"))
+	draw_line(p+Vector2(-7,-10),p+Vector2(7,-10),Color("#e3c99d"),0.8,true)
+	draw_line(p+Vector2(-5,-7),p+Vector2(6,-7),Color("#604d37"),1.4,true)
+	draw_line(p+Vector2(3,-10),p+Vector2(7,-7),Color("#604d37"),1.0,true)
+	draw_line(p+Vector2(3,-4),p+Vector2(7,-7),Color("#604d37"),1.0,true)
+
+func _paint_fence(rail: Rect2) -> void:
+	var horizontal := rail.size.x>rail.size.y
+	var start := rail.position+Vector2(0,rail.size.y*0.5) if horizontal else rail.position+Vector2(rail.size.x*0.5,0)
+	var end := start+Vector2(rail.size.x,0) if horizontal else start+Vector2(0,rail.size.y)
+	var side := Vector2(0,-1.4) if horizontal else Vector2(-1.4,0)
+	var width := minf(rail.size.x,rail.size.y)
+	draw_line(start+Vector2(1.5,2.5),end+Vector2(1.5,2.5),Color(0.22,0.24,0.13,0.20),width+1.0,true)
+	draw_line(start,end,Color("#6b543c"),width,true)
+	draw_line(start,end,Color("#a48055"),maxf(1.0,width-1.5),true)
+	draw_line(start+side,end+side,Color("#d0b179"),1.0,true)
+	var length := int(maxf(rail.size.x,rail.size.y))
+	for offset in range(0,length,16):
+		var post := start+(Vector2(offset,0) if horizontal else Vector2(0,offset))
+		draw_line(post+Vector2(0,-4),post+Vector2(0,4),Color("#785b40"),4.6,true)
+		draw_line(post+Vector2(-1,-4),post+Vector2(-1,3),Color("#d0b179"),1.5,true)
+		draw_line(post+Vector2(-1.5,-4),post+Vector2(1.5,-4),Color("#dec69a"),1.1,true)
 
 func _draw_ranch_pen(target: int, p: Vector2) -> void:
 	var owned: bool = state.animal_owned(target)
@@ -1491,13 +1635,7 @@ func _draw_ranch_pen(target: int, p: Vector2) -> void:
 		_at(p + o, 5, 3, 2, 3, "#82a967")
 	if owned:
 		for rail in _ranch_rails(p):
-			_r(rail.position.x, rail.position.y, rail.size.x, rail.size.y, "#88684a")
-			_r(rail.position.x, rail.position.y - 2, rail.size.x, 2, "#c5a66c")
-			var length := int(maxf(rail.size.x, rail.size.y))
-			for j in range(0, length, 16):
-				var post := rail.position + (Vector2(j, 0) if rail.size.x > rail.size.y else Vector2(0, j))
-				_at(post, 0, -3, 4, 8, "#9b7952")
-				_at(post, 0, -3, 4, 2, "#d3bc8b")
+			_paint_fence(rail)
 		# Little water trough on the east side.
 		_at(p, 25, -21, 13, 9, "#8d6b4a")
 		_at(p, 27, -19, 9, 5, "#78b6c4")
@@ -1520,7 +1658,8 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 	var w := 38.0 if bird else (42.0 if target == 16 else 58.0)
 	var h := 34.0 if bird else (36.0 if target == 16 else 49.0)
 	_shadow(p, w*0.85, 8,0.22 if owned else 0.12)
-	var painted := _animal_picture(int(MINHWA_RANCH_ICONS.get(target,0)),Rect2(p-Vector2(w*0.5,h-2.0),Vector2(w,h)),Color.WHITE if owned else Color(0.7,0.76,0.64,0.62))
+	var breath := _animal_breath(target)
+	var painted := MinhwaArt.sprite(self,"animals",int(MINHWA_RANCH_ICONS.get(target,0)),Rect2(p-Vector2(w*0.5,h+breath-2.0),Vector2(w,h+breath)),Color.WHITE if owned else Color(0.7,0.76,0.64,0.62),true,owned and not gentle and cos(_animal_phase(target)) < -0.08)
 	if not painted:
 		_at(p, -17, -2, 34, 6, "#719b61")
 		match target:
@@ -1536,6 +1675,7 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 	if not state.animal_owned(target):
 		# Muted preview plus lock icon: no animal is active until the pen is built.
 		if not painted: draw_rect(Rect2(p - Vector2(24, 41), Vector2(48, 44)), Color(0.57, 0.66, 0.47, 0.5))
+		if player.distance_to(TARGET_POINTS[target]) > 106.0: return
 		_at(p, -7, 9, 14, 11, "#4d674e")
 		_at(p, -5, 5, 10, 5, "#4d674e")
 		_at(p, -3, 6, 6, 4, "#9cb480")
@@ -1543,6 +1683,7 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 		return
 	var info: Dictionary = GameState.LIVESTOCK[target]
 	var animal_status := state.animal_state(target)
+	if animal_status != 2 and player.distance_to(TARGET_POINTS[target]) > 105.0: return
 	match animal_status:
 		0:
 			_at(p, -4, 10, 9, 7, "#e2c77a")
@@ -1683,13 +1824,15 @@ func _draw_pheasant(p: Vector2) -> void:
 func _draw_ranch_labels() -> void:
 	for target in RANCH_TARGETS:
 		var p: Vector2 = TARGET_POINTS[target]
+		var distance := player.distance_to(p)
+		if distance > 92.0: continue
 		var info: Dictionary = GameState.LIVESTOCK[target]
-		_station_label(p + Vector2(0, -70), str(FarmBook.ANIMALS.get(target, info["name"])))
-		if not state.animal_owned(target):
-			_station_label(p + Vector2(0, -54), "목재 %d개" % int(info["wood"]), "#e6c989")
-		else:
-			var status := state.animal_state(target)
-			_station_label(p + Vector2(0, -54), ["배고픔", "생산 중", "수확 가능"][clampi(status, 0, 2)], "#c9ea9d" if status == 2 else "#fff1c0")
+		var name := str(FarmBook.ANIMALS.get(target,info["name"]))
+		var owned := state.animal_owned(target)
+		var status := state.animal_state(target) if owned else 0
+		var detail: String = ["배고픔","생산 중","수확 가능"][clampi(status,0,2)] if owned else "목재 %d개" % int(info["wood"])
+		# One low, uncluttered sign only when the player approaches that pen.
+		_station_label(p+Vector2(0,22),"%s · %s" % [name,detail],"#c9ea9d" if owned and status==2 else "#fff1c0",116.0)
 
 func _draw_pasture() -> void:
 	_r(193, 306, 138, 75, "#6f9d5c")
@@ -1699,13 +1842,7 @@ func _draw_pasture() -> void:
 		_at(p, 0, 0, 3, 5, "#639957")
 		_at(p, 4, 2, 3, 5, "#75a95e")
 	for rail in FENCES:
-		_r(rail.position.x, rail.position.y, rail.size.x, rail.size.y, "#88684a")
-		_r(rail.position.x, rail.position.y - 2, rail.size.x, 2, "#cfb27b")
-		var length: float = maxf(rail.size.x, rail.size.y)
-		for i in range(0, int(length), 12):
-			var p: Vector2 = rail.position + (Vector2(i, 0) if rail.size.x > rail.size.y else Vector2(0, i))
-			_at(p, 0, -3, 4, 9, "#9b7952")
-			_at(p, 0, -3, 4, 2, "#d3bc8b")
+		_paint_fence(rail)
 	# Water trough.
 	_r(299, 318, 19, 9, "#8f714b")
 	_r(301, 319, 15, 5, "#79b6c4")
@@ -1761,7 +1898,8 @@ func _draw_feed_mill() -> void:
 
 func _draw_cow(p: Vector2) -> void:
 	_shadow(p,49,8)
-	var painted := _animal_picture(0,Rect2(p-Vector2(28,39),Vector2(56,42)))
+	var breath := _animal_breath(7)
+	var painted := MinhwaArt.sprite(self,"animals",0,Rect2(p-Vector2(28,39+breath),Vector2(56,42+breath)),Color.WHITE,true,not gentle and cos(_animal_phase(7))< -0.08)
 	if not painted:
 		_at(p, -19, -3, 38, 6, "#649457")
 		_at(p, -17, -19, 29, 16, "#494b43")
@@ -1781,6 +1919,7 @@ func _draw_cow(p: Vector2) -> void:
 		_at(p, 22, -18, 2, 2, "#443e37")
 		_at(p, -19, -20, 3, 10, "#696050")
 		_at(p, -20, -14, 4, 4, "#5a5143")
+	if state.cow_state!=2 and player.distance_to(COW)>108.0: return
 	if painted: p.y -= 12
 	match state.cow_state:
 		0:
@@ -1795,9 +1934,7 @@ func _draw_cow(p: Vector2) -> void:
 			_at(p, -2, -30, 5, 4, "#ffffff")
 
 func _draw_forestry() -> void:
-	_r(397, 434, 143, 65, "#719954")
-	_r(402,439,133,55,"#8fa96c")
-	_surface(4,Rect2(402,439,133,55),_ground_tint(),80.0)
+	_ground_wash(Vector2(469,466),Vector2(82,40),4,_ground_tint(),0.67)
 	for i in range(FOREST_PLOTS.size()):
 		var p: Vector2 = FOREST_PLOTS[i]
 		_at(p, -23, -18, 46, 36, "#697a4c")
@@ -1852,14 +1989,21 @@ func _draw_barn_station() -> void:
 	_at(p, -5, -11, 10, 3, "#d6bd76")
 	_at(p, -2, -17, 4, 8, "#c2c9b3")
 
-func _station_label(p: Vector2, text: String, tint: String = "#fff1c0") -> void:
+func _station_label(p: Vector2, text: String, tint: String = "#fff1c0", radius: float = 120.0) -> void:
+	var alpha := 1.0
+	if radius > 0.0:
+		alpha = clampf((radius-player.distance_to(p))/(radius*0.32),0.0,1.0)
+		if alpha <= 0.0: return
 	var font: Font = world_font
 	var size := 10
-	var w := ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 7.0
+	var w := ceilf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 8.0
 	var x := roundf(p.x - w * 0.5)
-	_r(x, p.y, w, 14, "#304c3c")
-	_r(x, p.y, w, 1, "#a7b77f")
-	draw_string(font, Vector2(x + 3, p.y + 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(tint))
+	# Understated translucent ink wash; text outline keeps it legible
+	# against detailed grass without opaque billboard-like labels.
+	draw_rect(Rect2(x,p.y,w,13),Color(0.10,0.21,0.17,alpha*0.56))
+	var at := Vector2(x+4,p.y+10)
+	draw_string_outline(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,2,Color(0.08,0.16,0.12,alpha*0.94))
+	draw_string(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(Color(tint),alpha))
 
 func _draw_mine_gate() -> void:
 	var p := MINE_GATE
@@ -1886,20 +2030,20 @@ func _draw_mine_gate() -> void:
 	_at(p, 23, -23, 5, 6, "#ffcb66")
 
 func _draw_station_labels() -> void:
-	_station_label(Vector2(147, 415), "서쪽 경작지 · 8칸", "#c9ea9d")
-	_station_label(Vector2(447, 241), "집 앞 경작지 · 4칸", "#c9ea9d")
-	_station_label(Vector2(619, 346), "광산 ↑", "#a1e9ee")
-	_station_label(MINE_GATE + Vector2(0, 11), "광산", "#9ceadf")
+	_station_label(Vector2(147, 415), "서쪽 경작지", "#c9ea9d",112.0)
+	_station_label(Vector2(447, 241), "텃밭", "#c9ea9d",102.0)
+	_station_label(Vector2(619, 346), "광산 ↑", "#a1e9ee",115.0)
+	_station_label(MINE_GATE + Vector2(0, 11), "광산", "#9ceadf",136.0)
 	_station_label(SLEEP + Vector2(0, 12), "집 / 휴식", "#ffe29a")
 	_station_label(SEEDS + Vector2(0, 12), "씨앗 상점", "#c9ea9d")
 	_station_label(SELL + Vector2(0, 12), "판매소", "#ffcd8f")
 	_station_label(FEED + Vector2(0, 12), "사료 작업대")
-	_station_label(COW + Vector2(0, 10), "젖소 · " + ["배고픔", "생산 중", "수확 가능"][clampi(state.cow_state, 0, 2)])
+	_station_label(COW + Vector2(0, 14), "젖소 · " + ["배고픔", "생산 중", "수확 가능"][clampi(state.cow_state, 0, 2)],"#fff1c0",96.0)
 	_station_label(BARN_STATION + Vector2(0, -20), "축사 강화" if not state.barn_upgraded else "강화 축사")
 	_station_label(COMPOST + Vector2(0, -38), "퇴비통" if state.compost_built else "퇴비통 설치")
 	for i in range(FOREST_PLOTS.size()):
 		var p: Vector2 = FOREST_PLOTS[i]
-		_station_label(p + Vector2(0, -66), "나무 %d" % (i + 1), "#c9ea9d")
+		_station_label(p + Vector2(0, 12), "나무 %d" % (i + 1), "#c9ea9d",84.0)
 
 func _draw_cottage() -> void:
 	var p := HOUSE.position
@@ -1966,21 +2110,50 @@ func _draw_fishing_spot() -> void:
 	_at(p,2,-19,3,3,"#ec796e")
 	_station_label(p + Vector2(0, 12), "낚시터")
 
+func _painted_outline(bounds: Rect2, index: int, tint: Color, variation: float) -> bool:
+	var tex := MinhwaArt.texture("terrain")
+	var box := MinhwaArt.source_box("terrain",index)
+	if tex == null or not box.has_area(): return false
+	var pts := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var tex_size := tex.get_size()
+	var center := bounds.get_center()
+	# Rounded-corner irregular bank/soil bed with fixed, stable contour.
+	var segments := 16 if bounds.size.length()<80.0 else 32
+	for i in range(segments):
+		var theta := TAU*float(i)/float(segments)
+		var c := cos(theta)
+		var t := sin(theta)
+		var perimeter := Vector2(signf(c)*pow(absf(c),0.48),signf(t)*pow(absf(t),0.48))
+		var jitter := 1.0+variation*(sin(theta*5.0)*0.48+sin(theta*3.0+0.9)*0.52)
+		var at := center+perimeter*bounds.size*0.5*jitter
+		pts.append(at)
+		var normalized := ((at-bounds.position)/bounds.size).clamp(Vector2.ZERO,Vector2.ONE)
+		uv.append((box.position+box.size*normalized)/tex_size)
+	draw_polygon(pts,PackedColorArray([tint]),uv,tex)
+	return true
+
 func _draw_pond() -> void:
 	var p := POND.position
-	_at(p, -4, -4, 192, 134, "#6c9b6e")
-	_at(p, 0, 0, 184, 126, "#9ab675")
-	_at(p, 6, 6, 172, 114, "#5f9cbc")
-	_at(p, 11, 11, 162, 104, "#77b4c8")
-	_at(p, 16, 16, 152, 94, "#85c1cd" if state.season_name() != "Winter" else "#9abfce")
-	if _surface(5,Rect2(p+Vector2(1,1),Vector2(182,124)),Color("#dad6b4"),70.0):
-		_surface(3,Rect2(p+Vector2(8,8),Vector2(168,110)),Color("#e2f0ff" if state.season_name() != "Winter" else "#c9dbea"),93.0)
+	var winter := state.season_name()=="Winter"
+	if _painted_outline(POND.grow(6.0),5,Color("#b7bba1"),0.032):
+		_painted_outline(POND.grow(1.0),5,Color("#dac99a"),0.026)
+		_painted_outline(POND.grow(-6.0),3,Color("#bddbcc" if not winter else "#c2d9e1"),0.039)
+		_painted_outline(POND.grow(-14.0),3,Color("#d9f3ed" if not winter else "#d9eaf0"),0.038)
 		for i in range(10):
-			var a := p+Vector2(16+fposmod(float(i*43)+ambience_phase*4,150),18+posmod(i*31,91))
-			draw_line(a,a+Vector2(5+i%3*4,0),Color(0.95,0.99,0.87,0.35+0.13*sin(ambience_phase*1.8+i)),0.8,true)
-		for o in [Vector2(4,21),Vector2(150,28),Vector2(146,123),Vector2(23,118)]:
+			var a := p+Vector2(21+fposmod(float(i*43)+ambience_phase*4,137),20+posmod(i*31,85))
+			draw_line(a,a+Vector2(5+i%3*4,0),Color(0.95,0.99,0.87,0.30+0.13*sin(ambience_phase*1.8+i)),0.8,true)
+		for o in [Vector2(3,28),Vector2(158,21),Vector2(150,121),Vector2(17,114)]:
 			_object(13,Rect2(p+o-Vector2(13,23),Vector2(30,26)))
+		# Small painted stones mark the collision shore without sharp edges.
+		for o in [Vector2(17,9),Vector2(176,60),Vector2(34,121),Vector2(132,4)]:
+			_object(7,Rect2(p+o-Vector2(10,8),Vector2(20,12)),Color("#dfdeca"))
 		return
+	_at(p,-4,-4,192,134,"#6c9b6e")
+	_at(p,0,0,184,126,"#9ab675")
+	_at(p,6,6,172,114,"#5f9cbc")
+	_at(p,11,11,162,104,"#77b4c8")
+	_at(p,16,16,152,94,"#85c1cd" if not winter else "#9abfce")
 	# Original pixel water: slight moving glints, never alter collision.
 	for i in range(8):
 		var glint_x := 19 + posmod(i * 29 + floori(ambience_phase * 5.0), 138)
@@ -2001,21 +2174,23 @@ func _draw_pond() -> void:
 		_at(p, x + 3, 6, 2, 6, "#658b4b")
 
 func _draw_plot(p: Vector2, i: int) -> void:
-	_at(p, -20, -20, 40, 40, "#695942")
-	_at(p, -18, -18, 36, 36, "#9d7047")
-	_at(p, -16, -16, 32, 32, "#b5814d")
 	var phase: int = state.crop_states[i]
+	var bed := Rect2(p-Vector2(20,20),Vector2(40,40))
+	var painted := _painted_outline(bed,2 if state.tilled[i] else 4,Color("#ad967b" if state.tilled[i] else "#b9bb95"),0.04)
+	if not painted:
+		_at(p,-20,-20,40,40,"#695942")
+		_at(p,-18,-18,36,36,"#9d7047")
+		_at(p,-16,-16,32,32,"#b5814d")
 	if not state.tilled[i]:
+		if _painted_outline(bed.grow(-3),7,_ground_tint(),0.04): return
 		_at(p,-16,-16,32,32,"#839554")
-		if _surface(7,Rect2(p-Vector2(16,16),Vector2(32,32)),_ground_tint(),44.0): return
 		for o in [Vector2(-8,-8),Vector2(7,4),Vector2(-6,10)]:
 			_at(p+o,0,0,5,2,"#577748")
 			_at(p+o,2,-3,2,5,"#71914e")
 		return
-	if phase == GameState.CropState.WATERED and not state.crop_needs_care(i):
-		_at(p, -16, -16, 32, 32, "#79604a")
 	var moist := phase == GameState.CropState.WATERED and not state.crop_needs_care(i)
-	if not _surface(2,Rect2(p-Vector2(16,16),Vector2(32,32)),Color("#b6a497" if moist else "#e8d6b8"),43.0):
+	if not _painted_outline(bed.grow(-3),2,Color("#b6a497" if moist else "#e8d6b8"),0.036):
+		if moist: _at(p,-16,-16,32,32,"#79604a")
 		for y in [-11, -1, 10]:
 			_at(p, -15, y, 30, 2, "#946544" if phase != GameState.CropState.WATERED else "#69543f")
 			_at(p, -12, y+2, 22, 1, "#c18c59" if phase != GameState.CropState.WATERED else "#8b6d50")
@@ -2163,8 +2338,11 @@ func _draw_squirrel(p: Vector2) -> void:
 	_at(p,-10,-21,7,1,"#ffffae")
 
 func _draw_forage(p: Vector2, site: int) -> void:
-	_at(p,-15,-11,30,22,"#698c53")
-	_at(p,-12,-8,24,16,"#8fa76b")
+	if MinhwaArt.texture("terrain")!=null:
+		_ground_wash(p,Vector2(17,13),4,_ground_tint(),0.72)
+	else:
+		_at(p,-15,-11,30,22,"#698c53")
+		_at(p,-12,-8,24,16,"#8fa76b")
 	if state.forage_available(site):
 		if not _crop_picture(8 if site == 2 else 4,Rect2(p-Vector2(13,20),Vector2(26,27))):
 			for offset in [Vector2(-7,2),Vector2(5,-3)]:

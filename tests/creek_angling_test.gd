@@ -51,6 +51,7 @@ func run()->void:
 	check(not cast.paused and not cast.held,"resume without false hook")
 	step(cast.wait_time+0.05)
 	check(cast.stage==Cast.Stage.BITE,"timed bite")
+	check(cast._range.text.contains("입질 반응 시간"),"bite window visible")
 	key(KEY_SPACE)
 	check(cast.stage==Cast.Stage.REEL and cast.held,"set hook")
 	key(KEY_SPACE,false)

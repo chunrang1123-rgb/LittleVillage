@@ -2,18 +2,22 @@ extends Control
 ## Drawing and editing only. The farm or mine owns input dispatch and tool use.
 
 const Belt = preload("res://scripts/toolbelt.gd")
-const INK := Color("#162920")
-const DARK := Color("#273d32")
-const SLOT := Color("#355347")
-const LINE := Color("#79937a")
-const TEXT := Color("#f9ebc8")
-const FAINT := Color("#b7c9ac")
-const GOLD := Color("#ffd276")
-const FILL := Color("#48634b")
-const WOOD := Color("#b88a60")
-const METAL := Color("#c0d4d0")
-const BLUE := Color("#82d4e3")
-const LEAF := Color("#9bce70")
+const INK := Color("#203a30")
+const DARK := Color("#29483c")
+const SLOT := Color("#e1d3b2")
+const LINE := Color("#a4936f")
+const TEXT := Color("#fff4d6")
+const FAINT := Color("#d8d3b5")
+const GOLD := Color("#e8bd68")
+const FILL := Color("#f5dea3")
+const PAPER := Color("#f4e8ca")
+const LABEL_INK := Color("#302b20")
+const LABEL_FAINT := Color("#6b5b40")
+const OUTLINE := Color("#554635")
+const WOOD := Color("#ae7642")
+const METAL := Color("#bccac6")
+const BLUE := Color("#6da7b1")
+const LEAF := Color("#79a662")
 const SOIL := Color("#ac7752")
 const BAR := Rect2(10, 258, 620, 44)
 const SET_BUTTON := Rect2(15, 263, 55, 34)
@@ -32,6 +36,7 @@ var _layout_path := Belt.DEFAULT_PATH
 var editor_open := false
 var compact := false
 var _notice := ""
+var _skin_cache: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -147,124 +152,142 @@ func handle_click(pos: Vector2) -> bool:
 func _text(value: String, at: Vector2, width: float, size_px: int, tint: Color = TEXT, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	draw_string(_font, at, value, align, width, size_px, tint)
 
-func _box(bounds: Rect2, tint: Color, border: Color) -> void:
-	draw_rect(bounds, tint)
-	draw_rect(bounds, border, false, 1)
+func _box(bounds: Rect2, tint: Color, border: Color, radius: int = 4, border_width: int = 1) -> void:
+	# Reuse the static skins instead of allocating styles during each redraw.
+	var key := "%s/%s/%d/%d" % [tint.to_html(), border.to_html(), radius, border_width]
+	var skin: StyleBoxFlat = _skin_cache.get(key)
+	if skin == null:
+		skin = StyleBoxFlat.new()
+		skin.bg_color = tint
+		skin.border_color = border
+		skin.set_border_width_all(border_width)
+		skin.set_corner_radius_all(radius)
+		skin.anti_aliasing = true
+		_skin_cache[key] = skin
+	draw_style_box(skin, bounds)
 
-func _rect(p: Vector2, x: int, y: int, w: int, h: int, tint: Color) -> void:
-	draw_rect(Rect2(p + Vector2(x,y), Vector2(w,h)), tint)
+func _poly(p: Vector2, coords: Array, tint: Color) -> void:
+	var points := PackedVector2Array()
+	for coord in coords:
+		points.append(p + Vector2(coord[0], coord[1]))
+	draw_colored_polygon(points, tint)
+	points.append(points[0])
+	draw_polyline(points, OUTLINE, 1.0, true)
 
-func _line(p: Vector2, a: Vector2, b: Vector2, tint: Color, width: float = 2.0) -> void:
-	draw_line(p + a, p + b, tint, width)
+func _stroke(p: Vector2, coords: Array, tint: Color, width: float) -> void:
+	var points := PackedVector2Array()
+	for coord in coords:
+		points.append(p + Vector2(coord[0], coord[1]))
+	draw_polyline(points, OUTLINE, width + 1.2, true)
+	draw_polyline(points, tint, width, true)
 
-# Distinct hand-drawn pixel glyphs for each virtual tool, not external art.
+func _spot(p: Vector2, center: Vector2, radius: float, tint: Color) -> void:
+	draw_circle(p+center, radius+0.45, OUTLINE, true, -1.0, true)
+	draw_circle(p+center, radius, tint, true, -1.0, true)
+
+# Original miniature ink glyphs with warm wooden handles, metal blades,
+# seed pouches and glazed vessel shapes. All fit the existing clickable slots.
 func _icon(id: String, p: Vector2) -> void:
 	match id:
 		"hoe":
-			_line(p, Vector2(4,15), Vector2(13,3), WOOD, 3)
-			_line(p, Vector2(12,3), Vector2(18,6), METAL, 3)
-			_rect(p, 16,5,3,6,TEXT)
+			_stroke(p, [[4,15],[13,3]], WOOD, 2.5)
+			_poly(p, [[12,2],[18,4],[19,8],[16,9],[14,5],[12,5]], METAL)
 		"hand":
-			_rect(p, 5, 6, 9, 7, GOLD)
-			_rect(p, 7, 1, 2, 7, GOLD)
-			_rect(p, 10, 2, 2, 6, GOLD)
-			_rect(p, 13, 4, 2, 6, GOLD)
-			_rect(p, 2, 5, 3, 4, GOLD)
-			_rect(p, 7, 13, 6, 2, METAL)
+			_poly(p, [[6,15],[3,10],[3,7],[5,7],[7,10],[7,2],[9,1],[10,8],[11,2],[13,2],[13,9],[15,5],[17,6],[16,12],[13,15]], Color("#d6a065"))
+			_stroke(p, [[7,14],[13,14]], Color("#9b8062"), 1.1)
 		"seed":
-			_rect(p, 3, 4, 12, 11, WOOD)
-			_rect(p, 5, 2, 8, 3, GOLD)
-			_rect(p, 5, 7, 8, 6, TEXT)
-			_rect(p, 7, 9, 3, 2, SOIL)
-			_rect(p, 10, 8, 2, 2, LEAF)
+			_poly(p, [[5,2],[15,2],[17,13],[14,15],[5,15],[3,12]], Color("#d7b07a"))
+			_stroke(p, [[5,5],[15,5]], Color("#f2d4a3"), 1.2)
+			_poly(p, [[6,7],[14,7],[14,13],[6,13]], Color("#ede0b5"))
+			_spot(p, Vector2(9,10), 1.5, WOOD)
+			_spot(p, Vector2(12,9), 1.0, LEAF)
 		"water":
-			_rect(p, 4, 6, 10, 9, BLUE)
-			_rect(p, 6, 4, 6, 2, METAL)
-			_rect(p, 2, 8, 2, 5, METAL)
-			_line(p, Vector2(13,9), Vector2(18,4), METAL, 3)
-			_rect(p, 17, 2, 3, 2, BLUE)
+			draw_arc(p+Vector2(5,9), 4.0, PI*0.4, PI*1.6, 10, OUTLINE, 2.6, true)
+			draw_arc(p+Vector2(5,9), 4.0, PI*0.4, PI*1.6, 10, BLUE, 1.3, true)
+			_poly(p, [[5,6],[13,6],[15,9],[14,14],[5,14],[4,8]], BLUE)
+			_poly(p, [[13,8],[17,4],[20,3],[20,5],[15,10]], METAL)
+			_stroke(p, [[7,6],[7,3],[12,3],[12,6]], METAL, 1.5)
+			draw_circle(p+Vector2(18,7),1.1,Color("#64899d"),true,-1.0,true)
 		"sickle":
-			_line(p, Vector2(4,15), Vector2(10,8), WOOD, 3)
-			_line(p, Vector2(9,8), Vector2(16,7), METAL, 2)
-			_line(p, Vector2(16,7), Vector2(18,3), METAL, 2)
-			_line(p, Vector2(18,3), Vector2(14,1), METAL, 2)
-			_rect(p, 10, 1, 4, 2, TEXT)
+			_stroke(p, [[4,15],[10,8]], WOOD, 2.5)
+			_poly(p, [[9,9],[14,8],[18,5],[18,2],[14,1],[9,2],[13,3],[14,5],[12,7],[9,7]], METAL)
 		"feed":
-			_rect(p, 3, 8, 14, 7, WOOD)
-			_rect(p, 5, 6, 10, 2, GOLD)
-			_rect(p, 6, 9, 2, 2, TEXT)
-			_rect(p, 11, 10, 2, 2, GOLD)
-			_rect(p, 9, 7, 2, 2, LEAF)
+			_poly(p, [[7,3],[13,3],[16,7],[17,12],[14,15],[5,15],[3,12],[4,8]], Color("#b99a64"))
+			_stroke(p, [[6,5],[14,5]], WOOD, 1.8)
+			for pt in [Vector2(7,10),Vector2(11,9),Vector2(13,12),Vector2(9,13)]:
+				_spot(p, pt, 1.15, GOLD)
 		"collect":
-			_rect(p, 4, 6, 12, 9, METAL)
-			_rect(p, 6, 8, 8, 6, BLUE)
-			_rect(p, 7, 2, 6, 2, WOOD)
-			_rect(p, 5, 4, 2, 4, WOOD)
-			_rect(p, 13, 4, 2, 4, WOOD)
+			draw_arc(p+Vector2(10,8), 6, PI, TAU, 12, OUTLINE, 2.6, true)
+			draw_arc(p+Vector2(10,8), 6, PI, TAU, 12, METAL, 1.3, true)
+			_poly(p, [[3,7],[17,7],[15,15],[5,15]], METAL)
+			_stroke(p, [[5,9],[15,9]], BLUE, 1.5)
 		"axe":
-			_line(p, Vector2(4,15), Vector2(13,3), WOOD, 3)
-			_rect(p, 10, 2, 7, 5, METAL)
-			_rect(p, 16, 1, 3, 7, TEXT)
+			_stroke(p, [[4,15],[12,3]], WOOD, 2.4)
+			_poly(p, [[10,2],[15,2],[19,1],[19,8],[16,10],[13,6],[10,5]], METAL)
 		"sapling":
-			_rect(p, 3, 12, 14, 3, SOIL)
-			_rect(p, 9, 4, 2, 9, WOOD)
-			_rect(p, 5, 3, 5, 4, LEAF)
-			_rect(p, 10, 1, 6, 4, LEAF)
-			_rect(p, 10, 7, 5, 3, Color("#61a85e"))
+			_poly(p, [[4,12],[16,12],[14,15],[6,15]], SOIL)
+			_stroke(p, [[10,12],[10,2]], WOOD, 1.4)
+			_poly(p, [[10,7],[5,6],[3,3],[8,3],[11,6]], LEAF)
+			_poly(p, [[10,5],[13,1],[17,2],[15,5]], LEAF)
 		"fertilizer":
-			_rect(p, 3, 5, 13, 10, SOIL)
-			_rect(p, 5, 2, 9, 3, GOLD)
-			_rect(p, 6, 8, 7, 5, TEXT)
-			_rect(p, 8, 9, 3, 3, LEAF)
+			_poly(p, [[6,2],[14,2],[17,12],[15,15],[5,15],[3,12]], SOIL)
+			_stroke(p, [[6,5],[14,5]], WOOD, 1.5)
+			_poly(p, [[6,8],[14,8],[14,13],[6,13]], PAPER)
+			_poly(p, [[8,11],[11,8],[13,10],[11,12]], LEAF)
 		"pickaxe":
-			_line(p, Vector2(5,15), Vector2(13,3), WOOD, 3)
-			_line(p, Vector2(5,3), Vector2(12,1), METAL, 2)
-			_line(p, Vector2(12,1), Vector2(17,4), METAL, 2)
-			_line(p, Vector2(17,4), Vector2(19,8), TEXT, 2)
+			_stroke(p, [[5,15],[12,3]], WOOD, 2.5)
+			_poly(p, [[3,5],[7,2],[13,1],[17,4],[20,8],[16,6],[12,4],[8,4]], METAL)
 		"mill":
-			_rect(p, 3, 6, 14, 9, WOOD)
-			_rect(p, 6, 2, 8, 4, METAL)
-			_rect(p, 7, 8, 6, 5, INK)
-			_rect(p, 9, 9, 2, 3, GOLD)
+			_poly(p, [[6,1],[14,1],[13,5],[7,5]], METAL)
+			_poly(p, [[4,5],[16,5],[17,13],[15,15],[5,15],[3,13]], WOOD)
+			_poly(p, [[7,8],[13,8],[13,13],[7,13]], INK)
+			_spot(p, Vector2(10,11), 1.5, GOLD)
 		"compost":
-			_rect(p, 3, 3, 14, 12, Color("#84ab6e"))
-			_rect(p, 2, 3, 16, 2, LEAF)
-			_rect(p, 6, 7, 8, 6, SOIL)
-			_rect(p, 8, 7, 4, 2, GOLD)
+			_poly(p, [[4,6],[16,6],[15,15],[5,15]], LEAF)
+			_poly(p, [[3,3],[17,3],[17,6],[3,6]], Color("#9ebd78"))
+			_poly(p, [[7,10],[10,8],[13,10],[11,13]], SOIL)
 		"build":
-			_line(p, Vector2(5,15), Vector2(12,5), WOOD, 3)
-			_rect(p, 6, 2, 12, 4, METAL)
-			_rect(p, 16, 1, 3, 6, TEXT)
+			_stroke(p, [[5,15],[11,5]], WOOD, 2.5)
+			_poly(p, [[6,2],[13,1],[19,3],[18,8],[13,7],[11,5],[6,6]], METAL)
 		_:
-			draw_rect(Rect2(p + Vector2(5,4), Vector2(10,9)), LINE, false, 1)
+			# Empty slot has no false object or noisy placeholder.
+			draw_line(p+Vector2(7,9), p+Vector2(13,9), Color("#9e8c65"), 1.2, true)
+
+func _slot_skin(bounds: Rect2, selected: bool) -> void:
+	_box(bounds, FILL if selected else SLOT, GOLD if selected else LINE, 4, 2 if selected else 1)
+	if selected:
+		# The thick warm border stays identifiable in low-colour-vision modes.
+		draw_line(bounds.position+Vector2(5,2),bounds.position+Vector2(bounds.size.x-5,2),Color("#fff1bf"),1.0,true)
 
 func _draw_editor() -> void:
 	draw_rect(Rect2(0, 0, 640, 360), Color(0.03, 0.07, 0.04, 0.78))
-	_box(Rect2(16, 50, 608, 202), DARK, LINE)
-	_text("도구 배치", Vector2(29, 76), 230, 18)
-	_box(CLOSE_BUTTON, SLOT, LINE)
+	_box(Rect2(16, 54, 608, 202), Color("#101c1780"), Color(0,0,0,0), 7)
+	_box(Rect2(16, 50, 608, 202), PAPER, LINE, 7, 2)
+	_box(Rect2(18, 52, 604, 33), DARK, DARK, 5)
+	_text("도구 배치", Vector2(29, 76), 230, 18, TEXT)
+	_box(CLOSE_BUTTON, INK, LINE)
 	_text("닫기  Esc", Vector2(533, 75), 78, 11, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	for row in range(2):
 		var bounds := SET_A if row == 0 else SET_B
-		_box(bounds, FILL if row == _belt.active_row else SLOT, GOLD if row == _belt.active_row else LINE)
-		_text("세트 %s   Tab" % ("A" if row == 0 else "B"), bounds.position + Vector2(0,17), bounds.size.x, 12, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		_box(bounds, DARK if row == _belt.active_row else SLOT, GOLD if row == _belt.active_row else LINE)
+		_text("세트 %s   Tab" % ("A" if row == 0 else "B"), bounds.position + Vector2(0,17), bounds.size.x, 12, TEXT if row == _belt.active_row else LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("선택: %s번 칸 · %s" % [str((_belt.selected_index + 1) % 10), Belt.name_for(_belt.selected_tool())],
-		Vector2(259, 107), 350, 12, GOLD)
-	_text("아래 단축칸을 선택하고 도구를 눌러 배치하세요.", Vector2(29, 130), 575, 11, FAINT)
+		Vector2(259, 107), 350, 12, LABEL_INK)
+	_text("아래 단축칸을 선택하고 도구를 눌러 배치하세요.", Vector2(29, 130), 575, 11, LABEL_FAINT)
 	for i in range(Belt.TOOL_IDS.size()):
 		var bounds := _palette_rect(i)
 		var id: String = Belt.TOOL_IDS[i]
-		_box(bounds, FILL if _belt.selected_tool() == id else SLOT, GOLD if _belt.selected_tool() == id else LINE)
+		_slot_skin(bounds, _belt.selected_tool() == id)
 		_icon(id, bounds.position + Vector2(24,3))
-		_text(Belt.name_for(id), bounds.position + Vector2(0,34), bounds.size.x, 11, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(_notice if not _notice.is_empty() else "배치 변경은 자동으로 저장됩니다.", Vector2(29, 242), 575, 11, GOLD)
+		_text(Belt.name_for(id), bounds.position + Vector2(0,34), bounds.size.x, 11, LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(_notice if not _notice.is_empty() else "배치 변경은 자동으로 저장됩니다.", Vector2(29, 242), 575, 11, LABEL_INK)
 
 func _draw_compact() -> void:
-	# A small, solid shadow makes the strip readable against changing seasons.
-	var shadow := Rect2(COMPACT_BAR.position + Vector2(1, 3), COMPACT_BAR.size)
-	draw_rect(shadow, Color(0.06, 0.12, 0.08, 0.55))
-	_box(COMPACT_BAR, Color("#192e25f8"), LINE)
-	_box(COMPACT_SET, FILL, LINE)
+	# Rounded lacquer rail, individually framed pale slots, and a compact
+	# readable name for the selected tool. No vital/stat area is covered.
+	_box(Rect2(COMPACT_BAR.position + Vector2(1, 3), COMPACT_BAR.size), Color("#182b2375"), Color(0,0,0,0), 6)
+	_box(COMPACT_BAR, INK, LINE, 6, 1)
+	_box(COMPACT_SET, DARK, LINE, 4)
 	var active := "A" if _belt.active_row == 0 else "B"
 	_text("%s · Tab" % active, COMPACT_SET.position + Vector2(0,10), COMPACT_SET.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(Belt.name_for(_belt.selected_tool()), COMPACT_SET.position + Vector2(0,22), COMPACT_SET.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -272,12 +295,10 @@ func _draw_compact() -> void:
 	for i in range(Belt.SLOT_COUNT):
 		var bounds := _slot_rect(i)
 		var selected: bool = i == _belt.selected_index
-		_box(bounds, FILL if selected else SLOT, GOLD if selected else LINE)
-		if selected:
-			draw_rect(Rect2(bounds.position + Vector2(1,1), Vector2(bounds.size.x - 2,2)), GOLD)
-		_text(str((i + 1) % 10), bounds.position + Vector2(3,10), 12, 9, GOLD if selected else FAINT)
-		_icon(slots[i], bounds.position + Vector2(4,10))
-	_box(COMPACT_EDIT, SLOT, LINE)
+		_slot_skin(bounds, selected)
+		_text(str((i + 1) % 10), bounds.position + Vector2(3,9), 12, 9, LABEL_INK if selected else LABEL_FAINT)
+		_icon(slots[i], bounds.position + Vector2(4,9))
+	_box(COMPACT_EDIT, DARK, LINE, 4)
 	_text("도구 배치", COMPACT_EDIT.position + Vector2(0,11), COMPACT_EDIT.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("B", COMPACT_EDIT.position + Vector2(0,22), COMPACT_EDIT.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -289,20 +310,19 @@ func _draw() -> void:
 	elif compact:
 		_draw_compact()
 		return
-	_box(BAR, INK, LINE)
-	_box(SET_BUTTON, SLOT, LINE)
+	_box(Rect2(BAR.position + Vector2(1, 3), BAR.size), Color("#182b2375"), Color(0,0,0,0), 6)
+	_box(BAR, INK, LINE, 6)
+	_box(SET_BUTTON, DARK, LINE)
 	_text("세트 %s" % ("A" if _belt.active_row == 0 else "B"), Vector2(15, 277), 55, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("Tab 전환", Vector2(15, 291), 55, 10, FAINT, HORIZONTAL_ALIGNMENT_CENTER)
 	var slots: Array = _belt.row_slots(_belt.active_row)
 	for i in range(Belt.SLOT_COUNT):
 		var bounds := _slot_rect(i)
 		var selected: bool = i == _belt.selected_index
-		_box(bounds, FILL if selected else SLOT, GOLD if selected else LINE)
-		if selected:
-			draw_rect(Rect2(bounds.position + Vector2(1,1), Vector2(bounds.size.x - 2,2)), GOLD)
-		_text(str((i + 1) % 10), bounds.position + Vector2(3,10), 11, 9, GOLD if selected else FAINT)
+		_slot_skin(bounds, selected)
+		_text(str((i + 1) % 10), bounds.position + Vector2(3,10), 11, 9, LABEL_INK if selected else LABEL_FAINT)
 		_icon(slots[i], bounds.position + Vector2(14,3))
-		_text(Belt.name_for(slots[i]), bounds.position + Vector2(0,32), bounds.size.x, 9, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	_box(EDIT_BUTTON, FILL if editor_open else SLOT, GOLD if editor_open else LINE)
+		_text(Belt.name_for(slots[i]), bounds.position + Vector2(0,31), bounds.size.x, 9, LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
+	_box(EDIT_BUTTON, DARK, GOLD if editor_open else LINE)
 	_text("도구 배치", Vector2(566, 277), 59, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("B", Vector2(566, 291), 59, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
