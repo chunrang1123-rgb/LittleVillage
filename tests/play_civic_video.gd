@@ -52,7 +52,7 @@ func run()->void:
 	s=world.state
 	r=world.regions
 	s.guardians.choose("baekho",1)
-	cut(490,Vector2(369,-152))
+	cut(501,Vector2(542,-425))
 	var old:int=s.item_count("rice_ball")
 	await frames(45)
 	await press(KEY_A,8)
@@ -61,7 +61,7 @@ func run()->void:
 	await press(KEY_T)
 	mark(s.item_count("rice_ball")==old+1,"hand delivery")
 	await frames(34)
-	cut(504,Vector2(517,274))
+	cut(522,Vector2(900,270))
 	await frames(54)
 	var seen:=[]
 	for p in r.residents():
@@ -81,7 +81,7 @@ func run()->void:
 	s.vitals.stamina=2
 	s.sleep_until_morning()
 	s.vitals.damage(12)
-	cut(679,Vector2(414,478))
+	cut(679,Vector2(675,625))
 	await frames(24)
 	await press(KEY_M)
 	await press(KEY_TAB)

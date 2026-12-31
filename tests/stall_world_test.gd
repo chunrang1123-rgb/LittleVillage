@@ -113,7 +113,12 @@ func village() -> void:
 	farm.day=5
 	region.avatar=region.SHOPS[0][1]
 	tap(KEY_F)
-	check(not world.stall.visible and not region.suspended,"F away from counter is harmless")
+	check(not world.stall.visible and region.workplace.visible and region.workplace.site==12,"F at mart opens its lobby, never the market stall")
+	tap(KEY_ESCAPE)
+	check(not region.workplace.visible and not region.suspended,"return from mart before going to market")
+	region.avatar=Vector2(462,180)
+	tap(KEY_F)
+	check(not world.stall.visible and not region.suspended,"F away from the market and other doors is harmless")
 	region.avatar=counter
 	farm.add_item("carrot",3)
 	tap(KEY_F)

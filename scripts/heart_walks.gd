@@ -10,18 +10,18 @@ const WEATHER_LINES:=["교실 창가 화분에서 드디어 새싹이 났어요.
 # Junctions follow the dirt lanes. Leave the centre of a doorway or bridge free
 # for visitors. The last two paths serve the walkable school forecourts.
 const POINTS:=[
-	Vector2(889,640),Vector2(1159,649),Vector2(517,-124),Vector2(498,461),Vector2(874,-127),Vector2(874,342),
-	Vector2(680,629),Vector2(1228,-146),Vector2(339,-170),Vector2(339,656),Vector2(1482,652),Vector2(1699,614),
-	Vector2(94,178), Vector2(267,162),Vector2(335,181),Vector2(478,168),Vector2(688,164),Vector2(779,181), # 12..17
-	Vector2(267,-31), Vector2(400,-107), Vector2(685,-90),Vector2(768,-8),Vector2(994,-136),Vector2(1147,-112), # 18..23
-	Vector2(347,299),Vector2(283,377),Vector2(282,480),Vector2(252,650),Vector2(419,486),Vector2(593,484), # 24..29
-	Vector2(722,432),Vector2(843,410),Vector2(854,257),Vector2(1027,185),Vector2(1049,373),Vector2(1043,509), # 30..35
-	Vector2(700,576),Vector2(773,628),Vector2(1020,637),Vector2(1245,499),Vector2(1390,499),Vector2(1577,466), # 36..41
-	Vector2(1565,386),Vector2(1482,361),Vector2(1569,275),Vector2(1495,176),Vector2(1372,182),Vector2(1244,182), # 42..47
-	Vector2(500,322),Vector2(575,291),Vector2(642,314),Vector2(655,356),Vector2(440,296),Vector2(412,326), # 48..53
-	Vector2(1154,382),Vector2(1219,462),Vector2(1095,642),Vector2(803,652),Vector2(608,102),Vector2(564,-116), # 54..59
-	Vector2(955,386),Vector2(299,127),Vector2(1622,204),Vector2(1164,126),Vector2(1503,516),Vector2(239,485), # 60..65
-	Vector2(1567,538),Vector2(1567,648),Vector2(1582,618),Vector2(768,-90)
+	Vector2(1408,918),Vector2(1841,935),Vector2(831,-345),Vector2(758,624),Vector2(1384,-327),Vector2(1432,437),
+	Vector2(1040,898),Vector2(1928,-371),Vector2(516,-428),Vector2(525,935),Vector2(2357,935),Vector2(2682,878),
+	Vector2(80,178), Vector2(413,150),Vector2(522,182),Vector2(750,160),Vector2(1086,154),Vector2(1232,182), # 12..17
+	Vector2(413,-168), Vector2(626,-294), Vector2(1082,-266),Vector2(1243,-130),Vector2(1576,-341),Vector2(1821,-302), # 18..23
+	Vector2(541,376),Vector2(438,505),Vector2(437,675),Vector2(389,934),Vector2(656,685),Vector2(934,682), # 24..29
+	Vector2(1141,596),Vector2(1334,560),Vector2(1352,307),Vector2(1629,188),Vector2(1664,498),Vector2(1654,723), # 30..35
+	Vector2(1130,887),Vector2(1222,919),Vector2(1618,916),Vector2(1978,706),Vector2(2210,706),Vector2(2509,652), # 36..41
+	Vector2(2490,520),Vector2(2357,479),Vector2(2496,337),Vector2(2378,173),Vector2(2181,183),Vector2(1976,183), # 42..47
+	Vector2(786,414),Vector2(906,370),Vector2(1013,401),Vector2(1034,470),Vector2(690,371),Vector2(645,421), # 48..53
+	Vector2(1832,513),Vector2(1936,645),Vector2(1738,938),Vector2(1270,930),Vector2(958,20),Vector2(888,-308), # 54..59
+	Vector2(1514,520),Vector2(464,93),Vector2(2581,220),Vector2(1848,91),Vector2(2390,734),Vector2(368,683), # 60..65
+	Vector2(2493,771),Vector2(2493,927),Vector2(2517,903),Vector2(1243,-266)
 ]
 const LANES:=[
 	[12,13,14,15,16,17,33,47,46,45,62],[13,18,19,2,59,20,4,22,23,7],[19,8],[20,69,21,17],
@@ -83,13 +83,23 @@ func _plan(farm,i:int,spouse:bool)->Array:
 	var weather:String=farm.weather_name()
 	var appointments:=_way(farm.day,farm.season_name(),weather,i,spouse)
 	var speed:float=(23.0+float(i%3))*float(Street.PACES.get(weather,1.0))
-	# Keep door times even if the return route crosses the bridges in snow.
-	# Leave a little earlier when necessary instead of cutting the final walk.
+	# Spread longer trips across the day. Reserve the way home first, then
+	# allow at least four minutes at each stop, even on slow snow days.
 	var closing:=1020 if spouse else 1260
-	var last_path:=_lanes.get_point_path(appointments[-2][1][0],appointments[-1][1][0])
-	var trip:=0.0
-	for k in range(1,last_path.size()): trip+=last_path[k-1].distance_to(last_path[k])/speed
-	appointments[-1][0]=mini(appointments[-1][0],closing-ceili(trip)-1)
+	var paths:=[PackedVector2Array()]
+	var durations:=[0]
+	for j in range(1,appointments.size()):
+		var path:=_lanes.get_point_path(appointments[j-1][1][0],appointments[j][1][0])
+		var trip:=0.0
+		for k in range(1,path.size()): trip+=path[k-1].distance_to(path[k])/speed
+		paths.append(path)
+		durations.append(ceili(trip)+4)
+	var latest:=closing
+	for j in range(appointments.size()-1,0,-1):
+		latest-=durations[j]
+		appointments[j][0]=mini(appointments[j][0],latest)
+	for j in range(1,appointments.size()):
+		appointments[j][0]=maxi(appointments[j][0],appointments[j-1][0]+durations[j-1])
 	var segments:=[]
 	for j in appointments.size():
 		var a:Array=appointments[j]
@@ -97,7 +107,7 @@ func _plan(farm,i:int,spouse:bool)->Array:
 		var time:float=a[0]
 		var arrive:float=appointments[j+1][0] if j+1<appointments.size() else closing
 		if j>0:
-			var path:=last_path if j==appointments.size()-1 else _lanes.get_point_path(appointments[j-1][1][0],destination[0])
+			var path:PackedVector2Array=paths[j]
 			for k in range(1,path.size()):
 				var finish:=time+path[k-1].distance_to(path[k])/speed
 				segments.append([time,finish,path[k-1],path[k],destination[1],"이동 중"])

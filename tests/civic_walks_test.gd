@@ -26,7 +26,7 @@ func run() -> void:
 		f.day=day
 		walk()
 	f.day=1
-	f.minute_of_day=495
+	f.minute_of_day=504
 	f._clock_fraction=0.25
 	var before:=f.snapshot()
 	var batch:=Walks.people(f)
@@ -41,7 +41,7 @@ func run() -> void:
 		var notice:=Walks.bulletin(f,1)
 		check(not notice.has("pos") and notice.text.ends_with("14:00" if t==760 else "08:00"),"next delivery including midnight")
 		check(("다음 날" in notice.text)==(t<360 or t>840),"day label")
-	f.minute_of_day=495
+	f.minute_of_day=504
 	check(before==f.snapshot(),"sampling a route cannot change inventory, money, clock or letters")
 	var loaded:=Farm.new()
 	check(collisions.is_empty(),"overlapping stationary villagers "+str(collisions))

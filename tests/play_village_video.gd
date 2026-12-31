@@ -30,7 +30,7 @@ var errors := 0
 func mark(ok: bool, title: String) -> void:
 	print("SHOT ", Engine.get_process_frames(), " ", title, " ", ok)
 	if not ok: errors += 1
-func stage(day:int,minute:int,p:=Vector2(267,194)) -> void:
+func stage(day:int,minute:int,p:=Vector2(428,203)) -> void:
 	var s=world.state
 	s.day=day
 	s.minute_of_day=minute
@@ -69,7 +69,7 @@ func run() -> void:
 	stage(2,533)
 	await frames(108)
 	mark(s.weather_name()=="Rain","spring rain")
-	stage(3,373)
+	stage(3,377)
 	for person in r.residents():
 		if person.id=="farmer":
 			r.avatar=person.pos+Vector2(18,4)
@@ -108,7 +108,7 @@ func run() -> void:
 	await frames(53)
 	await tap(KEY_ESCAPE)
 	r.open_region(s,"village")
-	stage(30,710,Vector2(427,302))
+	stage(30,710,Vector2(655,354))
 	await frames(54)
 	await tap(KEY_T)
 	mark(s.life.remembered("forest"),"seasonal lunch at the pavilion")

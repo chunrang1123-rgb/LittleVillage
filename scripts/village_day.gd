@@ -21,18 +21,18 @@ const NEW_FRAMES := ["mail","farmer","cook","child"]
 # The path to every destination joins the public lane. The marked front
 # apron below the market has its own approach around the awning.
 const P := {
-	"home_w":Vector2(70,-8),"home_e":Vector2(721,-7),"hall":Vector2(185,240),
-	"side":Vector2(249,238),"chief":Vector2(298,185),"west":Vector2(58,181),
-	"east":Vector2(728,180),"post":Vector2(280,124),"seed":Vector2(165,130),
-	"rack":Vector2(208,145),"iron":Vector2(398,127),"anvil":Vector2(370,145),
-	"store":Vector2(597,127),"parcel":Vector2(642,143),"sacks":Vector2(448,132),
-	"garden":Vector2(132,245),"sprouts":Vector2(87,221),"eastbed":Vector2(690,241),
-	"tea_l":Vector2(374,275),"tea_r":Vector2(420,275),"tree":Vector2(334,246),
-	"gate":Vector2(129,169),"corner":Vector2(665,182),"soup":Vector2(465,265),
-	"cart":Vector2(504,265),"stall":Vector2(602,266),"awning":Vector2(617,270),
-	"square":Vector2(430,188),"road":Vector2(263,173),"brook":Vector2(659,289),
-	"patio":Vector2(138,143),"meet":Vector2(307,144),"mailbox":Vector2(560,143),
-	"porch":Vector2(223,233),"path":Vector2(459,161),"shade":Vector2(365,234)
+	"home_w":Vector2(96,-143),"home_e":Vector2(1136,-141),"hall":Vector2(301,321),
+	"side":Vector2(377,320),"chief":Vector2(462,188),"west":Vector2(58,181),
+	"east":Vector2(1150,180),"post":Vector2(434,105),"seed":Vector2(251,55),
+	"rack":Vector2(318,91),"iron":Vector2(620,84),"anvil":Vector2(589,111),
+	"store":Vector2(948,47),"parcel":Vector2(993,88),"sacks":Vector2(666,92),
+	"garden":Vector2(155,286),"sprouts":Vector2(94,262),"eastbed":Vector2(1080,300),
+	"tea_l":Vector2(598,337),"tea_r":Vector2(644,337),"tree":Vector2(504,298),
+	"gate":Vector2(192,162),"corner":Vector2(1050,183),"soup":Vector2(731,355),
+	"cart":Vector2(786,319),"stall":Vector2(931,303),"awning":Vector2(974,313),
+	"square":Vector2(674,193),"road":Vector2(406,168),"brook":Vector2(1006,359),
+	"patio":Vector2(223,109),"meet":Vector2(461,125),"mailbox":Vector2(906,92),
+	"porch":Vector2(337,308),"path":Vector2(720,149),"shade":Vector2(570,275)
 }
 const LABEL := {
 	"walk":"이동 중","carry":"물건 나르기","cart":"짐수레 끌기","talk":"이웃과 담소","sit":"잠깐 쉬는 중",
@@ -64,16 +64,16 @@ var _close := 0
 # Meet at opposite sides of a bench, counter or garden. These are shared
 # destinations, not shared footprints. Use the same seat on arrival/departure.
 const SEATS:={
-	"village":{"porch":Vector2(192,235),"awning":Vector2(650,268),"sacks":Vector2(480,134),"tree":Vector2(337,221),"post":Vector2(282,116)},
-	"seeds":{"soup":Vector2(445,289),"shade":Vector2(338,232)},
-	"food":{"soup":Vector2(483,293)},
-	"smith":{"cart":Vector2(505,296)},
-	"grandma":{"side":Vector2(222,233),"garden":Vector2(130,276),"hall":Vector2(159,238),"porch":Vector2(188,217)},
-	"farmer":{"rack":Vector2(245,148),"patio":Vector2(127,136),"tea_l":Vector2(347,295),"anvil":Vector2(337,143),"awning":Vector2(608,298)},
-	"mail":{"mailbox":Vector2(535,138),"iron":Vector2(424,140),"patio":Vector2(142,192),"side":Vector2(279,239),"tree":Vector2(343,272),"parcel":Vector2(667,128),"hall":Vector2(162,212),"home_e":Vector2(694,11),"home_w":Vector2(98,10)},
-	"cook":{"side":Vector2(248,215),"tea_r":Vector2(399,302)},
-	"child":{"corner":Vector2(688,196),"home_e":Vector2(742,8),"tree":Vector2(305,216),"cart":Vector2(473,293),"shade":Vector2(412,242),"tea_r":Vector2(432,241),"parcel":Vector2(615,157),"east":Vector2(703,220)},
-	"market":{"east":Vector2(719,209),"awning":Vector2(591,279)}
+	"village":{"porch":Vector2(308,303),"awning":Vector2(1026,316),"sacks":Vector2(696,87),"tree":Vector2(519,248),"post":Vector2(431,79)},
+	"seeds":{"soup":Vector2(661,352),"shade":Vector2(535,267)},
+	"food":{"soup":Vector2(754,348)},
+	"smith":{"cart":Vector2(788,354)},
+	"grandma":{"side":Vector2(332,320),"garden":Vector2(164,323),"hall":Vector2(281,319),"porch":Vector2(304,271)},
+	"farmer":{"rack":Vector2(359,113),"patio":Vector2(195,115),"tea_l":Vector2(562,357),"anvil":Vector2(542,110),"awning":Vector2(964,348)},
+	"mail":{"mailbox":Vector2(891,82),"iron":Vector2(653,109),"patio":Vector2(225,191),"side":Vector2(391,296),"tree":Vector2(518,332),"parcel":Vector2(1087,90),"hall":Vector2(277,267),"home_e":Vector2(1106,-118),"home_w":Vector2(133,-118)},
+	"cook":{"side":Vector2(367,281),"tea_r":Vector2(622,369)},
+	"child":{"corner":Vector2(1086,206),"home_e":Vector2(1162,-118),"tree":Vector2(445,266),"cart":Vector2(761,379),"shade":Vector2(630,282),"tea_r":Vector2(674,287),"parcel":Vector2(970,140),"east":Vector2(1110,246)},
+	"market":{"east":Vector2(1136,228),"awning":Vector2(918,328)}
 }
 
 func _point(spot:String)->Vector2:
@@ -86,15 +86,15 @@ func _leg(from: String, to: String) -> Array:
 	var b: Vector2=_point(to)
 	var path: Array[Vector2]=[a]
 	if from!=to:
-		if (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<72 and (a.y<=194 and b.y<=194 or a.y>=218 and b.y>=218 and minf(a.x,b.x)>329 and maxf(a.x,b.x)<513)):
+		if (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<110 and (a.y<=204 and b.y<=204 or a.y>=236 and b.y>=236 and minf(a.x,b.x)>524 and maxf(a.x,b.x)<812)):
 			path.append(b)
 		else:
 			var edge_a:=a
 			var edge_b:=b
-			if from in ["stall","awning"] and a.x<637:
-				edge_a=Vector2(637,a.y)
+			if from in ["stall","awning"] and a.x<988:
+				edge_a=Vector2(988,a.y)
 				path.append(edge_a)
-			if to in ["stall","awning"] and b.x<637: edge_b=Vector2(637,b.y)
+			if to in ["stall","awning"] and b.x<988: edge_b=Vector2(988,b.y)
 			path.append(Vector2(edge_a.x,_lane))
 			path.append(Vector2(edge_b.x,_lane))
 			if b!=edge_b: path.append(edge_b)
@@ -182,7 +182,7 @@ func _schedule(who:String) -> void:
 			_event(718,[["soup",lunch,22],["shade","talk",9]])
 			_event(765,[["seed","stock",22],["patio","shelter" if wet else "wave",10],["rack","stock",14]])
 			_event(1020,[["rack",yard,15],["seed","inspect",15]])
-			_event(1100,[["seed","inspect",35]])
+			_event(1080,[["seed","inspect",35]])
 			_close=1120
 		"smith":
 			_event(365,[["iron","inspect",6],["sacks","stock",13],["anvil","repair",10]])
@@ -197,14 +197,14 @@ func _schedule(who:String) -> void:
 			_event(672,[["soup",lunch,10],["parcel","stock",12]])
 			_event(726,[["store","stock",17],["mailbox","inspect",13],["parcel","wave",7]])
 			_event(1105,[["store",yard,14],["parcel","stock",19]])
-			_event(1280,[["store","inspect",18]])
+			_event(1260,[["store","inspect",18]])
 			_close=1300
 		"grandma":
 			_event(364,[["hall","wave",4],["porch","gather",14]])
 			if wet: _event(445,[["tea_r","shelter",35],["side","gather",22]])
 			elif snow: _event(445,[["side","warm",18],["garden","inspect",9],["hall","warm",15]])
 			else: _event(445,[["sprouts","gather",13],["porch","stock",12],["tree","sit",10]])
-			_event(679,[["side","stock",15],["porch","gather",12]])
+			_event(666,[["side","stock",15],["porch","gather",12]])
 			_event(710,[["tea_r",lunch,40]])
 			_event(764,[["porch","gather",19],["tree","sit",16],["garden","harvest" if not winter else "inspect",9]])
 			_event(963,[["side","talk",17],["hall","shelter" if wet else "sit",17]])
@@ -214,7 +214,7 @@ func _schedule(who:String) -> void:
 			if snow: main="shovel"
 			if wet: main="inspect"
 			_event(361,[["west","wave",2],["garden",main,14],["sprouts",main,15]])
-			_event(443,[["rack","stock",12],["eastbed",main,14],["garden",main,17]])
+			_event(427,[["rack","stock",12],["eastbed",main,14],["garden",main,17]])
 			if wet: _event(516,[["tea_l","shelter",22],["anvil","talk",12],["sprouts","inspect",8]])
 			elif _market: _event(516,[["awning","stock",14],["eastbed",main,15],["rack","stock",14]])
 			else: _event(516,[["eastbed",main,15],["sprouts",main,13],["garden",main,14]])
@@ -252,6 +252,7 @@ func _schedule(who:String) -> void:
 		"market":
 			_event(382,[["east","wave",3],["stall","stock",13]])
 			_event(481,[["stall","stock",16],["awning","talk",10],["brook","inspect",6]])
+			_event(656,[["stall","stock",20],["awning","talk",9]])
 			_event(708,[["stall",lunch,25]])
 			_event(745,[["stall","stock",12],["awning","wave",10]])
 			_event(1045,[["stall","sweep",14],["awning","stock",7]])

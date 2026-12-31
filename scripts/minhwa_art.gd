@@ -4,7 +4,8 @@ extends RefCounted
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
 const FOUR := ["yeon_days","legends","season_places","housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
 const TWELVE := ["dining_street","trade_sites"]
-const SHEETS := ["yeon_home","yeon_brides","yeon_days","yeon_portraits","yeon_folk","yeon_school","jangteo","cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const SIX := ["room_public","room_food","room_life","sign_civic"]
+const SHEETS := ["homely","desks","interiors","room_public","room_food","room_life","sign_civic","sign_lane","staff_public","yeon_home","yeon_brides","yeon_days","yeon_portraits","yeon_folk","yeon_school","jangteo","cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 const BACKDROPS := ["blueboat","bluerocks","moonsea","seafront","fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
@@ -12,6 +13,9 @@ const BACKDROPS := ["blueboat","bluerocks","moonsea","seafront","fishing","caver
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
 const WORLD_SCALE := {
+	"homely":0.50,
+	"desks":0.5, "interiors":0.5,
+	"room_public":0.70, "room_food":0.70, "room_life":0.70, "sign_civic":0.35, "sign_lane":0.35, "staff_public":0.62,
 	"yeon_home":0.54, "yeon_brides":0.52, "yeon_days":0.76, "yeon_portraits":0.78, "yeon_folk":0.37, "yeon_school":0.25,
 	"jangteo":0.48,
 	"cafe":0.52,"wildfoods":0.36,"bluebay":0.40,"blueboat":0.81,"bluerocks":0.81,"moonsea":0.81,
@@ -88,8 +92,8 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var cols := 3 if sheet in ["yeon_home","civic","wildlife","yeon_brides","yeon_portraits"] else 2 if sheet in FOUR or sheet=="yeon_school" else 4
-	var rows := 1 if sheet in ["yeon_home","yeon_school"] else 2 if sheet in ["civic","wildlife","yeon_brides","yeon_portraits","yeon_folk"] else 3 if sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes","catches","hillside","bluebay"] else 4
+	var cols := 3 if sheet in ["yeon_home","civic","wildlife","staff_public","yeon_brides","yeon_portraits"] else 2 if sheet in SIX or sheet in FOUR or sheet=="yeon_school" else 4
+	var rows := 1 if sheet in ["yeon_home","yeon_school"] else 2 if sheet in ["civic","wildlife","staff_public","yeon_brides","yeon_portraits","yeon_folk"] else 3 if sheet in SIX or sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes","catches","hillside","bluebay"] else 4
 	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]

@@ -2,7 +2,7 @@ extends SceneTree
 ## Spring afternoon walk, using the game's live input and camera. Run with
 ## --fixed-fps 24 --write-movie village.avi --script res://tools/record_village_space.gd
 ## For stills instead, omit --write-movie and add -- --shots <existing folder>.
-## The same script can be run on a private 0.2.9 copy to compare framing.
+## The same script can be run on a private 0.3.0 copy to compare framing.
 const Scene=preload("res://scenes/main.tscn")
 const Art=preload("res://scripts/minhwa_art.gd")
 const District=preload("res://scripts/district.gd")
@@ -10,7 +10,8 @@ const FPS:=24
 const VIEWS:=[
 	Vector2(396,175),Vector2(1022,175),Vector2(764,468),Vector2(472,-64),
 	Vector2(538,429),Vector2(215,173),Vector2(950,180),Vector2(855,450),
-	Vector2(398,159),Vector2(380,145)
+	Vector2(398,159),Vector2(380,145),
+	Vector2(625,-100),Vector2(752,562),Vector2(462,445)
 ]
 var world
 var area
@@ -26,10 +27,13 @@ func check(ok:bool,note:String)->void:
 	fails+=1
 	printerr("VILLAGE WALK ",note," at ",area.avatar)
 
-# Only reference points are converted, never the camera, time scale or sprites.
+# Preserve the 0.2.9 reference marks used by earlier footage. Scale the marks
+# around the farm road in the same steps as the town, never the camera or art.
 func site(x:float,y:float)->Vector2:
 	if District.TOWN.size.x<1600: return Vector2(x,y)
-	return Vector2(roundf(24+(x-24)*1.25),roundf(180+(y-180)*1.2))
+	var old:=Vector2(roundf(24+(x-24)*1.25),roundf(180+(y-180)*1.2))
+	if District.TOWN.size.x<2800: return old
+	return Vector2(roundf(24+(old.x-24)*1.6),roundf(180+(old.y-180)*1.65))
 
 func stage(p:Vector2)->void:
 	area.avatar=p
@@ -83,7 +87,7 @@ func stills(folder:String)->void:
 	if DisplayServer.get_name()=="headless" or not DirAccess.dir_exists_absolute(folder):
 		check(false,"stills need a display and an existing directory")
 		return
-	var prefix:="before" if District.TOWN.size.x<1600 else "after"
+	var prefix:="before" if District.TOWN.size.x<2800 else "after"
 	for i in VIEWS.size():
 		var p:Vector2=VIEWS[i]
 		stage(site(p.x,p.y))

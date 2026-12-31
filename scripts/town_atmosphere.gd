@@ -2,8 +2,8 @@ extends RefCounted
 ## Presentation only. Particle positions are functions of the shared draw clock,
 ## so a paused village is still, and none of this consumes simulation randomness.
 const PLAY := Rect2(24,53,592,246)
-const PUDDLES := [Vector2(138,199),Vector2(345,157),Vector2(409,271),Vector2(629,162)]
-const BANKS := [Vector2(135,108),Vector2(428,110),Vector2(643,106),Vector2(187,303),Vector2(255,304)]
+const PUDDLES := [Vector2(206,211),Vector2(538,142),Vector2(640,330),Vector2(992,150)]
+const BANKS := [Vector2(226,46),Vector2(650,63),Vector2(993,39),Vector2(303,384),Vector2(371,385)]
 const FIREFLIES := {
 	"village":[Vector2(78,233),Vector2(552,272)],
 	"creek":[Vector2(194,177),Vector2(482,256)],
@@ -15,7 +15,7 @@ const FIREFLIES := {
 	"meadow":[Vector2(157,181),Vector2(378,198)]
 }
 # Left and right shops, home and its two neighbours.
-const EAVES := [Vector2(135,66),Vector2(648,59),Vector2(245,281),Vector2(62,-28),Vector2(718,-32)]
+const EAVES := [Vector2(226,4),Vector2(998,-8),Vector2(361,362),Vector2(89,-163),Vector2(1135,-166)]
 const LIGHTS_OUT := [1250,1350,1300,1230,1270]
 const PETALS := [Color("#ffcdc9"),Color("#fff0dc"),Color("#ffc2dd")]
 const LEAVES := [Color("#c34d25"),Color("#f79437"),Color("#eab529")]
@@ -60,17 +60,17 @@ static func ground(c: CanvasItem, id: String, minute: int, season: String, weath
 			c.draw_rect(Rect2(p-Vector2(9,4),Vector2(12,3)),Color("#fffdf7"))
 			c.draw_rect(Rect2(p+Vector2(12,0),Vector2(4,2)),Color("#e7efef"))
 	# The cooking fire is busiest around breakfast and supper.
-	var flue := Vector2(194,246)
+	var flue := Vector2(310,327)
 	c.draw_rect(Rect2(flue,Vector2(7,10)),Color("#685249"))
 	c.draw_rect(Rect2(flue+Vector2(1,1),Vector2(3,7)),Color("#a88770"))
 	c.draw_rect(Rect2(flue-Vector2(1,1),Vector2(9,3)),Color("#4a4241"))
 	_smoke(c,flue+Vector2(3,0),t,_hearth(minute,season),weather=="Wind")
 	if market and minute>=420 and minute<1080:
-		c.draw_rect(Rect2(526,237,12,9),Color("#644134"))
-		c.draw_rect(Rect2(526,235,12,6),Color("#373b3c"))
-		c.draw_rect(Rect2(524,234,16,2),Color("#565049"))
-		c.draw_rect(Rect2(530,242,4,3),Color("#fc9952"))
-		_smoke(c,Vector2(532,234),t,1.0,weather=="Wind",true)
+		c.draw_rect(Rect2(855,282,12,9),Color("#644134"))
+		c.draw_rect(Rect2(855,280,12,6),Color("#373b3c"))
+		c.draw_rect(Rect2(853,279,16,2),Color("#565049"))
+		c.draw_rect(Rect2(859,287,4,3),Color("#fc9952"))
+		_smoke(c,Vector2(861,279),t,1.0,weather=="Wind",true)
 
 static func _lantern(c: CanvasItem, p: Vector2, strength: float, t: float) -> void:
 	if strength<=0.0: return
@@ -145,4 +145,4 @@ static func sky(c: CanvasItem, id: String, minute: int, season: String, weather:
 			if minute>=360 and minute<LIGHTS_OUT[i]:
 				_lantern(c,EAVES[i]-origin,light,t)
 		if market and minute>=360 and minute<1250:
-			_lantern(c,Vector2(607,210)-origin,light,t)
+			_lantern(c,Vector2(936,255)-origin,light,t)

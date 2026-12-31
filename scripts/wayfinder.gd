@@ -70,7 +70,7 @@ func _entries()->void:
 			entries.append([info.title,D.entrance(D.DINERS[i]),info.hours])
 		for shop in _area.SHOPS:
 			entries.append([shop[0],shop[1],("장날" if _area.market_day() else "첫날 마중" if _area._farm.market_class_open() else "휴장") if shop[2]=="market" else "상점"])
-		entries.append(["물가 정자",Vector2(392,290),"새참"])
+		entries.append(["물가 정자",Vector2(620,351),"새참"])
 	else:
 		var data:Array=_area._farm.coop.rows(_area._farm)
 		for i in data.size():
@@ -295,7 +295,7 @@ func _draw()->void:
 	if not overlaps:
 		draw_circle(me,5,Color.WHITE)
 		draw_circle(me,3.8,Color("#078d98"))
-	_label("1~6 또는 ↑↓  선택     Enter 또는 클릭  길 안내     X  안내 끄기" if civic else ("0 중앙시장    " if _area.id=="village" else "")+"↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기",Vector2(34,331),575,12,INK)
+	_label("1~6 선택    Enter 길 안내    X 안내 끄기    도착 후 F 입장·알바" if civic else ("0 중앙시장    " if _area.id=="village" else "")+"↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기",Vector2(34,331),575,12,INK)
 	if civic:
 		var opened:=Service.is_open(_area._farm,selected)
 		_label(("운영 중" if opened else "닫힘") + "  ·  " + Service.HOURS[selected],Vector2(410,270),195,11,TEAL if opened else RUST)

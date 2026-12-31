@@ -60,6 +60,8 @@ const Goblin=preload("res://scripts/goblin_friend.gd")
 var goblin:=Goblin.new()
 const FamilyLife=preload("res://scripts/family_life.gd")
 var family:=FamilyLife.new()
+const NeighborJobs=preload("res://scripts/neighbor_jobs.gd")
+var jobs:=NeighborJobs.new()
 
 func train_class(id:String,amount:=1)->int:
 	var old:=career.level()
@@ -1287,6 +1289,7 @@ func _complete_sleep(forced: bool) -> bool:
 	_advance_production(remaining / PRODUCTION_GAME_MINUTES_PER_UNIT)
 	day += 1
 	snowman_stage = 0
+	jobs.cancel()
 	minute_of_day = WAKE_MINUTE
 	_clock_fraction = 0.0
 	civic.new_day(self)
@@ -1531,6 +1534,7 @@ func snapshot() -> Dictionary:
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
+	if not jobs.empty(): data["jobs"]=jobs.snapshot()
 	if not civic.empty(): data["civic"]=civic.snapshot()
 	if career.total()>0: data["career"]=career.snapshot()
 	if dive_day>0: data["dive_day"]=dive_day
@@ -1659,6 +1663,8 @@ func restore(data: Dictionary) -> bool:
 	var saved_timers: Array = data["crop_timers"]
 	var vitals_schema := _whole_in_range(data.get("schema_version"), VITALS_SCHEMA_VERSION, SCHEMA_VERSION)
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
+	var next_jobs:=NeighborJobs.new()
+	if data.has("jobs") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_jobs.restore(data.jobs,int(data.day))): return false
 	var next_family:=FamilyLife.new()
 	if data.has("family") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_family.restore(data.family,int(data.day))): return false
 	var next_goblin:=Goblin.new()
@@ -1992,6 +1998,7 @@ func restore(data: Dictionary) -> bool:
 	dive_day=int(data.get("dive_day",0))
 	goblin=next_goblin
 	family=next_family
+	jobs=next_jobs
 	civic=next_civic
 	career=next_career
 	vitals = next_vitals
