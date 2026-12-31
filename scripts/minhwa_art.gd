@@ -2,14 +2,18 @@ extends RefCounted
 ## Original minhwa atlas renderer. No authoritative state is modified.
 ## Textures are imported by Godot; use precomputed content boxes so every
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
-const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing"]
+const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const BACKDROPS := ["fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
 # sheet is cached as a smaller texture suited to its in-world footprint,
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
 const WORLD_SCALE := {
-	"characters":0.20,"animals":0.23,"crops":0.23,"world_objects":0.40,
+	"characters":0.20,"animals":0.39,"crops":0.23,"world_objects":0.40,
+	"grazing_summer":0.64,"grazing_autumn":0.64,"grazing_winter":0.64,
+	"neighbors":0.31,"pond":0.52,"reservoir":0.52,
+	"ranch_front":0.28,"ranch_cow":0.52,"ranch_coop":0.52,"ranch_grazing":0.52,
 	"housing":0.30,"terrain":0.24,"mounts":0.23,"fishes":0.25,
 	"spirits":0.22,"mine_props":0.23,"fishing":0.43,"cavern":0.43
 }
@@ -74,8 +78,8 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var cols := 2 if sheet=="housing" else 4
-	var rows := 2 if sheet in ["terrain","mounts","fishes","housing"] else 4
+	var cols := 2 if sheet in ["housing","ranch_front"] else 4
+	var rows := 2 if sheet in ["terrain","mounts","fishes","housing","ranch_front"] else 4
 	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]
@@ -87,6 +91,9 @@ static func source_box(sheet: String,index: int) -> Rect2:
 
 static func sprite(c, sheet: String, index: int, bounds: Rect2, tint: Color = Color.WHITE, fit: bool = true, flip_x: bool = false) -> bool:
 	if not c is CanvasItem or bounds.size.x <= 0 or bounds.size.y <= 0: return false
+	if sheet=="animals" and index==3 and texture("neighbors")!=null:
+		sheet = "neighbors"
+		index = 0
 	var pixel := uses_world_pixels(c)
 	var tex := world_texture(sheet) if pixel else texture(sheet)
 	if tex == null: return false
@@ -131,8 +138,10 @@ static func tile(c,index: int,bounds: Rect2,tint: Color = Color.WHITE,tile_size:
 		y += step
 	return true
 
-static func fishing_background(c,bounds: Rect2,tint: Color = Color.WHITE) -> bool:
-	return backdrop(c,"fishing",bounds,tint,0.68)
+static func fishing_background(c,bounds: Rect2,tint: Color = Color.WHITE,location: String = "산골 계곡") -> bool:
+	var water: String = {"산골 연못":"pond","호수와 댐":"reservoir"}.get(location,"fishing")
+	if texture(water) == null: water = "fishing"
+	return backdrop(c,water,bounds,tint,0.68)
 
 static func backdrop(c,sheet: String,bounds: Rect2,tint: Color = Color.WHITE,vertical_bias: float = 0.5) -> bool:
 	if not c is CanvasItem or not bounds.has_area(): return false

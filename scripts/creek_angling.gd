@@ -5,6 +5,11 @@ signal resolved(outcome:int)
 signal cancelled
 enum Stage {READY,WAIT,BITE,REEL,RESULT}
 const Minhwa = preload("res://scripts/minhwa_art.gd")
+const Stream = preload("res://scripts/stream_fishing.gd")
+const Rod = preload("res://scripts/fishing_rod.gd")
+const CAST_TIME:=0.68
+const RELEASE_TIME:=0.14
+const LIFT_TIME:=0.68
 const INK:=Color("#19322f")
 const CREAM:=Color("#f9eacb")
 const GOLD:=Color("#ffcf86")
@@ -29,6 +34,12 @@ var distance:=1.0
 var fight_time:=0.0
 var outcome:=0
 var result_text:=""
+var _species:=""
+var _rod:=Rod.new()
+var _last_end:=Vector2.ZERO
+var _hook_dip:=0.0
+var _last_pitch:=0.0
+var _last_flex:=0.0
 var _prior:Control
 var _heading:Label
 var _state:Label
@@ -83,6 +94,7 @@ func open_cast(farm,location:String="산골 계곡")->void:
 	if active: return
 	_prior=get_viewport().gui_get_focus_owner()
 	_heading.text=location
+	_species=farm.fishing.preview_catch(farm)
 	_season=farm.season_name()
 	_weather=farm.weather_name()
 	support=clampi(int(farm.guardians.fishing_chance()),0,30) if farm.get("guardians")!=null else 0
@@ -94,6 +106,7 @@ func open_cast(farm,location:String="산골 계곡")->void:
 	held=false
 	elapsed=0
 	animation=0
+	_rod.crank=0
 	tension=0
 	distance=1
 	fight_time=0
@@ -153,11 +166,15 @@ func _press()->void:
 		return
 	match stage:
 		Stage.READY:
+			_last_end=_tackle()
 			stage=Stage.WAIT
 			elapsed=0
 		Stage.WAIT:
 			_finish(-1,"너무 빨리 낚싯대를 당겼어요.")
 		Stage.BITE:
+			_last_end=_tackle()
+			_last_flex=_rod.bend
+			_hook_dip=10.0*smoothstep(0,0.14,elapsed)
 			stage=Stage.REEL
 			tension=0.2
 			fight_time=0.0
@@ -179,6 +196,9 @@ func _escape()->void:
 
 func _finish(value:int,caption:String)->void:
 	if stage==Stage.RESULT: return
+	_last_end=_tackle()
+	_last_pitch=_rod.angle
+	_last_flex=_rod.bend
 	stage=Stage.RESULT
 	held=false
 	paused=false
@@ -209,6 +229,7 @@ func _process(raw:float)->void:
 			fight_time+=delta
 			var surge:=sin(fight_time*2.3)>0.4
 			if held:
+				_rod.crank=fmod(_rod.crank+delta*(8.0 if surge else 12.0),TAU)
 				tension+=delta*(0.49 if surge else 0.31)*(1.0-float(support)*0.01)
 				distance-=delta*(0.20 if surge else 0.31)
 			else:
@@ -223,6 +244,7 @@ func _process(raw:float)->void:
 			elif distance>=1.22 or fight_time>25:
 				_finish(-1,"낚싯줄이 늘어져 물고기가 멀어졌어요.")
 		Stage.RESULT:
+			if elapsed<LIFT_TIME: _rod.crank=fmod(_rod.crank+delta*9.0,TAU)
 			if elapsed>=1.25:
 				_deliver()
 				return
@@ -262,7 +284,8 @@ func _refresh()->void:
 				_state.text="낚시 성공" if outcome==1 else "놓쳤어요"
 				_tip.text=result_text
 				_button.text="돌아가기"
-				_range.text="물고기 획득" if outcome==1 else "낚시 종료"
+				_range.text="낚시 종료"
+				if outcome==1 and Stream.FISH.has(_species): _range.text=Stream.FISH[_species].label+" · 낚시 성공"
 	queue_redraw()
 
 func _box(x:float,y:float,w:float,h:float,tint:Color)->void:
@@ -281,6 +304,71 @@ func _pine(x:int,y:int,s:int,tint:Color)->void:
 		_box(x-width+4,y-s*2+k*8,width,2,tint.lightened(0.12))
 	_box(x-3,y-8,6,16,Color("#705644"))
 
+# Presentation runs on the same paused/slowed clock as the input windows.
+# The float and hook always use the free end of the line as their anchor.
+func _tackle()->Vector2:
+	var t:=animation
+	var pitch:=-0.59+sin(t*1.8)*0.006
+	var flex:=0.77+sin(t*2.8)*0.014
+	var swing:=Vector2(4+sin(t*2.9)*5.5,57+sin(t*1.9))
+	var water:=Vector2(480+sin(t*1.8)*6,171+sin(t*3.5)*2)
+	var attachment:=water-Vector2(0,15)
+	match stage:
+		Stage.READY:
+			return _rod.shape(pitch,flex)+swing
+		Stage.WAIT:
+			var pull:=sin(clampf(elapsed/0.23,0,1)*PI)
+			var snap:=sin(clampf((elapsed-0.15)/0.36,0,1)*PI)
+			var cast:=clampf((elapsed-RELEASE_TIME)/(CAST_TIME-RELEASE_TIME),0,1)
+			_rod.shape(pitch-0.046*pull+0.078*snap+0.026*cast,flex+0.13*cast+0.12*snap)
+			# The tackle starts at the resting hook, then follows a ballistic arc.
+			var launch:=_last_end-Vector2(21,14)*smoothstep(0,RELEASE_TIME,elapsed)
+			return launch.lerp(attachment,cast)-Vector2(0,4*cast*(1-cast)*61)
+		Stage.BITE:
+			var bite:=smoothstep(0,0.14,elapsed)
+			_rod.shape(pitch+0.026,flex+0.13+bite*(0.31+sin(t*18)*0.046))
+			return attachment+Vector2(sin(t*20)*4,10+sin(t*12))*bite
+		Stage.REEL:
+			var surge:=maxf(0,sin(fight_time*2.3))
+			var load:=clampf(tension,0,1)
+			var d:=clampf(distance,0,1.22)
+			var set_hook:=smoothstep(0,0.22,fight_time)
+			var fish_at:=Vector2(332+148*d+sin(t*4)*9,187-25*d+sin(t*7)*3)
+			_rod.shape(pitch+0.026-0.052*set_hook,lerpf(_last_flex,flex+0.44+0.61*load+surge*0.13,set_hook))
+			return _last_end.lerp(fish_at,set_hook)
+		Stage.RESULT:
+			var lift:=smoothstep(0,LIFT_TIME,elapsed)
+			var tip:=_rod.shape(lerpf(_last_pitch,pitch,lift),lerpf(_last_flex,flex,lift))
+			var target:=tip+swing+Vector2(14*sin(lift*PI),8 if outcome==1 else 0)
+			return _last_end.lerp(target,lift)
+	return attachment
+
+func _draw_tackle()->void:
+	var end:=_tackle()
+	var airborne:=stage==Stage.WAIT and elapsed<CAST_TIME
+	var sag:=6.0*(1.0-clampf(tension,0,1))
+	if airborne:
+		var flight:=clampf((elapsed-RELEASE_TIME)/(CAST_TIME-RELEASE_TIME),0,1)
+		sag=sin(PI*flight)*12+6*flight
+	if stage==Stage.READY or stage==Stage.RESULT: sag=0
+	_rod.draw_rig(self,end,sag)
+	if stage==Stage.READY or (airborne and elapsed<RELEASE_TIME):
+		_rod.hook(self,end)
+	elif stage==Stage.RESULT:
+		if outcome==1:
+			_landed_fish(end)
+		else:
+			_rod.hook(self,end)
+	else:
+		var splash:=(stage==Stage.WAIT and elapsed<CAST_TIME+0.33) or stage==Stage.BITE
+		splash=splash or (stage==Stage.REEL and sin(fight_time*2.3)>0.4)
+		var dip:=10.0*smoothstep(0,0.14,elapsed) if stage==Stage.BITE else 0.0
+		if stage==Stage.REEL: dip=_hook_dip*(1.0-smoothstep(0,0.22,fight_time))
+		var bob:=end+Vector2(0,15-dip)
+		if stage==Stage.REEL:
+			_fish(bob+Vector2(10,6+sin(animation*5.0)*3),Color("#a4c9bb"),false)
+		_rod.float_and_wake(self,bob,animation,not airborne,dip,splash)
+
 func _draw()->void:
 	if not active: return
 	_box(0,0,640,360,INK)
@@ -289,7 +377,7 @@ func _draw()->void:
 	var bank:=Color("#c7d8d0") if winter else (Color("#ad985f") if autumn else Color("#77975c"))
 	var ridge:=Color("#7faba9") if winter else Color("#698e85")
 	var tint := Color("#d3e0e7") if winter else (Color("#f2dfbb") if autumn else Color.WHITE)
-	var illustrated := Minhwa.fishing_background(self,SCENE,tint)
+	var illustrated := Minhwa.fishing_background(self,SCENE,tint,_heading.text)
 	if illustrated:
 		# A small amount of moving translucent brushwork keeps the painted
 		# surface alive without obscuring the bobber or line.
@@ -325,51 +413,7 @@ func _draw()->void:
 		_box(0,223,640,11,bank.darkened(0.35))
 		for i in range(17):
 			_rock(i*42-8,225+posmod(i*11,9),29)
-	# The rod flexes under tension and the first cast follows a visible arc.
-	# Geometry affects presentation only, never bite or reel timing.
-	var bend := tension*29.0+sin(animation*3.8)*1.4 if stage==Stage.REEL else (12.0 if stage==Stage.BITE else 0.0)
-	var cast_arc := sin(clampf(elapsed/0.52,0.0,1.0)*PI)*24.0 if stage==Stage.WAIT and elapsed<0.52 else 0.0
-	var rod_tip := Vector2(237-0.25*bend,147+bend-cast_arc)
-	var rod := PackedVector2Array([Vector2(22,234),Vector2(84,206),Vector2(159,157+bend*0.24-cast_arc*0.24),Vector2(204,149+bend*0.52-cast_arc*0.52),rod_tip])
-	draw_polyline(rod,Color("#543e2d"),4.4,true)
-	var shine := PackedVector2Array()
-	for point in rod: shine.append(point-Vector2(0,1.1))
-	draw_polyline(shine,Color("#d3aa65"),1.65,true)
-	for i in [1,2,3]: draw_arc(rod[i],2.0,0,TAU,12,Color("#e2d6be"),0.8,true)
-	var bob:=Vector2(280,195)
-	var in_flight:=false
-	if stage==Stage.WAIT:
-		var water_at:=Vector2(347+sin(animation*1.8)*6,176+sin(animation*3.5)*2)
-		var flight:=clampf(elapsed/0.52,0.0,1.0)
-		in_flight=flight<1.0
-		bob=rod_tip.lerp(water_at,flight)-Vector2(0,sin(flight*PI)*46.0)
-	elif stage==Stage.BITE:
-		bob=Vector2(347+sin(animation*20)*5,185)
-	elif stage>=Stage.REEL:
-		bob=Vector2(238+clampf(distance,0,1.2)*238+sin(animation*4)*12,200-clampf(distance,0,1.2)*46)
-	if stage!=Stage.READY:
-		var mid:=rod_tip.lerp(bob,0.5)+Vector2(0,7.0*(1.0-clampf(tension,0,1)))
-		draw_polyline(PackedVector2Array([rod_tip,mid,bob]),Color("#f8ead9c6"),0.8,true)
-		if not in_flight:
-			for i in range(3):
-				var r:=8+i*6+fmod(animation*12,6.0)
-				draw_arc(bob+Vector2(0,2),r,0,TAU,24,Color("#dff3e6a6"),1.1,true)
-		draw_circle(bob+Vector2(0,-3),4.0,Color("#f4e6bd"),true,-1,true)
-		draw_circle(bob+Vector2(0,-5),3.0,Color("#d45d4f"),true,-1,true)
-		draw_line(bob+Vector2(0,-7),bob+Vector2(0,-11),Color("#f1bf78"),1.8,true)
-
-	if stage==Stage.BITE or stage==Stage.RESULT or (stage==Stage.REEL and sin(fight_time*2.3)>0.4):
-		for i in range(13):
-			var radius:=10+i%4*5
-			var point:=bob+Vector2.from_angle(i*2.2+animation*3)*radius
-			_box(point.x,point.y-4,2+i%3,2,Color("#dbefdf"))
-	# On a hooked line the fish itself becomes visible below the water.
-	if stage==Stage.REEL:
-		var fish:=bob+Vector2(10,6+sin(animation*5.0)*3)
-		_fish(fish,Color("#a4c9bb"),false)
-	elif stage==Stage.RESULT and outcome==1:
-		var lift:=sin(minf(elapsed/1.25,1.0)*PI)*24.0
-		_fish(bob-Vector2(0,12+lift),Color("#d7e5bc"),true)
+	_draw_tackle()
 	if _weather=="Rain":
 		for i in range(48):
 			var p:=Vector2(posmod(i*93,640),45+fmod(i*27+animation*120,180))
@@ -394,6 +438,22 @@ func _draw()->void:
 	_box(13,341,302,8,Color("#294250"))
 	var ratio:=clampf(1.0-elapsed/maxf(0.1,hook_time),0,1) if stage==Stage.BITE else 1.0-clampf(distance,0,1)
 	_box(13,341,302*ratio,8,GOLD if stage==Stage.BITE else MINT)
+
+func _landed_fish(mouth:Vector2)->void:
+	# FISH has the same six-species order as the field guide atlas.
+	var index:=Stream.FISH.keys().find(_species)
+	var source:=Minhwa.source_box("fishes",index)
+	if not source.has_area():
+		_fish(mouth+Vector2(10,0),Color("#d7e5bc"),true)
+		return
+	var lift:=smoothstep(0,LIFT_TIME,elapsed)
+	var length:=54.0
+	var height:=length*source.size.y/source.size.x
+	draw_set_transform(mouth,0.10+lift*(0.93+0.08*sin(elapsed*11)))
+	Minhwa.sprite(self,"fishes",index,Rect2(-1,-height*0.59,length,height),Color.WHITE,false)
+	draw_set_transform(Vector2.ZERO)
+	draw_line(mouth+Vector2(-7,-6),mouth+Vector2(-7,-12),CREAM,1)
+	draw_line(mouth+Vector2(-10,-9),mouth+Vector2(-4,-9),CREAM,1)
 
 func _fish(at:Vector2,tint:Color,bright:bool)->void:
 	var size := Vector2(49,38) if bright else Vector2(39,21)

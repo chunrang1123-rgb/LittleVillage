@@ -3,6 +3,7 @@ extends Control
 ## construction, purchases, feeding, production and reward transactions.
 signal closed
 signal changed(message: String)
+signal visit_requested(id: String)
 
 const GameState = preload("res://scripts/game_state.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
@@ -18,10 +19,11 @@ const EDGE := Color("#c9b78e")
 const GOLD := Color("#976429")
 const ROWS := 4
 const ANIMAL_ART := {7:0,12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
+const WALKABLE := {"cow":0,"coop":1,"grazing":2}
 const HOUSE_DESCRIPTION := {
-	"coop":"토종닭·오리·오골계·꿩이 함께 머무는 가금사",
-	"cow":"젖소 여러 마리를 돌보는 외양간",
-	"grazing":"양·흑염소·알파카가 함께 지내는 축사",
+	"coop":"나무집 아래로 이어지는 철망 운동장",
+	"cow":"철골 지붕 아래 통로 양쪽으로 늘어선 여물통",
+	"grazing":"한옥 처마와 꽃나무가 있는 방목장",
 	"rabbit":"앙고라토끼를 기르는 작은 토끼사",
 	"pig":"흑돼지를 돌보는 돈사",
 }
@@ -35,6 +37,7 @@ var _occupancy: Label
 var _capacity_note: Label
 var _notice: Label
 var _build: Button
+var _visit_button: Button
 var _close_button: Button
 var _rows: Array[Dictionary] = []
 var _targets: Array = []
@@ -50,8 +53,15 @@ func _ready() -> void:
 	t.default_font = _font
 	t.default_font_size = 12
 	theme = t
-	_heading = _label(Rect2(40,20,424,27), 19, IVORY)
-	_subtitle = _label(Rect2(41,46,428,17), 11, Color("#e9d9b3"))
+	_heading = _label(Rect2(40,18,276,27), 19, IVORY)
+	_subtitle = _label(Rect2(41,43,276,18), 11, Color("#e9d9b3"))
+	_visit_button = _button(Rect2(384,25,108,29), "들어가기 · V", _request_visit)
+	_visit_button.add_theme_stylebox_override("normal",_style(Color("#f4d592"),Color("#f8e7bd"),8))
+	_visit_button.add_theme_stylebox_override("hover",_style(Color("#ffe8b7"),Color("#fff4dd"),8))
+	_visit_button.add_theme_stylebox_override("pressed",_style(Color("#ddb976"),Color("#e9d089"),8))
+	for font_color in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		_visit_button.add_theme_color_override(font_color,DARK)
+	_visit_button.hide()
 	_close_button = _button(Rect2(501,26,101,28), "닫기 · Esc", _close)
 	_resources = _label(Rect2(36,68,566,19), 12, MUTED)
 	_occupancy = _label(Rect2(36,90,218,23), 15, INK)
@@ -125,13 +135,24 @@ func open_house(state, id: String) -> void:
 	farm = state
 	house_id = id
 	_targets = state.Housing.SPECS[id].targets.duplicate()
-	_notice.text = "동물을 등록하려면 사육 가능한 빈자리가 있어야 합니다."
+	if not farm.housing_built(id):
+		_notice.text = "축사를 지은 뒤 가축을 한 마리씩 구입할 수 있어요."
+	elif WALKABLE.has(id):
+		_notice.text = "여기서는 종류별로, 축사 안에서는 한 마리씩 돌볼 수 있어요."
+	else:
+		_notice.text = "먹이와 수확은 준비된 가축을 한꺼번에 처리합니다."
+	_notice.tooltip_text = ""
 	show()
 	_refresh(false)
 	_initial_focus()
 
 func close_view() -> void:
 	_close()
+
+func _request_visit() -> void:
+	if not is_visible_in_tree() or farm == null or not WALKABLE.has(house_id): return
+	if not farm.housing_built(house_id): return
+	visit_requested.emit(house_id)
 
 func _close() -> void:
 	if not visible: return
@@ -177,6 +198,11 @@ func _refresh(keep_focus := true) -> void:
 	var level: int = farm.housing_level(house_id)
 	var wood: int = farm.item_count("wood")
 	var feed: int = farm.item_count("feed")
+	_visit_button.visible = built and WALKABLE.has(house_id)
+	_visit_button.disabled = not _visit_button.visible
+	var illustrated := WALKABLE.has(house_id) and Art.texture("ranch_front") != null
+	_heading.position.x = 102 if illustrated else 40
+	_subtitle.position.x = _heading.position.x + 1
 	_heading.text = "%s 관리" % str(spec.label)
 	_subtitle.text = str(HOUSE_DESCRIPTION.get(house_id,"함께 돌보는 축사"))
 	_resources.text = "보유  %d원   ·   목재 %d개   ·   사료 %d개   ·   기력 %d" % [farm.coins,wood,feed,farm.vitals.stamina]
@@ -233,8 +259,12 @@ func _show_result(result: String) -> void:
 
 func _build_or_upgrade() -> void:
 	if not visible or farm == null or _build.disabled: return
-	var result: String = farm.housing_upgrade(house_id) if farm.housing_built(house_id) else farm.housing_build(house_id)
+	var was_built: bool = farm.housing_built(house_id)
+	var result: String = farm.housing_upgrade(house_id) if was_built else farm.housing_build(house_id)
 	_show_result(result)
+	# The construction button becomes an upgrade after a successful build.
+	# Do not leave it focused for an unintended second Enter.
+	if not was_built and farm.housing_built(house_id): _initial_focus()
 
 func _action(i: int, action: String) -> void:
 	if not visible or farm == null or i < 0 or i >= _targets.size(): return
@@ -251,8 +281,15 @@ func _action(i: int, action: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not visible: return
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventKey and event.pressed:
 		var key := int(event.physical_keycode if event.physical_keycode != 0 else event.keycode)
+		if event.echo:
+			if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_V]: get_viewport().set_input_as_handled()
+			return
+		if key == KEY_V:
+			get_viewport().set_input_as_handled()
+			_request_visit()
+			return
 		if key == KEY_ESCAPE:
 			_close()
 			get_viewport().set_input_as_handled()
@@ -270,6 +307,8 @@ func _draw() -> void:
 	draw_line(Vector2(36,130),Vector2(602,130),EDGE,1.0)
 	draw_line(Vector2(36,306),Vector2(602,306),EDGE,1.0)
 	if farm == null: return
+	if WALKABLE.has(house_id):
+		Art.sprite(self,"ranch_front",int(WALKABLE[house_id]),Rect2(40,18,55,41))
 	var capacity: int = farm.housing_capacity(house_id)
 	var count: int = farm.housing_count(house_id)
 	if capacity > 0:
@@ -283,10 +322,53 @@ func _draw() -> void:
 		var tint := Color.WHITE if farm.animal_count(target) > 0 else Color(0.7,0.72,0.65,0.75)
 		Art.sprite(self,"animals",ANIMAL_ART[target],Rect2(40,y+1,34,35),tint)
 		draw_line(Vector2(177,y+6),Vector2(177,y+32),EDGE,1.0)
-	# Use unused row space for a single relevant explanation, not placeholder cards.
+	if house_id == "cow":
+		_draw_cattle()
+		return
+	if house_id == "grazing":
+		var has_tree := Art.sprite(self,"ranch_front",3,Rect2(36,261,44,42))
+		var hint := "털과 젖을 거둘 때 퇴비 재료인 분뇨도 함께 얻어요." if capacity>0 else "한옥 축사 한 채에 양과 흑염소, 알파카를 함께 기를 수 있어요."
+		draw_string(_font,Vector2(86 if has_tree else 39,287),hint,HORIZONTAL_ALIGNMENT_LEFT,514,12,MUTED)
+		return
 	if _targets.size() < 4:
 		var y := 142.0+_targets.size()*42.0
 		var message := "생산 완료 후 수확하면 분뇨도 함께 얻어요."
 		draw_string(_font,Vector2(39,y+14),message,HORIZONTAL_ALIGNMENT_LEFT,550,11,MUTED)
 		if _targets.size() < 3:
 			draw_string(_font,Vector2(39,y+31),"분뇨는 퇴비로 만들어 농업에, 목재는 축사 확장에 사용합니다.",HORIZONTAL_ALIGNMENT_LEFT,550,11,MUTED)
+
+func _draw_cattle() -> void:
+	# The order matches the individual-care controls in the barn. Empty
+	# spaces never invent animals, or repeat the first cow's timer.
+	var herd: Array = farm.animal_members(7)
+	var capacity: int = farm.housing_capacity("cow")
+	var expanded := capacity > 3
+	var illustrated := Art.sprite(self,"ranch_front",0,Rect2(39,182,149,111))
+	var left := 200 if illustrated else 38
+	var width := float(604-left)/3.0
+	var height := 59 if expanded else 116
+	if illustrated:
+		draw_line(Vector2(193,185),Vector2(193,295),EDGE,1.0)
+	if expanded:
+		draw_line(Vector2(left+6,240),Vector2(598,240),EDGE,1.0)
+	for i in range(capacity):
+		var x := left + width*(float(i%3)+0.5)
+		var y := 181.0 + floorf(float(i)/3.0)*height
+		if i%3!=0:
+			draw_line(Vector2(x-width*0.5,y+6),Vector2(x-width*0.5,y+height-6),EDGE,1.0)
+		if i >= herd.size():
+			draw_string(_font,Vector2(x-width*0.5,y+height*0.5+4),"빈자리",HORIZONTAL_ALIGNMENT_CENTER,width,11,MUTED)
+			continue
+		var member: Dictionary = herd[i]
+		var status := "먹이 필요"
+		var tint := GOLD
+		if member.state==GameState.CowState.PROCESSING:
+			status = "생산 %d초" % ceili(GameState.production_real_seconds(float(member.timer)))
+			tint = MUTED
+		elif member.state==GameState.CowState.READY:
+			status = "착유 가능"
+			tint = JADE
+		var art_size := Vector2(46,37) if expanded else Vector2(92,79)
+		Art.sprite(self,"animals",ANIMAL_ART[7],Rect2(Vector2(x-art_size.x*0.5,y+2),art_size))
+		var caption := "%d번 · %s" % [i+1,status]
+		draw_string(_font,Vector2(x-width*0.5,y+height-(7 if expanded else 15)),caption,HORIZONTAL_ALIGNMENT_CENTER,width,11 if expanded else 12,tint)

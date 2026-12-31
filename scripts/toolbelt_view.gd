@@ -170,92 +170,92 @@ func _box(bounds: Rect2, tint: Color, border: Color, radius: int = 4, border_wid
 		_skin_cache[key] = skin
 	draw_style_box(skin, bounds)
 
-func _poly(p: Vector2, coords: Array, tint: Color) -> void:
+func _poly(canvas: CanvasItem,p: Vector2, coords: Array, tint: Color) -> void:
 	var points := PackedVector2Array()
 	for coord in coords:
 		points.append(p + Vector2(coord[0], coord[1]))
-	draw_colored_polygon(points, tint)
+	canvas.draw_colored_polygon(points, tint)
 	points.append(points[0])
-	draw_polyline(points, OUTLINE, 1.0, true)
+	canvas.draw_polyline(points, OUTLINE, 1.0, true)
 
-func _stroke(p: Vector2, coords: Array, tint: Color, width: float) -> void:
+func _stroke(canvas: CanvasItem,p: Vector2, coords: Array, tint: Color, width: float) -> void:
 	var points := PackedVector2Array()
 	for coord in coords:
 		points.append(p + Vector2(coord[0], coord[1]))
-	draw_polyline(points, OUTLINE, width + 1.2, true)
-	draw_polyline(points, tint, width, true)
+	canvas.draw_polyline(points, OUTLINE, width + 1.2, true)
+	canvas.draw_polyline(points, tint, width, true)
 
-func _spot(p: Vector2, center: Vector2, radius: float, tint: Color) -> void:
-	draw_circle(p+center, radius+0.45, OUTLINE, true, -1.0, true)
-	draw_circle(p+center, radius, tint, true, -1.0, true)
+func _spot(canvas: CanvasItem,p: Vector2, center: Vector2, radius: float, tint: Color) -> void:
+	canvas.draw_circle(p+center, radius+0.45, OUTLINE, true, -1.0, true)
+	canvas.draw_circle(p+center, radius, tint, true, -1.0, true)
 
 # Original miniature ink glyphs with warm wooden handles, metal blades,
 # seed pouches and glazed vessel shapes. All fit the existing clickable slots.
-func _icon(id: String, p: Vector2) -> void:
+func _icon(id: String, p: Vector2, canvas: CanvasItem = self) -> void:
 	match id:
 		"hoe":
-			_stroke(p, [[4,15],[13,3]], WOOD, 2.5)
-			_poly(p, [[12,2],[18,4],[19,8],[16,9],[14,5],[12,5]], METAL)
+			_stroke(canvas,p, [[4,15],[13,3]], WOOD, 2.5)
+			_poly(canvas,p, [[12,2],[18,4],[19,8],[16,9],[14,5],[12,5]], METAL)
 		"hand":
-			_poly(p, [[6,15],[3,10],[3,7],[5,7],[7,10],[7,2],[9,1],[10,8],[11,2],[13,2],[13,9],[15,5],[17,6],[16,12],[13,15]], Color("#d6a065"))
-			_stroke(p, [[7,14],[13,14]], Color("#9b8062"), 1.1)
+			_poly(canvas,p, [[6,15],[3,10],[3,7],[5,7],[7,10],[7,2],[9,1],[10,8],[11,2],[13,2],[13,9],[15,5],[17,6],[16,12],[13,15]], Color("#d6a065"))
+			_stroke(canvas,p, [[7,14],[13,14]], Color("#9b8062"), 1.1)
 		"seed":
-			_poly(p, [[5,2],[15,2],[17,13],[14,15],[5,15],[3,12]], Color("#d7b07a"))
-			_stroke(p, [[5,5],[15,5]], Color("#f2d4a3"), 1.2)
-			_poly(p, [[6,7],[14,7],[14,13],[6,13]], Color("#ede0b5"))
-			_spot(p, Vector2(9,10), 1.5, WOOD)
-			_spot(p, Vector2(12,9), 1.0, LEAF)
+			_poly(canvas,p, [[5,2],[15,2],[17,13],[14,15],[5,15],[3,12]], Color("#d7b07a"))
+			_stroke(canvas,p, [[5,5],[15,5]], Color("#f2d4a3"), 1.2)
+			_poly(canvas,p, [[6,7],[14,7],[14,13],[6,13]], Color("#ede0b5"))
+			_spot(canvas,p, Vector2(9,10), 1.5, WOOD)
+			_spot(canvas,p, Vector2(12,9), 1.0, LEAF)
 		"water":
-			draw_arc(p+Vector2(5,9), 4.0, PI*0.4, PI*1.6, 10, OUTLINE, 2.6, true)
-			draw_arc(p+Vector2(5,9), 4.0, PI*0.4, PI*1.6, 10, BLUE, 1.3, true)
-			_poly(p, [[5,6],[13,6],[15,9],[14,14],[5,14],[4,8]], BLUE)
-			_poly(p, [[13,8],[17,4],[20,3],[20,5],[15,10]], METAL)
-			_stroke(p, [[7,6],[7,3],[12,3],[12,6]], METAL, 1.5)
-			draw_circle(p+Vector2(18,7),1.1,Color("#64899d"),true,-1.0,true)
+			canvas.draw_arc(p+Vector2(5,9), 4.0, PI*0.4, PI*1.6, 10, OUTLINE, 2.6, true)
+			canvas.draw_arc(p+Vector2(5,9), 4.0, PI*0.4, PI*1.6, 10, BLUE, 1.3, true)
+			_poly(canvas,p, [[5,6],[13,6],[15,9],[14,14],[5,14],[4,8]], BLUE)
+			_poly(canvas,p, [[13,8],[17,4],[20,3],[20,5],[15,10]], METAL)
+			_stroke(canvas,p, [[7,6],[7,3],[12,3],[12,6]], METAL, 1.5)
+			canvas.draw_circle(p+Vector2(18,7),1.1,Color("#64899d"),true,-1.0,true)
 		"sickle":
-			_stroke(p, [[4,15],[10,8]], WOOD, 2.5)
-			_poly(p, [[9,9],[14,8],[18,5],[18,2],[14,1],[9,2],[13,3],[14,5],[12,7],[9,7]], METAL)
+			_stroke(canvas,p, [[4,15],[10,8]], WOOD, 2.5)
+			_poly(canvas,p, [[9,9],[14,8],[18,5],[18,2],[14,1],[9,2],[13,3],[14,5],[12,7],[9,7]], METAL)
 		"feed":
-			_poly(p, [[7,3],[13,3],[16,7],[17,12],[14,15],[5,15],[3,12],[4,8]], Color("#b99a64"))
-			_stroke(p, [[6,5],[14,5]], WOOD, 1.8)
+			_poly(canvas,p, [[7,3],[13,3],[16,7],[17,12],[14,15],[5,15],[3,12],[4,8]], Color("#b99a64"))
+			_stroke(canvas,p, [[6,5],[14,5]], WOOD, 1.8)
 			for pt in [Vector2(7,10),Vector2(11,9),Vector2(13,12),Vector2(9,13)]:
-				_spot(p, pt, 1.15, GOLD)
+				_spot(canvas,p, pt, 1.15, GOLD)
 		"collect":
-			draw_arc(p+Vector2(10,8), 6, PI, TAU, 12, OUTLINE, 2.6, true)
-			draw_arc(p+Vector2(10,8), 6, PI, TAU, 12, METAL, 1.3, true)
-			_poly(p, [[3,7],[17,7],[15,15],[5,15]], METAL)
-			_stroke(p, [[5,9],[15,9]], BLUE, 1.5)
+			canvas.draw_arc(p+Vector2(10,8), 6, PI, TAU, 12, OUTLINE, 2.6, true)
+			canvas.draw_arc(p+Vector2(10,8), 6, PI, TAU, 12, METAL, 1.3, true)
+			_poly(canvas,p, [[3,7],[17,7],[15,15],[5,15]], METAL)
+			_stroke(canvas,p, [[5,9],[15,9]], BLUE, 1.5)
 		"axe":
-			_stroke(p, [[4,15],[12,3]], WOOD, 2.4)
-			_poly(p, [[10,2],[15,2],[19,1],[19,8],[16,10],[13,6],[10,5]], METAL)
+			_stroke(canvas,p, [[4,15],[12,3]], WOOD, 2.4)
+			_poly(canvas,p, [[10,2],[15,2],[19,1],[19,8],[16,10],[13,6],[10,5]], METAL)
 		"sapling":
-			_poly(p, [[4,12],[16,12],[14,15],[6,15]], SOIL)
-			_stroke(p, [[10,12],[10,2]], WOOD, 1.4)
-			_poly(p, [[10,7],[5,6],[3,3],[8,3],[11,6]], LEAF)
-			_poly(p, [[10,5],[13,1],[17,2],[15,5]], LEAF)
+			_poly(canvas,p, [[4,12],[16,12],[14,15],[6,15]], SOIL)
+			_stroke(canvas,p, [[10,12],[10,2]], WOOD, 1.4)
+			_poly(canvas,p, [[10,7],[5,6],[3,3],[8,3],[11,6]], LEAF)
+			_poly(canvas,p, [[10,5],[13,1],[17,2],[15,5]], LEAF)
 		"fertilizer":
-			_poly(p, [[6,2],[14,2],[17,12],[15,15],[5,15],[3,12]], SOIL)
-			_stroke(p, [[6,5],[14,5]], WOOD, 1.5)
-			_poly(p, [[6,8],[14,8],[14,13],[6,13]], PAPER)
-			_poly(p, [[8,11],[11,8],[13,10],[11,12]], LEAF)
+			_poly(canvas,p, [[6,2],[14,2],[17,12],[15,15],[5,15],[3,12]], SOIL)
+			_stroke(canvas,p, [[6,5],[14,5]], WOOD, 1.5)
+			_poly(canvas,p, [[6,8],[14,8],[14,13],[6,13]], PAPER)
+			_poly(canvas,p, [[8,11],[11,8],[13,10],[11,12]], LEAF)
 		"pickaxe":
-			_stroke(p, [[5,15],[12,3]], WOOD, 2.5)
-			_poly(p, [[3,5],[7,2],[13,1],[17,4],[20,8],[16,6],[12,4],[8,4]], METAL)
+			_stroke(canvas,p, [[5,15],[12,3]], WOOD, 2.5)
+			_poly(canvas,p, [[3,5],[7,2],[13,1],[17,4],[20,8],[16,6],[12,4],[8,4]], METAL)
 		"mill":
-			_poly(p, [[6,1],[14,1],[13,5],[7,5]], METAL)
-			_poly(p, [[4,5],[16,5],[17,13],[15,15],[5,15],[3,13]], WOOD)
-			_poly(p, [[7,8],[13,8],[13,13],[7,13]], INK)
-			_spot(p, Vector2(10,11), 1.5, GOLD)
+			_poly(canvas,p, [[6,1],[14,1],[13,5],[7,5]], METAL)
+			_poly(canvas,p, [[4,5],[16,5],[17,13],[15,15],[5,15],[3,13]], WOOD)
+			_poly(canvas,p, [[7,8],[13,8],[13,13],[7,13]], INK)
+			_spot(canvas,p, Vector2(10,11), 1.5, GOLD)
 		"compost":
-			_poly(p, [[4,6],[16,6],[15,15],[5,15]], LEAF)
-			_poly(p, [[3,3],[17,3],[17,6],[3,6]], Color("#9ebd78"))
-			_poly(p, [[7,10],[10,8],[13,10],[11,13]], SOIL)
+			_poly(canvas,p, [[4,6],[16,6],[15,15],[5,15]], LEAF)
+			_poly(canvas,p, [[3,3],[17,3],[17,6],[3,6]], Color("#9ebd78"))
+			_poly(canvas,p, [[7,10],[10,8],[13,10],[11,13]], SOIL)
 		"build":
-			_stroke(p, [[5,15],[11,5]], WOOD, 2.5)
-			_poly(p, [[6,2],[13,1],[19,3],[18,8],[13,7],[11,5],[6,6]], METAL)
+			_stroke(canvas,p, [[5,15],[11,5]], WOOD, 2.5)
+			_poly(canvas,p, [[6,2],[13,1],[19,3],[18,8],[13,7],[11,5],[6,6]], METAL)
 		_:
 			# Empty slot has no false object or noisy placeholder.
-			draw_line(p+Vector2(7,9), p+Vector2(13,9), Color("#9e8c65"), 1.2, true)
+			canvas.draw_line(p+Vector2(7,9), p+Vector2(13,9), Color("#9e8c65"), 1.2, true)
 
 func _rail(bounds: Rect2) -> void:
 	# One lacquered capsule, with a broad radius and a muted rim instead of

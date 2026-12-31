@@ -11,6 +11,7 @@ signal toast_requested(message: String)
 
 const GameState = preload("res://scripts/game_state.gd")
 const HomesteadProgress = preload("res://scripts/homestead_progress.gd")
+const HomesteadYear = preload("res://scripts/homestead_year.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
 const CROP_ART := ["potato","corn","buckwheat","carrot","springbell","honeybean","ember_pumpkin","frostleaf","moonroot","tomato","cucumber","pepper","lettuce","zucchini"]
 const ANIMAL_ART := {7:0,12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
@@ -39,7 +40,7 @@ const ITEMS := {
 	"rainroot": "빗물 당근", "sunfruit": "햇살 당근", "amber_carrot": "황금 당근",
 	"frost_carrot": "서리 당근", "rice_ball": "보리주먹밥"
 }
-const ANIMALS := {7:"젖소",12:"토종닭",13:"양",14:"흑염소",15:"오리",16:"앙고라토끼",17:"알파카",18:"흑돼지",32:"오골계",33:"꿩"}
+const ANIMALS := GameState.Housing.NAMES
 const POULTRY := [12, 15, 32, 33]
 const ORDER_NAMES := ["마을 채소 꾸러미", "정겨운 아침 식탁", "목재 배달", "마을 텃밭 지원", "초원의 장터", "호숫가 장터", "산자락 장터", "우리 마을 축제"]
 const WEATHER := {"Clear":"맑음","Rain":"비","Wind":"바람","Snow":"눈","Cloudy":"흐림"}
@@ -62,6 +63,7 @@ var _tab_buttons: Array[Button] = []
 var _summary: Label
 var _notice: Label
 var _page_generation := 0
+var _diary_week := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -275,7 +277,9 @@ func _show_page(index: int) -> void:
 	var weather: String = _state.weather_name()
 	_summary.text = "%s %d일  ·  %s  ·  %s  ·  %d원" % [SEASONS.get(season, season), _state.season_day(), WEATHER.get(weather, weather), _state.time_text(), _state.coins]
 	match index:
-		0: _overview()
+		0:
+			_diary_week = HomesteadYear.week_index(_state.day)
+			_overview()
 		1: _inventory()
 		2: _animals()
 		3: _orders()
@@ -326,6 +330,9 @@ func _item_name(id: String) -> String:
 func _thumbnail(sheet: String, index: int, side: float, faded: bool = false) -> TextureRect:
 	if index < 0:
 		return null
+	if sheet == "animals" and index == 3 and Art.texture("neighbors") != null:
+		sheet = "neighbors"
+		index = 0
 	var source := Art.texture(sheet)
 	if source == null:
 		return null
@@ -394,7 +401,106 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 			right.custom_minimum_size.x = 82
 			h.add_child(right)
 
+# Keep nine stable tab indices. The opening spread is a small calendar inside
+# the overview. Turning its pages only redraws the spread, never the farm.
+func _diary() -> void:
+	var spread := VBoxContainer.new()
+	spread.name = "Diary"
+	_content.add_child(spread)
+	var header := HBoxContainer.new()
+	spread.add_child(header)
+	var date := _label("", 14, JADE)
+	date.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(date)
+	var back := _button("이전 주", Vector2(70, 27))
+	var now := _button("오늘", Vector2(54, 27))
+	var ahead := _button("다음 주", Vector2(70, 27))
+	for button in [back, now, ahead]:
+		header.add_child(button)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
+	spread.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 13)
+	panel.add_child(row)
+	var scene := Control.new()
+	scene.custom_minimum_size = Vector2(142, 127)
+	scene.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scene.draw.connect(_paint_week.bind(scene))
+	row.add_child(scene)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_theme_constant_override("separation", 3)
+	row.add_child(column)
+	var heading := _label("", 16, DARK)
+	var dawn := _label("", 12, GOLD)
+	var entry := _label("", 12)
+	var plan := _label("", 12, MUTED)
+	var today := _label("", 12, JADE)
+	for line in [heading, dawn, entry, plan, today]:
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(line)
+	var current := HomesteadYear.week_index(_state.day)
+	var spring := current - current % HomesteadYear.WEEKS_PER_YEAR + HomesteadYear.WEEKS_PER_YEAR
+	var last := mini(HomesteadYear.week_index(GameState.MAX_DAY), spring)
+	var turn := func(index: int):
+		if not spread.is_inside_tree():
+			return
+		_diary_week = clampi(index, 0, last)
+		var page := HomesteadYear.page(_diary_week)
+		date.text = "농가 일기    %s" % page.date
+		heading.text = page.title
+		entry.text = page.note
+		plan.text = page.plan
+		if _diary_week == current:
+			dawn.text = HomesteadYear.morning(_state)
+			today.text = "오늘   " + HomesteadYear.chore(_state)
+		else:
+			dawn.text = "미리 보는 한 주" if _diary_week > current else "지난 일기를 펼치며"
+			today.text = "첫날 아침   " + HomesteadYear.dawn_on(_diary_week * HomesteadYear.WEEK + 1)
+		back.disabled = _diary_week == 0
+		ahead.disabled = _diary_week == last
+		scene.queue_redraw()
+	turn.call(current)
+	back.pressed.connect(func(): turn.call(_diary_week - 1))
+	now.pressed.connect(turn.bind(current))
+	ahead.pressed.connect(func(): turn.call(_diary_week + 1))
+
+func _paint_week(c: Control) -> void:
+	var p := HomesteadYear.page(_diary_week)
+	var season: int = p.season
+	var sky := Color(["#f9dfb9", "#c3ddd2", "#f8d59e", "#cddfe2"][season])
+	var ridge := Color(["#8aa480", "#518478", "#b07d4e", "#668397"][season])
+	var land := Color(["#c4ce8d", "#91b375", "#dbaa5e", "#f5efdd"][season])
+	c.draw_rect(Rect2(0,0,142,127), sky)
+	c.draw_circle(Vector2(109,24), 12, Color("#ffefc9"))
+	for layer in range(3):
+		var pts := PackedVector2Array([Vector2(0,127)])
+		for x in range(0,143,2):
+			var y := 36.0 + 13*layer + 9*sin(0.052*x + 2*layer) + 3*sin(0.14*x + layer)
+			pts.append(Vector2(x,y))
+		pts.append(Vector2(142,127))
+		c.draw_colored_polygon(pts, ridge.lerp(sky, 0.62 - 0.25*layer))
+	c.draw_rect(Rect2(0,78,142,49), land)
+	for x in [1, 80, 97]:
+		Art.sprite(c,"world_objects",4,Rect2(x,31,43,51),Color.WHITE.lerp(ridge,0.28))
+	Art.sprite(c,"world_objects",0,Rect2(14,24,81,70))
+	Art.sprite(c,"world_objects",12,Rect2(0,76,50,36),Color.WHITE.lerp(land,0.25))
+	Art.sprite(c,p.sheet,p.index,Rect2(68,59,71,65))
+	var weather: String = _state.weather_name() if _diary_week == HomesteadYear.week_index(_state.day) else GameState.weather_for_day(_diary_week * HomesteadYear.WEEK + 1)
+	if weather == "Rain" or weather == "Snow":
+		for i in range(37):
+			var at := Vector2(4 + i*47%134, 3 + i*31%115)
+			if weather == "Snow":
+				c.draw_circle(at, 1 + i%2*0.5, Color("#faffff"))
+			else:
+				c.draw_line(at, at + Vector2(-2,6), Color("#e1faff9f"), 1)
+	c.draw_rect(Rect2(0,0,142,127), EDGE, false, 1)
+
 func _overview() -> void:
+	_diary()
 	var owned := 0
 	var animal_total := 0
 	var house_total := 0
@@ -648,7 +754,7 @@ func _inventory_group(title: String, group: Array) -> void:
 
 func _animals() -> void:
 	_section("목장 현황")
-	_paragraph("가축 여러 마리가 한 건물에서 함께 지냅니다. 축사 입구에서 E를 눌러 입식·확장·먹이 주기·생산품 수집을 하세요. 이 수첩에서는 농장 전체를 확인할 수 있어요.")
+	_paragraph("가축 여러 마리가 한 건물에서 함께 지냅니다. 축사 입구에서 E를 눌러 입식·확장·먹이 주기·생산품 수집을 하세요. 우사·닭장·방목 축사는 V로 들어가 한 마리씩 돌볼 수 있어요.")
 	for id in GameState.Housing.SPECS:
 		var house: Dictionary = GameState.Housing.SPECS[id]
 		var built: bool = _state.housing_built(id)
@@ -757,7 +863,7 @@ func _help() -> void:
 	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · 1~0 도구 선택 · R / 좌클릭 도구 사용 · Tab 도구 세트 전환 · B 배치 · 휠 확대·축소.")
 	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · G 지도 · I 안내 · J 수첩 · Esc 일시 정지 · K 수동 저장 · L 수동 기록 불러오기 · M 음악.")
 	_section("산골 나들이")
-	_row("계곡 낚시", "E로 바로 낚거나 Space로 도전하세요. 두 깃발 사이에 물고기가 오면 Space로 당겨요. 세 번 중 두 번 성공하면 보너스가 있어요. S 느리게 · Esc 취소")
+	_row("계곡 낚시", "물가에서 E로 시작해요. Space로 던지고 찌가 잠기면 다시 눌러 낚아채세요. 누르고 있으면 릴이 감기고 손을 떼면 장력이 줄어요. S 느리게 · 던지기 전 Esc 취소")
 	_row("황금 다람쥐", "가을에 맑거나 바람 부는 날 아침 6시부터 정오 전까지 북쪽 채집지에서 Q를 눌러 보세요. 다른 날 다시 찾아가면 조금씩 가까워집니다.")
 	_row("할머니 전화", "춘분·하지·추분·동지에 할머니가 제철 음식을 보내세요. Esc로 미루고 그날 안에 T로 다시 받아도 돼요.")
 	_section("하루의 리듬")
@@ -1021,7 +1127,7 @@ func _kitchen() -> void:
 			needs.append("%s ×%d" % [_item_name(item), recipe.needs[item]])
 		_row(recipe.label, "%s  |  %s" % [_seasons_text(recipe.seasons), ", ".join(needs)], "발견" if id in _state.kitchen.discovered() else "미발견")
 	_section("계곡 어종 도감  %d / %d" % [_state.fishing.discovered().size(), GameState.StreamFishing.FISH.size()])
-	_paragraph("계곡에서 E 일반 낚시 · Space 도전 낚시 · S 느리게 · Esc 취소. 하루 %d회 중 %d회 남았어요." % [GameState.StreamFishing.MAX_ATTEMPTS, _state.fishing.remaining(_state.day)])
+	_paragraph("물가에서 E로 입장 · Space로 던지기와 낚아채기 · 누르고 감기 · 장력이 높으면 손 떼기 · S 느리게 · 던지기 전 Esc 취소. 하루 %d회 중 %d회 남았어요." % [GameState.StreamFishing.MAX_ATTEMPTS, _state.fishing.remaining(_state.day)])
 	for id in GameState.StreamFishing.FISH:
 		var fish: Dictionary = GameState.StreamFishing.FISH[id]
 		var skies := PackedStringArray()

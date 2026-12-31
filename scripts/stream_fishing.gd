@@ -78,6 +78,17 @@ func _choose(pool: Array[String], day: int, slot: int, skill_success: bool, spir
 		roll -= weights[i]
 	return pool.back()
 
+# Rendering may inspect the deterministic successful slot while the farm
+# is paused. Inventory, stamina and attempt history still change only in attempt().
+func preview_catch(farm) -> String:
+	var day: int = farm.day
+	var pool := available_fish(farm.season_name(),farm.weather_name(),farm.minute_of_day)
+	if remaining(day) == 0 or pool.is_empty() or not farm.vitals.can_spend(STAMINA_COST):
+		return ""
+	var pet = farm.get("guardians")
+	var bonus: int = pet.rare_weight_extra() if pet != null else 0
+	return _choose(pool,day,MAX_ATTEMPTS-remaining(day),true,bonus)
+
 func attempt(farm, skill_success: bool = false, outcome: int = 0) -> Dictionary:
 	var day: int = farm.day
 	if outcome not in [-1,0,1]:

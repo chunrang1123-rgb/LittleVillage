@@ -1,5 +1,6 @@
 extends Control
 ## A short, optional call. No time passes and no food is claimed just by opening it.
+const Art = preload("res://scripts/minhwa_art.gd")
 signal accepted
 signal deferred_call
 const GOLD := Color("#ffda87")
@@ -88,19 +89,20 @@ func _draw() -> void:
 	for i in range(11):
 		var h := [3,7,6,12,16,8,12,5,10,7,4][i] as int
 		draw_rect(Rect2(453+i*4,107-floori(h*0.5),2,h),GOLD)
-	# Pixel bowl, seasonal filling and steam.
-	var food: Color = [Color("#83aa51"),Color("#f2bf66"),Color("#bf875b"),Color("#974440")][portion]
-	draw_rect(Rect2(149,198,40,4),Color("#102824"))
-	for k in range(5):
-		draw_rect(Rect2(143+4*k,174+5*k,52-8*k,5),Color("#67a7a0") if k in [1,4] else Color("#d0e5ce"))
-	draw_rect(Rect2(141,170,56,5),PALE)
-	draw_rect(Rect2(145,167,48,6),food)
-	draw_rect(Rect2(151,164,36,5),food)
-	for dot in [Vector2(155,167),Vector2(170,165),Vector2(180,169)]:
-		draw_rect(Rect2(dot,Vector2(6,4)),Color("#fff3c4") if portion == 3 else Color("#567754"))
-	for x in [156,167,179]:
-		draw_rect(Rect2(x,151,2,8),Color("#b7d1bd"))
-		draw_rect(Rect2(x+2,144,2,7),Color("#a2b49d"))
+	# A portrait ties the seasonal voice to the same grandmother each year.
+	draw_circle(Vector2(170,170),42,Color("#365849"))
+	draw_arc(Vector2(170,170),42,0,TAU,56,Color("#cba365"),1.5,true)
+	Art.sprite(self,"neighbors",15,Rect2(139,129,61,82))
+	if portion==3:
+		draw_rect(Rect2(174,204,29,2),Color("#112826"))
+		for k in range(4):
+			draw_rect(Rect2(174+k*2,193+3*k,28-4*k,3),Color("#74afad" if k==2 else "#e1eacb"))
+		draw_rect(Rect2(173,192,30,3),PALE)
+		draw_rect(Rect2(176,190,24,3),Color("#a94b44"))
+		for x in [179,187,193]: draw_circle(Vector2(x,190),1.8,PALE)
+		for x in [184,192]:
+			draw_line(Vector2(x,186),Vector2(x+1,181),Color("#e3f1e3b9"))
+			draw_line(Vector2(x+1,181),Vector2(x,177),Color("#e3f1e382"))
 	draw_rect(ITEM, Color("#fff0b7") if hover == 1 else GOLD)
 	draw_rect(LATER, Color("#52715a") if hover == 2 else Color("#284c41"))
 	draw_rect(LATER, Color("#9ab497"),false,1)

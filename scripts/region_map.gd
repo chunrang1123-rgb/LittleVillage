@@ -55,7 +55,13 @@ const DECORATIONS := {
 	"plain":[[5,Vector2(334,99),Vector2(41,46)],[12,Vector2(80,215),Vector2(44,29)],[7,Vector2(592,283),Vector2(43,36)]],
 	"meadow":[[12,Vector2(100,119),Vector2(48,38)],[12,Vector2(218,155),Vector2(36,27)],[6,Vector2(59,264),Vector2(51,58)],[13,Vector2(462,229),Vector2(38,28)],[12,Vector2(543,188),Vector2(37,27)]]
 }
-const NPC_ART := {"village":3,"coast":15,"creek":15,"reservoir":11,"backmountain":3,"range":15,"westfield":7,"plain":3,"meadow":7}
+# Atlas frame in neighbors, then the original characters frame as fallback.
+const NPC_ART := {
+	"village":Vector2i(1,3), "coast":Vector2i(2,15), "creek":Vector2i(3,15),
+	"reservoir":Vector2i(4,11), "backmountain":Vector2i(5,3), "range":Vector2i(6,15),
+	"westfield":Vector2i(7,7), "plain":Vector2i(8,3), "meadow":Vector2i(9,7),
+	"seeds":Vector2i(10,11), "feed":Vector2i(11,15), "food":Vector2i(12,7), "market":Vector2i(13,3),
+}
 const IDS := ["village","coast","creek","reservoir","backmountain","range","westfield","plain","meadow"]
 const TITLES := {
 	"village":"솔내마을","coast":"동쪽 바닷가","creek":"골짜기 계곡","reservoir":"산울 저수지와 댐",
@@ -104,6 +110,72 @@ const NPC := {
 	"westfield":["텃밭 이웃",Vector2(318,170),"서쪽 농지의 흙은 햇빛을 듬뿍 받는다. 씨앗은 마을에서 준비해 오렴."],
 	"plain":["고원 농부",Vector2(325,174),"큰 밭에서는 한 해의 수확을 기다리는 농부도 많단다."],
 	"meadow":["초원지기",Vector2(357,115),"연못과 꽃밭에는 새와 작은 동물들이 자주 찾아오지. 천천히 걸어 보렴."]}
+const NPC_SEASON_LINES := {
+	"Spring":{
+		"village":"산벚꽃이 피면 마을 어른들도 마당을 쓸다가 담장 밖을 한 번 더 내다본단다.",
+		"coast":"산에는 새잎이 돋는데, 동해 바람은 아직 소매 속까지 파고들어.",
+		"creek":"눈 녹은 물이 불어나면 다리 한가운데서 듣는 소리부터 달라져.",
+		"reservoir":"나는 아침마다 댐 위를 걸으며 산에서 내려온 물빛을 살펴.",
+		"backmountain":"낙엽 밑에 냉이가 올라왔더라. 봄엔 땅 가까운 곳부터 눈에 들어오지.",
+		"range":"볕 드는 비탈은 벌써 봄인데, 그늘로 돌아서면 산에 눈이 남아 있어.",
+		"westfield":"처음 밭을 갈고 나서 고랑이 반듯하면 한참을 서서 보게 돼요.",
+		"plain":"아침 서리가 걷히면 감자밭을 둘러봐. 낮볕이 드는 쪽이 먼저 마르지.",
+		"meadow":"버들가지에 새잎이 나면 물가가 훤해져. 새들도 그때부터 부쩍 자주 와.",
+	},
+	"Summer":{
+		"village":"해가 길어져서 밭일을 마치고도 골목에서 서로 얼굴을 볼 수 있구나.",
+		"coast":"한낮에는 물이 눈부셔. 저녁에 바닷바람이 돌아오면 한결 시원하고.",
+		"creek":"소나기가 지나간 뒤에는 다리 밑 돌까지 물소리가 커져.",
+		"reservoir":"장맛비가 이어지면 아침과 저녁에 댐에서 보이는 물빛이 달라져.",
+		"backmountain":"비 온 뒤 소나무 아래를 지나면 젖은 솔잎 냄새가 진해.",
+		"range":"한낮에도 산등성이에 서면 땀이 금세 식어. 잠깐 여기서 쉬어 가렴.",
+		"westfield":"해가 기울고 나서 고추를 따면, 그제야 흙 열기가 조금 가라앉아요.",
+		"plain":"고원은 저녁 공기가 금세 서늘해져. 밭에서 돌아올 땐 겉옷을 챙겨.",
+		"meadow":"한낮엔 잠잠하다가 해가 낮아지면 연못가에서 풀벌레가 한꺼번에 울어.",
+	},
+	"Autumn":{
+		"village":"오일장에 햇곡식이 나오면 동네 사람들이 서로 첫 수확 이야기를 꺼내지.",
+		"coast":"가을 해는 일찍 지는데, 파도 소리는 해가 진 뒤에도 골목까지 들려.",
+		"creek":"낙엽이 바위 뒤에 모였다가 물살이 세지면 줄지어 떠내려가.",
+		"reservoir":"저녁엔 반대편 산의 단풍이 물에 비쳐서 댐 난간에서 오래 보게 돼.",
+		"backmountain":"도토리 떨어지는 소리에 뒤돌아보면 다람쥐 한 마리가 먼저 와 있어.",
+		"range":"등성이가 먼저 붉어져. 산 아래가 물들 때쯤엔 위쪽 잎이 다 떨어지고.",
+		"westfield":"햇볕에 널어 둔 고추를 저녁 전에 거둬요. 이슬 들기 전에 들여놔야죠.",
+		"plain":"감자 캔 자리엔 흙덩이만 남아. 한 이랑이 비면 다음 이랑이 눈에 들어오지.",
+		"meadow":"마른 풀 사이로 바람이 지나가는 게 들려. 여름엔 풀벌레 소리가 덮었는데.",
+	},
+	"Winter":{
+		"village":"눈 내린 아침엔 집 앞 길부터 쓸어. 옆집 대문 앞까지 쓸고 오곤 하지.",
+		"coast":"겨울 바람은 매섭지만 맑은 날엔 저 먼 수평선까지 선명히 보여.",
+		"creek":"계곡 가장자리는 희게 얼어도 깊은 데서는 물소리가 계속 나.",
+		"reservoir":"새벽에는 제방 난간부터 하얗게 서리가 내려. 해가 들면 손 닿는 곳부터 녹아.",
+		"backmountain":"밤새 눈이 내리면 아침에 작은 발자국이 솔숲 안쪽으로 이어져 있어.",
+		"range":"눈 쌓인 산길을 걷고 돌아오면 장화 밑의 눈부터 털어 내게 되지.",
+		"westfield":"빈 밭이 잠잠해요. 마루에 앉아 지난해 어느 이랑이 좋았는지 떠올려요.",
+		"plain":"들바람에 눈이 한쪽으로 몰려. 하얀 밭에도 고랑 자리가 어렴풋이 보여.",
+		"meadow":"마른 줄기 위에 눈이 얹히면 바람 지나는 모양이 풀밭에 고스란히 남아.",
+	},
+}
+const VILLAGE_SUPPLY_FEET := [Vector2(530,249),Vector2(565,249)]
+# The delivered goods are pictured in the village in order-list order.
+const VILLAGE_SUPPLIES := {
+	"Spring":{
+		"thanks":"덕분에 봄 장터가 푸짐하겠어.",
+		"orders":[["냉이와 달걀",4,["eggs"]],["산더덕과 장작·퇴비",8,["wood","compost"]]],
+	},
+	"Summer":{
+		"thanks":"더운 날 일하는 이들에게 큰 보탬이야.",
+		"orders":[["풋콩과 우유",5,["milk"]],["풋콩과 오리알·장작",5,["duck_eggs","wood"]]],
+	},
+	"Autumn":{
+		"thanks":"덕분에 가을 장이 넉넉해졌어.",
+		"orders":[["단호박과 장작",6,["wood"]],["산더덕과 양털",8,["wool"]]],
+	},
+	"Winter":{
+		"thanks":"덕분에 겨울을 든든히 나겠어.",
+		"orders":[["배추와 우유",7,["milk"]],["배추와 장작·철",7,["wood","iron"]]],
+	},
+}
 const SHOPS := [
 	["동네 마트·씨앗",Vector2(145,135),"seeds"],
 	["철물점·사료",Vector2(318,135),"feed"],
@@ -347,9 +419,35 @@ func interact() -> void:
 		fishing_requested.emit(id)
 		return
 	if NPC.has(id) and _near(NPC[id][1]):
-		message = "%s: %s" % [NPC[id][0],NPC[id][2]]
+		var resident: Array = NPC[id]
+		var first_line: String = _chief_line() if id=="village" else resident[2]
+		var introduction := "%s · %s" % [resident[0],first_line]
+		if message == introduction:
+			var lines: Dictionary = NPC_SEASON_LINES.get(_farm.season_name(), {})
+			message = "%s · %s" % [resident[0],lines.get(id,first_line)]
+		else:
+			message = introduction
 		return
 	message = "길 표시나 주민, 상점 곁에서 E를 누르세요."
+
+func _completed_village_orders() -> Array[int]:
+	var completed: Array[int] = []
+	if id != "village" or _farm == null:
+		return completed
+	for index in range(VILLAGE_SUPPLY_FEET.size()):
+		if _farm.seasonal_order_completed(index):
+			completed.append(index)
+	return completed
+
+func _chief_line() -> String:
+	var completed := _completed_village_orders()
+	if completed.is_empty():
+		return NPC.village[2]
+	var supplies: Dictionary = VILLAGE_SUPPLIES[_farm.season_name()]
+	var delivered := PackedStringArray()
+	for index in completed:
+		delivered.append(supplies.orders[index][0])
+	return "%s 잘 받았네. %s" % [", ".join(delivered),supplies.thanks]
 
 func _cycle_seed(step: int) -> void:
 	if _shop not in ["seeds","market"]:
@@ -403,13 +501,14 @@ func hint() -> String:
 	if id == "range" and _near(MINE):
 		return "E  산중 광산 입장"
 	if FISHING.has(id) and _near(FISHING[id]):
-		return "E 낚시 · 기력 6 · 남은 횟수 %d" % _farm.fishing.remaining(_farm.day)
+		return "E 낚시 시작 · 화면에서 Space로 던지기 · 기력 %d · 남은 횟수 %d" % [
+			_farm.StreamFishing.STAMINA_COST, _farm.fishing.remaining(_farm.day)]
 	if id == "village":
 		for shop in SHOPS:
 			if _near(shop[1]):
 				return "E  %s" % shop[0]
 	if NPC.has(id) and _near(NPC[id][1]):
-		return "E  %s와 대화" % NPC[id][0]
+		return "E  대화 · %s" % NPC[id][0]
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
 
 func _r(bounds: Rect2, color: String) -> void:
@@ -664,21 +763,21 @@ func _field(b: Rect2) -> void:
 			draw_line(Vector2(x-4,y+1),Vector2(x,y+4),leaf,2.0,true)
 			draw_line(Vector2(x+4,y),Vector2(x,y+4),leaf.lightened(0.12),2.0,true)
 
-func _person(p: Vector2, role: int, player := false) -> void:
-	var index: int = [3,11,7,15][role%4] if id=="village" else NPC_ART.get(id,15)
+func _person(p: Vector2, role: String) -> void:
+	var frames: Vector2i = NPC_ART[role]
 	_ellipse_shadow(p,19,7)
 	var breathe := 37.0+sin(_clock*2.1+p.x*0.07)*0.45
-	if not player and Art.sprite(self,"characters",index,Rect2(p-Vector2(16,breathe),Vector2(32,breathe)),Color.WHITE,true):
+	var bounds := Rect2(p-Vector2(16,breathe),Vector2(32,breathe))
+	if Art.sprite(self,"neighbors",frames.x,bounds) or Art.sprite(self,"characters",frames.y,bounds):
 		return
-	var swing := roundi(sin(step_phase)*2.0) if player else 0
-	var color: String = ["#d7b474","#ae7073","#73aa99","#6d88a9"][role%4]
+	var color: String = ["#d7b474","#ae7073","#73aa99","#6d88a9"][frames.y >> 2]
 	_r(Rect2(p+Vector2(-7,0),Vector2(16,3)),"#4a6658")
-	_r(Rect2(p+Vector2(-5,-7+swing),Vector2(4,8)),"#32484d")
-	_r(Rect2(p+Vector2(1,-7-swing),Vector2(4,8)),"#32484d")
+	_r(Rect2(p+Vector2(-5,-7),Vector2(4,8)),"#32484d")
+	_r(Rect2(p+Vector2(1,-7),Vector2(4,8)),"#32484d")
 	_r(Rect2(p+Vector2(-7,-17),Vector2(14,12)),color)
 	_r(Rect2(p+Vector2(-5,-26),Vector2(11,10)),"#edbd88")
 	_r(Rect2(p+Vector2(-7,-29),Vector2(15,6)),"#654e3e")
-	_r(Rect2(p+Vector2(-9,-26),Vector2(19,3)),"#d6b05d" if player else "#80765d")
+	_r(Rect2(p+Vector2(-9,-26),Vector2(19,3)),"#80765d")
 	_r(Rect2(p+Vector2(3,-21),Vector2(2,2)),"#352e2e")
 
 func _ground(palette: Array) -> void:
@@ -786,6 +885,70 @@ func _waymarker(gate: Array) -> void:
 	var offset := Vector2(0,24) if p.x<100 or p.x>540 else Vector2(-45,6)
 	_tag(p+offset,gate[2],42,active)
 
+static func fishing_pier_bounds(location: String) -> Rect2:
+	var shore: Vector2 = FISHING[location]
+	return Rect2(shore-Vector2(12,5),Vector2(24,36))
+
+func _fishing_pier() -> void:
+	var shore: Vector2 = FISHING[id]
+	var deck := fishing_pier_bounds(id)
+	_ellipse_shadow(Vector2(shore.x,deck.end.y-4),29,11)
+	_box(Rect2(deck.position+Vector2(1,3),deck.size),"#73563e","#534032")
+	_box(deck,"#a88055","#73523b")
+	for row in range(6):
+		var top := deck.position.y+2+row*5
+		_r(Rect2(deck.position.x+2,top,20,4),"#b9915d" if row%2==0 else "#c19b66")
+		_r(Rect2(deck.position.x+4+posmod(row*7,11),top+1,6,1),"#9c754d")
+	for x in [deck.position.x+1,deck.end.x-4]:
+		_r(Rect2(x,deck.end.y-5,3,9),"#5e4432")
+		_r(Rect2(x,deck.end.y-6,3,2),"#c2a370")
+	_tag(shore+Vector2(48,-8),"민물 낚시",63,_near(shore))
+
+func _village_supply_item(p: Vector2, good: String) -> void:
+	match good:
+		"eggs", "duck_eggs":
+			for x in [-3,3]:
+				draw_circle(p+Vector2(x,-1),3.2,Color("#75654c"))
+				draw_circle(p+Vector2(x,-2),2.5,Color("#cbd7bd" if good=="duck_eggs" else "#f4e7ca"))
+		"milk":
+			_box(Rect2(p+Vector2(-4,-6),Vector2(8,9)),"#e6dcc1","#665140")
+			_r(Rect2(p+Vector2(-2,-8),Vector2(4,2)),"#866752")
+			_r(Rect2(p+Vector2(-3,-3),Vector2(6,2)),"#769c92")
+		"wood":
+			for n in range(2):
+				_box(Rect2(p+Vector2(-4+n,-1-3*n),Vector2(8,3)),"#966849","#674636")
+				_r(Rect2(p+Vector2(2+n,-1-3*n),Vector2(2,2)),"#c59b70")
+		"compost":
+			_box(Rect2(p+Vector2(-4,-5),Vector2(8,8)),"#ac9465","#6c5b43")
+			_r(Rect2(p+Vector2(-2,-6),Vector2(4,2)),"#d3c49a")
+			_r(Rect2(p+Vector2(-2,-1),Vector2(4,2)),"#6b624a")
+		"wool":
+			for offset in [Vector2(-2,-1),Vector2(2,-1),Vector2(0,-4)]:
+				draw_circle(p+offset,3.2,Color("#ae9d85"))
+				draw_circle(p+offset-Vector2(0,1),2.6,Color("#f0dfc0"))
+		"iron":
+			Art.sprite(self,"mine_props",1,Rect2(p+Vector2(-4,-7),Vector2(9,8)))
+
+func _draw_village_supplies() -> void:
+	var completed := _completed_village_orders()
+	if completed.is_empty():
+		return
+	var orders: Array = VILLAGE_SUPPLIES[_farm.season_name()].orders
+	for index in completed:
+		var feet: Vector2 = VILLAGE_SUPPLY_FEET[index]
+		var order: Array = orders[index]
+		var extras: Array = order[2]
+		_ellipse_shadow(feet,32,9)
+		_box(Rect2(feet+Vector2(-14,-10),Vector2(28,7)),"#967049","#654735")
+		Art.sprite(self,"crops",order[1],Rect2(feet+Vector2(-13,-24),Vector2(16,19)))
+		for i in range(extras.size()):
+			_village_supply_item(feet+Vector2(2+7*i,-7),extras[i])
+		_box(Rect2(feet+Vector2(-14,-6),Vector2(28,7)),"#b28958","#6d4e37")
+		_r(Rect2(feet+Vector2(-12,-4),Vector2(24,1)),"#d0a676")
+		for x in range(-10,12,4):
+			_r(Rect2(feet+Vector2(x,-3),Vector2(1,3)),"#89613f")
+	_tag(Vector2(548,218),"계절 꾸러미",70)
+
 func _draw() -> void:
 	if not _active or id.is_empty():
 		return
@@ -842,19 +1005,18 @@ func _draw() -> void:
 		for x in range(154,592,29):
 			_r(Rect2(x,229,2,13),"#676c64")
 	if id=="village":
-		_person(Vector2(145,137),1)
-		_person(Vector2(318,137),3)
-		_person(Vector2(488,137),2)
 		for shop in SHOPS:
 			if shop[2]!="market":
+				_person(Vector2(shop[1])+Vector2(0,2),shop[2])
 				_tag(shop[1]+Vector2(0,-43),shop[0],62,_near(shop[1]))
 		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
 		_ellipse_shadow(Vector2(463,237),78,15)
 		if not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
 			_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
 			_r(Rect2(440,227,46,10),"#806747")
-		if market_day(): _person(Vector2(463,244),0)
+		if market_day(): _person(SHOPS[3][1],"market")
 		_tag(Vector2(463,183),"오일장 · 열림" if market_day() else "오일장 · 휴장",70,_near(SHOPS[3][1]))
+		_draw_village_supplies()
 	if id=="range":
 		_ellipse_shadow(MINE,64,14)
 		if not _object(11,MINE+Vector2(0,2),Vector2(63,70)):
@@ -862,16 +1024,10 @@ func _draw() -> void:
 			_r(Rect2(MINE-Vector2(12,27),Vector2(24,29)),"#172b31")
 		_tag(MINE-Vector2(0,45),"산중 광산",64,_near(MINE))
 	if FISHING.has(id):
-		var p: Vector2 = FISHING[id]
-		_ellipse_shadow(p+Vector2(0,2),30,9)
-		var pier := Rect2(p-Vector2(11,4),Vector2(22,9))
-		_box(pier,"#b9915d","#786348")
-		for x in range(int(pier.position.x)+4,int(pier.end.x)-1,5):
-			draw_line(Vector2(x,pier.position.y+1),Vector2(x,pier.end.y-1),Color("#8c6a47"),0.8)
-		_tag(p-Vector2(0,5),"민물 낚시",63,_near(p))
+		_fishing_pier()
 	if NPC.has(id):
 		var npc_point: Vector2 = NPC[id][1]
-		_person(npc_point,0 if id=="village" else 2)
+		_person(npc_point,id)
 		# Names appear only nearby; the footer shows the exact interaction on E.
 		if avatar.distance_to(npc_point)<94.0:
 			var plaque := npc_point-Vector2(24 if id=="range" else 0,39)
@@ -892,12 +1048,13 @@ func _draw() -> void:
 	_t("%s · %s원  ·  기력 %d" % [_farm.time_text(),_farm.coins,_farm.vitals.stamina],Vector2(276,28),341,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
 	_box(Rect2(10,304,620,48),"#203b33","#788e70")
-	if hint().begins_with("E"):
+	var interaction := hint()
+	if interaction.begins_with("E"):
 		_box(Rect2(21,312,18,15),"#ad9361","#d3bf8a")
 		_t("E",Vector2(21,323),18,10,Color("#273b31"),HORIZONTAL_ALIGNMENT_CENTER)
-		_t(hint().substr(1).strip_edges(),Vector2(46,323),572,11,GOLD)
+		_t(interaction.substr(1).strip_edges(),Vector2(46,323),572,11,GOLD)
 	else:
-		_t(hint(),Vector2(22,323),596,10,Color("#d0dec5"))
+		_t(interaction,Vector2(22,323),596,10,Color("#d0dec5"))
 	_t(message,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()

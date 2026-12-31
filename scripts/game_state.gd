@@ -24,6 +24,10 @@ const SeasonalLetter = preload("res://scripts/seasonal_letter.gd")
 const GuardianPet = preload("res://scripts/guardian_pet.gd")
 const Rider = preload("res://scripts/rider.gd")
 const Housing = preload("res://scripts/ranch_housing.gd")
+const HOUSING_PRODUCTS := {
+	7:"우유", 12:"달걀", 13:"양털", 14:"염소 우유", 15:"오리알", 16:"앙고라 털",
+	17:"알파카 섬유", 18:"송로버섯", 32:"오골계 알", 33:"꿩 알"
+}
 var _housing := Housing.new()
 var guardians := GuardianPet.new()
 var rider := Rider.new()
@@ -554,8 +558,25 @@ func _housing_member_indexes(target: int, status: int) -> Array[int]:
 func _housing_stamina(tool: String, count: int) -> int:
 	return maxi(0,int(WORK_COST[tool])-guardians.work_discount(tool,false,true))*count
 
+## Indexes follow animal_members(), including the original animal at zero.
+func housing_care(target: int, member_index: int) -> String:
+	var members := animal_members(target)
+	if member_index < 0 or member_index >= members.size():
+		return "해당 가축을 찾을 수 없습니다."
+	var member: Dictionary = members[member_index]
+	match member.state:
+		CowState.HUNGRY:
+			return _housing_feed_members(target,[member_index],true)
+		CowState.READY:
+			return _housing_collect_members(target,[member_index],true)
+		CowState.PROCESSING:
+			return "%s 생산 중 · %d초 남음" % [HOUSING_PRODUCTS[target],ceili(production_real_seconds(member.timer))]
+	return "가축의 상태를 확인할 수 없습니다."
+
 func housing_feed(target: int) -> String:
-	var hungry := _housing_member_indexes(target,CowState.HUNGRY)
+	return _housing_feed_members(target,_housing_member_indexes(target,CowState.HUNGRY))
+
+func _housing_feed_members(target: int, hungry: Array[int], individual: bool = false) -> String:
 	if hungry.is_empty():
 		return "먹이가 필요한 가축이 없습니다."
 	var spec := _housing_production_spec(target)
@@ -570,10 +591,14 @@ func housing_feed(target: int) -> String:
 	for index in hungry:
 		_housing_set_member(target,index,CowState.PROCESSING,timer)
 	vitals.spend(cost)
+	if individual:
+		return "%s 먹이 주기 완료 · 사료 %d개 사용 · %s 생산 시작" % [Housing.NAMES[target],feed_count,HOUSING_PRODUCTS[target]]
 	return "%s %d마리 먹이 주기 완료 · 사료 %d개 사용" % [Housing.NAMES[target],count,feed_count]
 
 func housing_collect(target: int) -> String:
-	var ready := _housing_member_indexes(target,CowState.READY)
+	return _housing_collect_members(target,_housing_member_indexes(target,CowState.READY))
+
+func _housing_collect_members(target: int, ready: Array[int], individual: bool = false) -> String:
 	if ready.is_empty():
 		return "수집할 생산품이 없습니다."
 	var spec := _housing_production_spec(target)
@@ -591,6 +616,8 @@ func housing_collect(target: int) -> String:
 	vitals.spend(cost)
 	progress.record("ranch",count)
 	var note := guardians.record("jujak",day)
+	if individual:
+		return _guardian_note("%s %d개 · 분뇨 %d개 수집" % [HOUSING_PRODUCTS[target],product_count,manure_count],note)
 	return _guardian_note("%s %d마리 생산품 %d개 · 분뇨 %d개 수집" % [Housing.NAMES[target],count,product_count,manure_count],note)
 
 func _animal_hint(target: int) -> String:
