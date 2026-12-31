@@ -70,7 +70,7 @@ func _run() -> void:
 		area.close_region()
 	check(leaves.is_empty(),"silent close")
 	area.open_region(state,"village")
-	area.avatar = Vector2(595,180)
+	area.avatar = Region.GATES.village[1][1]
 	area.interact()
 	check(area.id=="coast" and not area.blocked(area.avatar),"eastward coast transition")
 	area.avatar = Vector2(45,180)

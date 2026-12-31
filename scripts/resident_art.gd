@@ -241,8 +241,8 @@ static func _work(c: CanvasItem, act: String, u: float, t: float, season: String
 		"patrol":
 			_line(c,hand,Vector2(11,0),WOOD,1.2)
 
-static func draw(c: CanvasItem, person: Dictionary, t: float, weather: String, season: String, talking: bool = false) -> void:
-	var p: Vector2 = person.pos
+static func draw(c: CanvasItem, person: Dictionary, t: float, weather: String, season: String, talking: bool = false, origin:=Vector2.ZERO) -> void:
+	var p: Vector2 = person.pos-origin
 	var alpha := clampf(person.get("opacity",1.0),0.0,1.0)
 	if alpha<=0.0: return
 	var data := pose(person,t,talking)

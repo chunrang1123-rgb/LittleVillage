@@ -44,6 +44,8 @@ const Progress = preload("res://scripts/homestead_progress.gd")
 var progress := Progress.new()
 const LifeSkills = preload("res://scripts/life_skills.gd")
 var life := LifeSkills.new()
+const Cooperative = preload("res://scripts/cooperative.gd")
+var coop := Cooperative.new()
 
 func learn_lesson(id:String)->String:
 	return life.lesson(id)
@@ -1211,6 +1213,7 @@ func _apply_action(target: int, bonus: int) -> String:
 
 func _advance_production(delta: float) -> void:
 	_housing.advance(delta)
+	coop.advance(delta * PRODUCTION_GAME_MINUTES_PER_UNIT)
 	for i in range(PLOT_COUNT):
 		if crop_states[i] == CropState.WATERED:
 			crop_timers[i] = maxf(0.0, crop_timers[i] - delta)
@@ -1473,6 +1476,7 @@ func snapshot() -> Dictionary:
 		},
 	}
 	if not life.empty(): data["life"]=life.snapshot()
+	if not coop.empty(): data["coop"]=coop.snapshot()
 	if _hillside_day==day: data["hillside_picked"]=true
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
@@ -1626,6 +1630,10 @@ func restore(data: Dictionary) -> bool:
 			return false
 	elif data.has("progress"):
 		return false
+	var next_coop := Cooperative.new()
+	if data.has("coop"):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_coop.restore(data.coop,int(data.day)):
+			return false
 	var next_life := LifeSkills.new()
 	if data.has("life"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_life.restore(data.life,next_progress):
@@ -1891,6 +1899,7 @@ func restore(data: Dictionary) -> bool:
 	mine = next_mine
 	progress = next_progress
 	life = next_life
+	coop = next_coop
 	vitals = next_vitals
 	mine.bind_vitals(vitals)
 	tilled = next_tilled

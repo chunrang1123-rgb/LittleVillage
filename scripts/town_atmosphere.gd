@@ -15,7 +15,7 @@ const FIREFLIES := {
 	"meadow":[Vector2(157,181),Vector2(378,198)]
 }
 # Left and right shops, home and its two neighbours.
-const EAVES := [Vector2(105,99),Vector2(531,99),Vector2(206,260),Vector2(53,89),Vector2(579,89)]
+const EAVES := [Vector2(105,82),Vector2(531,76),Vector2(206,260),Vector2(53,89),Vector2(579,89)]
 const LIGHTS_OUT := [1250,1350,1300,1230,1270]
 const PETALS := [Color("#ffcdc9"),Color("#fff0dc"),Color("#ffc2dd")]
 const LEAVES := [Color("#c34d25"),Color("#f79437"),Color("#eab529")]
@@ -122,7 +122,7 @@ static func _drift(c: CanvasItem, season: String, t: float, wind: bool) -> void:
 		c.draw_rect(Rect2(p,Vector2(3,1)),tone)
 		c.draw_rect(Rect2(p+Vector2(1,flutter),Vector2(2,1)),tone.lightened(0.22))
 
-static func sky(c: CanvasItem, id: String, minute: int, season: String, weather: String, t: float, market: bool, dark: float) -> void:
+static func sky(c: CanvasItem, id: String, minute: int, season: String, weather: String, t: float, market: bool, dark: float, origin:=Vector2.ZERO) -> void:
 	if weather=="Rain":
 		c.draw_rect(PLAY,Color("#3656832a"))
 		for i in range(95):
@@ -143,6 +143,6 @@ static func sky(c: CanvasItem, id: String, minute: int, season: String, weather:
 		if weather=="Rain": light=maxf(light,0.58)
 		for i in range(EAVES.size()):
 			if minute>=360 and minute<LIGHTS_OUT[i]:
-				_lantern(c,EAVES[i],light,t)
+				_lantern(c,EAVES[i]-origin,light,t)
 		if market and minute>=360 and minute<1250:
-			_lantern(c,Vector2(497,199),light,t)
+			_lantern(c,Vector2(497,199)-origin,light,t)

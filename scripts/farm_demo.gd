@@ -22,7 +22,7 @@ const MINHWA_RANCH_ICONS := {7:0,12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
 const RegionMap = preload("res://scripts/region_map.gd")
 const CreekAngling = preload("res://scripts/creek_angling.gd")
 const EXITS := {"village":Vector2(1428,398),"creek":Vector2(740,620),"backmountain":Vector2(900,50),"westfield":Vector2(32,398),"meadow":Vector2(32,607)}
-const EXIT_NAMES := {"village":"동 · 마을 → 해안","creek":"남 · 계곡 → 호수","backmountain":"북 · 뒷산 → 산맥","westfield":"서 · 벌판 → 평야","meadow":"남서 · 물빛 들녘"}
+const EXIT_NAMES := {"village":"동 · 마을 → 해안","creek":"남 · 계곡 → 호수","backmountain":"북 · 뒷산 → 산맥","westfield":"서 · 일터 → 평야","meadow":"남서 · 물빛 들녘"}
 var guardians_view: Control
 var regions: Control
 var angling: Control
@@ -201,7 +201,7 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
-	if pack.visible or stall.visible or skills_view.visible: return
+	if pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
 	if outing.visible:
 		if not outing.preview: _advance_clock(delta)
 		if outing.visible: outing.advance(delta)

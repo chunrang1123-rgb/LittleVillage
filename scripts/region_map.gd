@@ -8,6 +8,15 @@ signal mining_requested
 signal fishing_requested(location: String)
 signal rest_requested
 signal skills_requested
+const District=preload("res://scripts/district.gd")
+const Street=preload("res://scripts/street_people.gd")
+const Food=preload("res://scripts/eateries.gd")
+var dining:=preload("res://scripts/dining_view.gd").new()
+var estate:=preload("res://scripts/estate_view.gd").new()
+var guide:=preload("res://scripts/wayfinder.gd").new()
+var scenery:=District.new()
+var view:=Rect2(24,53,592,246)
+var _extended:=false
 const VillageDay=preload("res://scripts/village_day.gd")
 const RegionalWork=preload("res://scripts/regional_work.gd")
 const ResidentArt=preload("res://scripts/resident_art.gd")
@@ -103,19 +112,19 @@ const PALETTES := {
 # Entrances are always open 34-pixel interaction zones. Opposing travel
 # endpoints share the same edge or bridge and never spawn inside obstacles.
 const GATES := {
-	"village":[["farm",Vector2(45,180),"농장"],["coast",Vector2(595,180),"바닷가"]],
+	"village":[["farm",Vector2(45,180),"농장"],["coast",Vector2(1443,180),"바닷가"]],
 	"coast":[["village",Vector2(45,180),"솔내마을"]],
 	"creek":[["farm",Vector2(320,67),"농장"],["reservoir",Vector2(320,285),"저수지"],["meadow",Vector2(45,143),"초원"]],
 	"reservoir":[["creek",Vector2(320,67),"계곡"]],
 	"backmountain":[["farm",Vector2(320,285),"농장"],["range",Vector2(320,67),"산줄기"]],
 	"range":[["backmountain",Vector2(320,285),"뒷산"]],
-	"westfield":[["farm",Vector2(595,180),"농장"],["plain",Vector2(45,180),"평야"],["meadow",Vector2(320,285),"초원"]],
+	"westfield":[["farm",Vector2(595,180),"농장"],["plain",Vector2(-731,180),"평야"],["meadow",Vector2(320,590),"초원"]],
 	"plain":[["westfield",Vector2(595,180),"경작지"]],
 	"meadow":[["westfield",Vector2(320,67),"경작지"],["creek",Vector2(595,143),"계곡"],["farm",Vector2(595,76),"농장"]],
 }
 # Obstacle rectangles mirror drawn solid houses, forests, water and fields.
 const BLOCKERS := {
-	"village":[Rect2(92,68,106,51),Rect2(266,68,105,51),Rect2(438,68,106,51),Rect2(120,241,116,42)],
+	"village":[Rect2(92,41,106,60),Rect2(266,68,105,51),Rect2(438,30,106,64),Rect2(120,241,116,42)],
 	"coast":[Rect2(441,53,175,246),Shore.HOUSE,Shore.SHED,Shore.RACK,Shore.NET],
 	"creek":[Rect2(24,191,253,43),Rect2(362,191,254,43)],
 	"reservoir":[Rect2(144,104,448,133),Rect2(24,267,124,32)],
@@ -244,6 +253,39 @@ var _grove_cache: Dictionary = {}
 
 func _init() -> void:
 	add_child(sound)
+	for modal in [dining,estate,guide]:
+		add_child(modal)
+		modal.closed.connect(_resume)
+
+func _resume()->void:
+	suspended=false
+	_keys.clear()
+	message=""
+	queue_redraw()
+
+func browsing()->bool:
+	return dining.visible or estate.visible or guide.visible
+
+func _site()->int:
+	if not _extended: return -1
+	var anchors:Array=District.DINERS if id=="village" else District.SITES
+	for i in anchors.size():
+		if _near(District.entrance(anchors[i])): return i
+	return -1
+
+func _visit(i:int)->void:
+	if id=="village" and not Food.is_open(i,_farm):
+		message="%s 영업시간  ·  %s" % [Food.PLACES[i].title,Food.PLACES[i].hours]
+		return
+	suspended=true
+	if id=="village": dining.open_view(_farm,i)
+	else: estate.open_view(_farm,i)
+
+func _guide()->void:
+	if not _extended: return
+	suspended=true
+	guide.open_view(self)
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -267,6 +309,8 @@ func open_region(farm, destination: String) -> bool:
 	return true
 
 func close_region() -> void:
+	guide.reset()
+	for modal in [dining,estate]: modal.close_view()
 	sound.reset()
 	_memo_area=""
 	_active = false
@@ -283,6 +327,9 @@ func market_day() -> bool:
 
 func _change(destination: String, origin: String) -> void:
 	id = destination
+	guide.reset()
+	_extended=id in ["village","westfield"]
+	texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED if _extended else CanvasItem.TEXTURE_REPEAT_DISABLED
 	_arrived_at=_clock
 	sound.reset()
 	_memo_area=""
@@ -294,7 +341,7 @@ func _change(destination: String, origin: String) -> void:
 	for entry in GATES[id]:
 		if entry[0] == origin:
 			var gate: Vector2 = entry[1]
-			var toward := (PLAY.get_center() - gate).normalized()
+			var toward := (District.limits(id).get_center() - gate).normalized()
 			avatar = (gate + toward * 13.0).round()
 			# Keep tall painted characters clear of the top title bar at arrival.
 			if avatar.y < 90.0 and not blocked(Vector2(avatar.x,90.0)):
@@ -306,7 +353,7 @@ func _change(destination: String, origin: String) -> void:
 	# Direct region opening uses the first trail rather than placing the
 	# player on an NPC or deep inside the terrain.
 	var gate: Vector2 = GATES[id][0][1]
-	var inward := (PLAY.get_center()-gate).normalized()
+	var inward := (District.limits(id).get_center()-gate).normalized()
 	avatar = (gate+inward*13.0).round()
 	if avatar.y < 90.0 and not blocked(Vector2(avatar.x,90.0)):
 		avatar.y = 90.0
@@ -316,7 +363,7 @@ func _change(destination: String, origin: String) -> void:
 	queue_redraw()
 
 func blocked(p: Vector2) -> bool:
-	if not PLAY.grow(-6.0).has_point(p):
+	if not District.limits(id).grow(-6.0).has_point(p) or District.blocked(id,p):
 		return true
 	if id=="village":
 		for prop in VILLAGE_PROPS:
@@ -373,7 +420,9 @@ func _process(delta: float) -> void:
 	# Spirits follow at a short trailing distance, including while riding.
 	# They are companions, and do not block terrain or gates.
 	var pet_goal := avatar - facing * (32.0 if _farm.rider.mounted else 25.0)
-	pet_goal = pet_goal.clamp(PLAY.position + Vector2(12,12),PLAY.end - Vector2(12,12))
+	var bounds:=District.limits(id)
+	pet_goal = pet_goal.clamp(bounds.position + Vector2(12,12),bounds.end - Vector2(12,12))
+	if _extended: guide.follow()
 	pet_position = pet_position.move_toward(pet_goal,maxf(20.0,float(_farm.rider.speed(_held([KEY_SHIFT]))))*delta*1.6)
 	queue_redraw()
 
@@ -430,6 +479,7 @@ func _input(event: InputEvent) -> void:
 				returned.emit(exit_id)
 			KEY_E: interact()
 			KEY_O: skills_requested.emit()
+			KEY_M: _guide()
 			KEY_Q: _lesson()
 			KEY_T: _join_or_talk()
 
@@ -461,7 +511,7 @@ func _input(event: InputEvent) -> void:
 						if Rect2(120,125+index*40,400,33).has_point(point):
 							purchase(["seeds","feed","food"][index])
 			queue_redraw()
-		elif point.distance_to(avatar) < REACH:
+		elif (point+District.camera(id,avatar)).distance_to(avatar) < REACH:
 			interact()
 
 func _near(point: Vector2) -> bool:
@@ -487,6 +537,10 @@ func interact() -> void:
 			else:
 				_change(destination,id)
 			return
+	var place:=_site()
+	if place>=0:
+		_visit(place)
+		return
 	if id == "village":
 		for shop in SHOPS:
 			if _near(shop[1]):
@@ -535,6 +589,7 @@ func residents() -> Array:
 			person["name"]=NPC[id][0]
 			person["lesson"]=""
 			_visitors.append(person)
+	if _extended: _visitors.append_array(Street.people(id,_farm))
 	_visitors.sort_custom(func(a,b):return a.pos.y<b.pos.y)
 	return _visitors
 
@@ -586,7 +641,9 @@ func _village_note() -> String:
 	if field!="": return "T  함께하기    ·    %s" % VillageDay.MOMENTS[field][0]
 	if message!="" and (not message.ends_with("에 도착했습니다.") or _clock-_arrived_at<3.0): return message
 	var m:int=_farm.minute_of_day
-	if m>=1300 or m<360: return "골목 끝 마지막 집도 불을 껐다."
+	if m<360: return "골목 끝 마지막 집도 불을 껐다."
+	if m>=1300: return "개울 건너까지 포장마차의 불빛이 비친다."
+	if avatar.x>605 and m>=900: return "해 질 녘이면 개울가 포장마차가 자리를 편다."
 	if m>=1110: return "저녁 짓는 냄새가 골목으로 흘러나온다."
 	if m>=710 and m<750: return "정자에서 순덕 어르신이 새참 보자기를 푼다."
 	if m>=468 and m<477: return "집배원 현우가 이장님에게 편지를 건넨다."
@@ -683,6 +740,14 @@ func purchase(type: String) -> bool:
 	return true
 
 func hint() -> String:
+	var site:=_site()
+	if site>=0:
+		var extra:="   ·   T 이웃과 대화" if not _nearest().is_empty() else ""
+		if id=="village":
+			var info:Dictionary=Food.PLACES[site]
+			return "E  %s  ·  %s   %s" % [info.title,"메뉴" if Food.is_open(site,_farm) else "영업 전후",info.hours]+extra
+		var row:Dictionary=_farm.coop.rows(_farm)[site]
+		return "E  %s  ·  %s   %s" % [row.title if row.stage==0 else row.description,row.status,row.action]+extra
 	for gate in GATES.get(id,[]):
 		if _near(gate[1]):
 			return "E  %s 길" % gate[2]
@@ -706,7 +771,8 @@ func hint() -> String:
 		return "E  %s 채집 · 기력 %d 소모" % [_farm.HILLSIDE_NAMES[_farm.hillside_id()],_farm.forage_cost()]
 	var near_person:=_resident_hint()
 	if near_person!="": return "E  대화 · "+near_person
-	if id=="village": return "WASD 이동   ·   E 대화 / 장보기   ·   Q 요령 배우기   ·   O 생활 기술   ·   Esc 귀가"
+	if id=="village": return "M 골목 지도   ·   E 대화 / 장보기   ·   Q 배우기   ·   O 생활 기술   ·   Esc 귀가"
+	if id=="westfield": return "M 일터 지도   ·   E 일손 돕기 / 인수   ·   O 생활 기술   ·   Esc 귀가"
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
 
 func _r(bounds: Rect2, color: String) -> void:
@@ -1064,8 +1130,9 @@ func _tag(p: Vector2, text: String, width := 74.0, focused := false) -> void:
 	var pixels := 10 if focused else 9
 	var measured := _font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x+12.0
 	width = clampf(maxf(minf(width,95.0),measured),35.0,147.0)
-	var center := clampf(p.x,25.0+width*0.5,615.0-width*0.5)
-	var y := clampf(p.y,69.0,297.0)
+	if _extended and not view.grow(4).has_point(p): return
+	var center := clampf(p.x,view.position.x+width*0.5,view.end.x-width*0.5)
+	var y := clampf(p.y,view.position.y+14,view.end.y-2)
 	var plate := Rect2(center-width*0.5,y-13,width,13)
 	_r(Rect2(plate.position+Vector2(1,2),plate.size),"#182f2480")
 	_box(plate,"#e8d4a8f5" if not focused else "#244839f7","#9d815b" if not focused else "#efd78b")
@@ -1075,7 +1142,7 @@ func _waymarker(gate: Array) -> void:
 	var p: Vector2 = gate[1]
 	var active := _near(p)
 	# Small trail marker, legible by shape and text even without an open prompt.
-	var arrow := (p-PLAY.get_center()).normalized()
+	var arrow := (p-District.limits(id).get_center()).normalized()
 	var radius := 8.0 if active else 6.5
 	_ellipse_shadow(p+Vector2(0,2),18.0,8.0)
 	draw_circle(p,radius+2.0,Color("#2c4239c9"),true,-1.0,true)
@@ -1181,8 +1248,15 @@ func _draw() -> void:
 		"Summer":
 			palette[1] = "#a7c372"
 	_r(Rect2(0,0,640,360),"#243831")
-	_ground(palette)
-	_scatter_foliage()
+	var origin:=District.camera(id,avatar)
+	view=Rect2(origin+PLAY.position,PLAY.size)
+	var jobs:Array=_farm.coop.rows(_farm) if id=="westfield" else []
+	if _extended:
+		draw_set_transform(-origin)
+		scenery.landscape(self,view,jobs)
+	else:
+		_ground(palette)
+		_scatter_foliage()
 	# Draw the connected meadow river banks in a separate pass; a sand
 	# border must not cross over the water of the adjacent section.
 	if id=="meadow":
@@ -1251,9 +1325,18 @@ func _draw() -> void:
 	var darkness:float=Light.darkness(_farm.day,minute)
 	Atmosphere.ground(self,id,minute,season,weather,_clock,market_day())
 	for gate in GATES[id]: _waymarker(gate)
+	if _extended and guide.goal!="":
+		for j in range(1,guide.route.size(),2):
+			var dot:Vector2=guide.route[j]
+			if view.has_point(dot):
+				draw_circle(dot,3.5,Color("#664421ac"))
+				draw_circle(dot,2.2,Color("#ffef9b"))
+	# Character renderers use their own transforms. Give them screen positions once.
+	draw_set_transform(Vector2.ZERO)
 	var rendered:=false
 	var pet_drawn:=false
 	for who in residents():
+		if not view.grow(60).has_point(who.pos): continue
 		if not pet_drawn and pet_position.y<who.pos.y and pet_position.y<avatar.y:
 			_draw_pet()
 			pet_drawn=true
@@ -1263,16 +1346,25 @@ func _draw() -> void:
 		if not pet_drawn and pet_position.y<who.pos.y:
 			_draw_pet()
 			pet_drawn=true
-		ResidentArt.draw(self,who,_clock,weather,season,_conversing==who.id and _near(who.pos))
+		ResidentArt.draw(self,who,_clock,weather,season,_conversing==who.id and _near(who.pos),origin)
 	if not pet_drawn and pet_position.y<avatar.y: _draw_pet()
 	if not rendered: _draw_avatar()
 	if not pet_drawn and pet_position.y>=avatar.y: _draw_pet()
 	if darkness>0.0: draw_rect(PLAY,Color(0.10,0.15,0.32,darkness*0.43))
-	Atmosphere.sky(self,id,minute,season,weather,_clock,market_day(),darkness)
+	Atmosphere.sky(self,id,minute,season,weather,_clock,market_day(),darkness,origin)
+	if _extended:
+		draw_set_transform(-origin)
+		scenery.lights(self,darkness,jobs)
 	_town_labels()
+	if _extended:
+		draw_set_transform(Vector2.ZERO)
+		for margin in [Rect2(0,0,640,53),Rect2(0,299,640,61),Rect2(0,53,24,246),Rect2(616,53,24,246)]: _r(margin,"#243831")
+
 	# Shared palette with quieter chrome. Show only actionable information.
 	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
 	_t(TITLES[id]+("   ·   N 피서" if id=="creek" and _farm.season_name()=="Summer" else ""),Vector2(22,28),245,17)
+	if _extended:
+		_t("M  지도",Vector2(146,27),48,10,GOLD)
 	var calendar:String={"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}[season]+" %d일  ·  " % _farm.season_day()
 	calendar+={"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather]
 	_t(calendar,Vector2(202,28),132,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
@@ -1286,15 +1378,24 @@ func _draw() -> void:
 		_t(interaction.substr(1).strip_edges(),Vector2(46,323),572,11,GOLD)
 	else:
 		_t(interaction,Vector2(22,323),596,10,Color("#d0dec5"))
-	_t(_village_note(),Vector2(22,341),596,11,CREAM)
+	var note:=_village_note()
+	if _extended and guide.goal!="" and _speech_left<=0 and _site()<0:
+		note="길 안내   ·   "+guide.goal+"     노란 점을 따라 걸어가세요.     M 지도"
+	elif _extended and (note=="" or note.ends_with("에 도착했습니다.")):
+		if id=="village":
+			if avatar.x>=1010: note="개울다리 동쪽   ·   돌담찌개와 산골반점 사이로 난 길은 바닷가로 이어져요."
+			elif avatar.x>605: note="먹자골목   ·   가게 입구에서 E로 메뉴를 보고, T로 이웃에게 말을 걸어 보세요."
+			else: note="큰길을 따라 동쪽으로 가면 식당가와 개울다리가 나옵니다."
+		else: note="이웃의 일터에서 품삯을 받아 보세요. 이틀 도우면 인수할 수 있어요."
+	_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()
 
 func _draw_avatar() -> void:
-	Actor.draw_actor(self,avatar.round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))
+	Actor.draw_actor(self,(avatar-view.position+PLAY.position).round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))
 
 func _town_props() -> void:
-	for spec in [[4,61,108,62,49],[5,575,108,66,49],[6,322,259,85,74],[7,254,247,71,71],
+	for spec in [[4,60,90,60,55],[5,580,95,65,58],[6,322,259,85,74],[7,254,247,71,71],
 		[8,190,136,37,26],[9,278,137,32,26],[11,69,246,50,30],[11,571,268,52,29]]:
 		var tint:=Color.WHITE
 		if _farm.season_name()=="Winter" and spec[0] in [7,11]: tint=Color("#c0d6db")
@@ -1311,11 +1412,14 @@ func _town_props() -> void:
 func _town_labels() -> void:
 	var who:=_nearest()
 	if id=="village":
-		for shop in SHOPS:
-			if shop[2]!="market": _tag(shop[1]-Vector2(0,66),shop[0],64,_near(shop[1]))
+		for i in range(3):
+			var shop:Array=SHOPS[i]
+			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),shop[0],64,_near(shop[1]))
 		_tag(Vector2(463,188),"오일장 · 열림" if market_day() else "오일장 · 휴장",70,_near(SHOPS[3][1]))
 		for person in residents():
+			if not view.has_point(person.pos): continue
 			var line:=VillageDay.remark(person,float(_farm.minute_of_day)+float(_farm._clock_fraction),_farm.season_name(),_farm.weather_name())
+			if line=="": line=person.get("remark","")
 			if line!="":
 				_tag(person.pos-Vector2(0,46),line,100)
 				return
@@ -1324,7 +1428,7 @@ func _town_labels() -> void:
 func _draw_pet() -> void:
 	var spirit: String = _farm.guardians.active
 	if not spirit.is_empty():
-		PetArt.draw_pet(self,pet_position.round(),spirit,_farm.guardians.stage(spirit),_clock*4.6,1 if avatar.x>=pet_position.x else -1)
+		PetArt.draw_pet(self,(pet_position-view.position+PLAY.position).round(),spirit,_farm.guardians.stage(spirit),_clock*4.6,1 if avatar.x>=pet_position.x else -1)
 
 func _draw_shop() -> void:
 	_r(Rect2(0,0,640,360),"#0b211bb8")

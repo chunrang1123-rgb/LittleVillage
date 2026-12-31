@@ -64,8 +64,15 @@ func run() -> void:
 	key(KEY_E)
 	key(KEY_K)
 	check(before == farm.snapshot() and not FileAccess.file_exists(world.manual_path), "map freezes time, actions and hotkeys")
+	var origin:Vector2=world.player
+	var gates:={"솔내마을":"village","서쪽 일터":"westfield"}
 	for entry in Atlas.LANDMARKS:
-		check(not world._is_blocked(entry[1]) and world._target_at(entry[1]) >= 0, "reachable map point " + entry[0])
+		if gates.has(entry[0]):
+			world.player=entry[1]
+			check(not world._is_blocked(entry[1]) and world._near_exit()==gates[entry[0]], "reachable map gate " + entry[0])
+		else:
+			check(not world._is_blocked(entry[1]) and world._target_at(entry[1]) >= 0, "reachable map point " + entry[0])
+	world.player=origin
 	world.atlas._select(6)
 	key(KEY_ENTER)
 	world._update_hud()

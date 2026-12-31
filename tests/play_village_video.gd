@@ -154,7 +154,7 @@ func run() -> void:
 	mark(s.weather_name()=="Snow","snowy village")
 	stage(85,1115)
 	await frames(78)
-	stage(85,1320)
+	stage(85,15)
 	await frames(51)
 	mark(r.residents().is_empty(),"home for the night")
 	print("VILLAGE VIDEO failures ",errors," frames ",Engine.get_process_frames())
