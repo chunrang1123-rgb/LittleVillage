@@ -130,7 +130,7 @@ var meal_check_timer := 0.0
 func _ready() -> void:
 	world_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
 	world_font.allow_system_fallback = true
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Feet-based collision, independent of the taller visual sprites.
 	obstacles.append(HOUSE)
 	obstacles.append(POND)
@@ -1275,8 +1275,8 @@ func _path_vertex(horizontal: bool, along: float, across: float) -> Vector2:
 func _path(bounds: Rect2, border: float = 2.0) -> void:
 	# Natural earthen ribbon edges rather than a rectangular paved grid.
 	if not bounds.has_area(): return
-	var tex := MinhwaArt.texture("terrain")
-	var source := MinhwaArt.source_box("terrain",1)
+	var tex := MinhwaArt.world_texture("terrain")
+	var source := MinhwaArt.world_source_box("terrain",1)
 	if tex == null or not source.has_area():
 		draw_rect(bounds.grow(border),Color(0.69,0.59,0.42,0.58))
 		draw_rect(bounds,Color("#d9c585"))
@@ -1321,8 +1321,8 @@ func _path(bounds: Rect2, border: float = 2.0) -> void:
 func _ground_wash(center: Vector2, radius: Vector2, index: int, tint: Color, opacity: float) -> void:
 	# Four overlapping fan wedges feather small areas of other original
 	# grass textures into the meadow. Deterministic layout: nothing flickers.
-	var tex := MinhwaArt.texture("terrain")
-	var box := MinhwaArt.source_box("terrain",index)
+	var tex := MinhwaArt.world_texture("terrain")
+	var box := MinhwaArt.world_source_box("terrain",index)
 	if tex == null or not box.has_area(): return
 	var tex_size := tex.get_size()
 	var middle := box.get_center()/tex_size
@@ -2207,8 +2207,8 @@ func _draw_fishing_spot() -> void:
 	_station_label(p + Vector2(0, 12), "낚시터")
 
 func _painted_outline(bounds: Rect2, index: int, tint: Color, variation: float) -> bool:
-	var tex := MinhwaArt.texture("terrain")
-	var box := MinhwaArt.source_box("terrain",index)
+	var tex := MinhwaArt.world_texture("terrain")
+	var box := MinhwaArt.world_source_box("terrain",index)
 	if tex == null or not box.has_area(): return false
 	var pts := PackedVector2Array()
 	var uv := PackedVector2Array()
@@ -2434,7 +2434,7 @@ func _draw_squirrel(p: Vector2) -> void:
 	_at(p,-10,-21,7,1,"#ffffae")
 
 func _draw_forage(p: Vector2, site: int) -> void:
-	if MinhwaArt.texture("terrain")!=null:
+	if MinhwaArt.world_texture("terrain")!=null:
 		_ground_wash(p,Vector2(17,13),4,_ground_tint(),0.72)
 	else:
 		_at(p,-15,-11,30,22,"#698c53")

@@ -4,12 +4,12 @@ extends Control
 const Belt = preload("res://scripts/toolbelt.gd")
 const INK := Color("#203a30")
 const DARK := Color("#29483c")
-const SLOT := Color("#e1d3b2")
-const LINE := Color("#a4936f")
+const SLOT := Color("#e9dfc8")
+const LINE := Color("#aea083")
 const TEXT := Color("#fff4d6")
 const FAINT := Color("#d8d3b5")
-const GOLD := Color("#e8bd68")
-const FILL := Color("#f5dea3")
+const GOLD := Color("#e9c77c")
+const FILL := Color("#f9e8b8")
 const PAPER := Color("#f4e8ca")
 const LABEL_INK := Color("#302b20")
 const LABEL_FAINT := Color("#6b5b40")
@@ -19,14 +19,18 @@ const METAL := Color("#bccac6")
 const BLUE := Color("#6da7b1")
 const LEAF := Color("#79a662")
 const SOIL := Color("#ac7752")
+const RAIL := Color("#304f44")
+const RAIL_EDGE := Color("#6c8a75")
+const ACTION := Color("#3c6153")
+const ACTION_EDGE := Color("#688475")
 const BAR := Rect2(10, 258, 620, 44)
-const SET_BUTTON := Rect2(15, 263, 55, 34)
-const EDIT_BUTTON := Rect2(566, 263, 59, 34)
+const SET_BUTTON := Rect2(18, 263, 52, 34)
+const EDIT_BUTTON := Rect2(566, 263, 56, 34)
 # The compact farm strip leaves the lower-right corner free for vital stats.
 # Wide sizing is retained in the cave and in modal layout editing.
 const COMPACT_BAR := Rect2(10, 320, 430, 32)
-const COMPACT_SET := Rect2(14, 323, 64, 26)
-const COMPACT_EDIT := Rect2(384, 323, 52, 26)
+const COMPACT_SET := Rect2(17, 323, 57, 26)
+const COMPACT_EDIT := Rect2(383, 323, 50, 26)
 const CLOSE_BUTTON := Rect2(533, 58, 78, 24)
 const SET_A := Rect2(29, 90, 104, 26)
 const SET_B := Rect2(139, 90, 104, 26)
@@ -106,8 +110,8 @@ func handle_key(key: int) -> bool:
 
 func _slot_rect(index: int) -> Rect2:
 	if _is_compact():
-		return Rect2(81 + index * 30, 323, 28, 26)
-	return Rect2(75 + index * 49, 262, 46, 36)
+		return Rect2(80 + index * 30, 323, 27, 26)
+	return Rect2(76 + index * 49, 262, 44, 36)
 
 func _palette_rect(index: int) -> Rect2:
 	return Rect2(28 + (index % 8) * 73, 137 + floori(float(index) / 8.0) * 45, 69, 41)
@@ -253,23 +257,38 @@ func _icon(id: String, p: Vector2) -> void:
 			# Empty slot has no false object or noisy placeholder.
 			draw_line(p+Vector2(7,9), p+Vector2(13,9), Color("#9e8c65"), 1.2, true)
 
+func _rail(bounds: Rect2) -> void:
+	# One lacquered capsule, with a broad radius and a muted rim instead of
+	# an angular metal frame. The narrow shadow stays under the tool strip.
+	var radius := floori(bounds.size.y * 0.5)
+	_box(Rect2(bounds.position + Vector2(0,2),bounds.size),Color("#142c2268"),Color(0,0,0,0),radius,0)
+	_box(bounds,RAIL,RAIL_EDGE,radius,1)
+	_box(bounds.grow(-2.0),Color(0,0,0,0),Color("#9cb09a35"),radius-2,1)
+
+func _action_pill(bounds: Rect2, emphasized := false) -> void:
+	var radius := floori(bounds.size.y * 0.5)
+	_box(bounds,ACTION,GOLD if emphasized else ACTION_EDGE,radius,1)
+
 func _slot_skin(bounds: Rect2, selected: bool) -> void:
-	_box(bounds, FILL if selected else SLOT, GOLD if selected else LINE, 4, 2 if selected else 1)
+	# Corners are deliberately softer than the individual ink glyphs. A
+	# restrained golden frame identifies the active slot even without colour.
+	var radius := roundi(minf(bounds.size.x,bounds.size.y) * 0.31)
+	_box(Rect2(bounds.position + Vector2(0,1),bounds.size),Color("#1d2b2254"),Color(0,0,0,0),radius,0)
+	_box(bounds,FILL if selected else SLOT,GOLD if selected else Color("#bfb195"),radius,2 if selected else 1)
 	if selected:
-		# The thick warm border stays identifiable in low-colour-vision modes.
-		draw_line(bounds.position+Vector2(5,2),bounds.position+Vector2(bounds.size.x-5,2),Color("#fff1bf"),1.0,true)
+		_box(bounds.grow(-2.0),Color(0,0,0,0),Color("#fff4d8"),maxi(3,radius-2),1)
 
 func _draw_editor() -> void:
 	draw_rect(Rect2(0, 0, 640, 360), Color(0.03, 0.07, 0.04, 0.78))
-	_box(Rect2(16, 54, 608, 202), Color("#101c1780"), Color(0,0,0,0), 7)
-	_box(Rect2(16, 50, 608, 202), PAPER, LINE, 7, 2)
-	_box(Rect2(18, 52, 604, 33), DARK, DARK, 5)
+	_box(Rect2(16, 54, 608, 202), Color("#101c1780"), Color(0,0,0,0), 12, 0)
+	_box(Rect2(16, 50, 608, 202), PAPER, LINE, 12, 1)
+	_box(Rect2(18, 52, 604, 33), DARK, DARK, 10, 0)
 	_text("도구 배치", Vector2(29, 76), 230, 18, TEXT)
-	_box(CLOSE_BUTTON, INK, LINE)
+	_action_pill(CLOSE_BUTTON)
 	_text("닫기  Esc", Vector2(533, 75), 78, 11, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	for row in range(2):
 		var bounds := SET_A if row == 0 else SET_B
-		_box(bounds, DARK if row == _belt.active_row else SLOT, GOLD if row == _belt.active_row else LINE)
+		_box(bounds, ACTION if row == _belt.active_row else SLOT, GOLD if row == _belt.active_row else LINE, 13)
 		_text("세트 %s   Tab" % ("A" if row == 0 else "B"), bounds.position + Vector2(0,17), bounds.size.x, 12, TEXT if row == _belt.active_row else LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("선택: %s번 칸 · %s" % [str((_belt.selected_index + 1) % 10), Belt.name_for(_belt.selected_tool())],
 		Vector2(259, 107), 350, 12, LABEL_INK)
@@ -285,9 +304,8 @@ func _draw_editor() -> void:
 func _draw_compact() -> void:
 	# Rounded lacquer rail, individually framed pale slots, and a compact
 	# readable name for the selected tool. No vital/stat area is covered.
-	_box(Rect2(COMPACT_BAR.position + Vector2(1, 3), COMPACT_BAR.size), Color("#182b2375"), Color(0,0,0,0), 6)
-	_box(COMPACT_BAR, INK, LINE, 6, 1)
-	_box(COMPACT_SET, DARK, LINE, 4)
+	_rail(COMPACT_BAR)
+	_action_pill(COMPACT_SET)
 	var active := "A" if _belt.active_row == 0 else "B"
 	_text("%s · Tab" % active, COMPACT_SET.position + Vector2(0,10), COMPACT_SET.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(Belt.name_for(_belt.selected_tool()), COMPACT_SET.position + Vector2(0,22), COMPACT_SET.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -296,9 +314,9 @@ func _draw_compact() -> void:
 		var bounds := _slot_rect(i)
 		var selected: bool = i == _belt.selected_index
 		_slot_skin(bounds, selected)
-		_text(str((i + 1) % 10), bounds.position + Vector2(3,9), 12, 9, LABEL_INK if selected else LABEL_FAINT)
-		_icon(slots[i], bounds.position + Vector2(4,9))
-	_box(COMPACT_EDIT, DARK, LINE, 4)
+		_text(str((i + 1) % 10), bounds.position + Vector2(4,9), 10, 8, LABEL_INK if selected else LABEL_FAINT)
+		_icon(slots[i], bounds.position + Vector2(3.5,9))
+	_action_pill(COMPACT_EDIT)
 	_text("도구 배치", COMPACT_EDIT.position + Vector2(0,11), COMPACT_EDIT.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("B", COMPACT_EDIT.position + Vector2(0,22), COMPACT_EDIT.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -310,19 +328,18 @@ func _draw() -> void:
 	elif compact:
 		_draw_compact()
 		return
-	_box(Rect2(BAR.position + Vector2(1, 3), BAR.size), Color("#182b2375"), Color(0,0,0,0), 6)
-	_box(BAR, INK, LINE, 6)
-	_box(SET_BUTTON, DARK, LINE)
-	_text("세트 %s" % ("A" if _belt.active_row == 0 else "B"), Vector2(15, 277), 55, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("Tab 전환", Vector2(15, 291), 55, 10, FAINT, HORIZONTAL_ALIGNMENT_CENTER)
+	_rail(BAR)
+	_action_pill(SET_BUTTON)
+	_text("세트 %s" % ("A" if _belt.active_row == 0 else "B"), SET_BUTTON.position + Vector2(0,14), SET_BUTTON.size.x, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("Tab 전환", SET_BUTTON.position + Vector2(0,28), SET_BUTTON.size.x, 10, FAINT, HORIZONTAL_ALIGNMENT_CENTER)
 	var slots: Array = _belt.row_slots(_belt.active_row)
 	for i in range(Belt.SLOT_COUNT):
 		var bounds := _slot_rect(i)
 		var selected: bool = i == _belt.selected_index
 		_slot_skin(bounds, selected)
-		_text(str((i + 1) % 10), bounds.position + Vector2(3,10), 11, 9, LABEL_INK if selected else LABEL_FAINT)
-		_icon(slots[i], bounds.position + Vector2(14,3))
+		_text(str((i + 1) % 10), bounds.position + Vector2(5,11), 11, 9, LABEL_INK if selected else LABEL_FAINT)
+		_icon(slots[i], bounds.position + Vector2(12,3))
 		_text(Belt.name_for(slots[i]), bounds.position + Vector2(0,31), bounds.size.x, 9, LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_box(EDIT_BUTTON, DARK, GOLD if editor_open else LINE)
-	_text("도구 배치", Vector2(566, 277), 59, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("B", Vector2(566, 291), 59, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_action_pill(EDIT_BUTTON,editor_open)
+	_text("도구 배치", EDIT_BUTTON.position + Vector2(0,14), EDIT_BUTTON.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("B", EDIT_BUTTON.position + Vector2(0,28), EDIT_BUTTON.size.x, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)

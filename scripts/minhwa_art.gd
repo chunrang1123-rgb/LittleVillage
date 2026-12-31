@@ -3,7 +3,18 @@ extends RefCounted
 ## Textures are imported by Godot; use precomputed content boxes so every
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
 const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing"]
+# Presentation-only pixel sampling. Source artwork is retained intact for
+# book illustrations and future high-resolution rendering. Each gameplay
+# sheet is cached as a smaller texture suited to its in-world footprint,
+# then sampled with nearest filtering to make the painted silhouettes
+# slightly more blocky without affecting HUD type or movement.
+const WORLD_SCALE := {
+	"characters":0.20,"animals":0.23,"crops":0.23,"world_objects":0.40,
+	"housing":0.30,"terrain":0.24,"mounts":0.23,"fishes":0.25,
+	"spirits":0.22,"mine_props":0.23,"fishing":0.43,"cavern":0.43
+}
 static var _textures: Dictionary = {}
+static var _world_textures: Dictionary = {}
 static var _boxes: Dictionary = {}
 static var _manifest_loaded := false
 
@@ -21,9 +32,41 @@ static func texture(sheet: String) -> Texture2D:
 		_textures[sheet] = load(path) if ResourceLoader.exists(path) else null
 	return _textures[sheet] as Texture2D
 
+static func world_texture(sheet: String) -> Texture2D:
+	if _world_textures.has(sheet): return _world_textures[sheet] as Texture2D
+	var original := texture(sheet)
+	if original == null: return null
+	var source := original.get_image()
+	var scale := float(WORLD_SCALE.get(sheet,1.0))
+	if source == null or source.is_empty() or scale >= 1.0:
+		_world_textures[sheet] = original
+		return original
+	if source.is_compressed() and source.decompress() != OK:
+		_world_textures[sheet] = original
+		return original
+	# Downsampling is a rendering cache, never a modification of the file.
+	# Smoothly aggregate fine brush texture at the smaller native pixel grid;
+	# nearest sampling on the destination exposes those discrete art pixels.
+	source.resize(maxi(1,roundi(original.get_width()*scale)),maxi(1,roundi(original.get_height()*scale)),Image.INTERPOLATE_LANCZOS)
+	var reduced := ImageTexture.create_from_image(source)
+	_world_textures[sheet] = reduced if reduced != null else original
+	return _world_textures[sheet] as Texture2D
+
+static func world_source_box(sheet: String,index: int) -> Rect2:
+	var original := texture(sheet)
+	var reduced := world_texture(sheet)
+	if original == null or reduced == null: return Rect2()
+	var rect := source_box(sheet,index)
+	var factor := reduced.get_size()/original.get_size()
+	return Rect2(rect.position*factor,rect.size*factor)
+
+static func uses_world_pixels(c: CanvasItem) -> bool:
+	return c.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST
+
 static func clear_cache() -> void:
 	# Release art handles during world teardown; imported assets reload when needed.
 	_textures.clear()
+	_world_textures.clear()
 	_boxes.clear()
 	_manifest_loaded = false
 
@@ -44,9 +87,10 @@ static func source_box(sheet: String,index: int) -> Rect2:
 
 static func sprite(c, sheet: String, index: int, bounds: Rect2, tint: Color = Color.WHITE, fit: bool = true, flip_x: bool = false) -> bool:
 	if not c is CanvasItem or bounds.size.x <= 0 or bounds.size.y <= 0: return false
-	var tex := texture(sheet)
+	var pixel := uses_world_pixels(c)
+	var tex := world_texture(sheet) if pixel else texture(sheet)
 	if tex == null: return false
-	var source := source_box(sheet,index)
+	var source := world_source_box(sheet,index) if pixel else source_box(sheet,index)
 	if source.size.x < 1.0 or source.size.y < 1.0: return false
 	var dest := bounds
 	if fit:
@@ -62,9 +106,10 @@ static func sprite(c, sheet: String, index: int, bounds: Rect2, tint: Color = Co
 
 static func tile(c,index: int,bounds: Rect2,tint: Color = Color.WHITE,tile_size: float = 96.0) -> bool:
 	if not c is CanvasItem or bounds.size.x <= 0 or bounds.size.y <= 0: return false
-	var tex := texture("terrain")
+	var pixel := uses_world_pixels(c)
+	var tex := world_texture("terrain") if pixel else texture("terrain")
 	if tex == null: return false
-	var source := source_box("terrain",index)
+	var source := world_source_box("terrain",index) if pixel else source_box("terrain",index)
 	if source.size.x < 1.0 or source.size.y < 1.0: return false
 	var step := clampf(tile_size,16.0,512.0)
 	# World-aligned repeat: two adjacent terrain rectangles refer to the
@@ -91,7 +136,7 @@ static func fishing_background(c,bounds: Rect2,tint: Color = Color.WHITE) -> boo
 
 static func backdrop(c,sheet: String,bounds: Rect2,tint: Color = Color.WHITE,vertical_bias: float = 0.5) -> bool:
 	if not c is CanvasItem or not bounds.has_area(): return false
-	var tex := texture(sheet)
+	var tex := world_texture(sheet) if uses_world_pixels(c) else texture(sheet)
 	if tex == null: return false
 	var w := float(tex.get_width())
 	var h := float(tex.get_height())

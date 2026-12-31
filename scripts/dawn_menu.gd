@@ -51,7 +51,7 @@ func _ready() -> void:
 		add_child(b)
 	notice = _label(Vector2(36,294), Vector2(315,43), "", 11, LIGHT)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(Vector2(36,338), Vector2(310,18), "개발 체험판  ·  v0.1.9", 10, Color("#c3dad2"))
+	_label(Vector2(36,338), Vector2(310,18), "개발 체험판  ·  v0.2.0", 10, Color("#c3dad2"))
 	visibility_changed.connect(_on_visibility)
 	set_process(false)
 

@@ -142,7 +142,7 @@ var _grove_cache: Dictionary = {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
 	_font.allow_system_fallback = true
 	close_region()
@@ -480,8 +480,8 @@ func _rect_polygon(bounds: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)])
 
 func _brush(index: int, bounds: Rect2, amplitude: float, seed: float, tint: Color, tile_size: float = 124.0) -> bool:
-	var tex := Art.texture("terrain")
-	var source := Art.source_box("terrain",index)
+	var tex := Art.world_texture("terrain")
+	var source := Art.world_source_box("terrain",index)
 	if tex == null or not source.has_area(): return false
 	var key := str([id,index,bounds,amplitude,seed,tile_size])
 	if not _brush_cache.has(key):
