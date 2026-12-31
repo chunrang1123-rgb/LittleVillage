@@ -1246,6 +1246,7 @@ func _make_hud() -> void:
 	root.add_child(porch)
 	porch.closed.connect(_on_rise)
 	porch.toggle_sound.connect(_porch_music)
+	regions.kitchen_day.toggle_sound.connect(_toggle_music)
 	_make_title(root)
 	outing = SeasonOuting.new()
 	root.add_child(outing)

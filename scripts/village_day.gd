@@ -29,7 +29,7 @@ const P := {
 	"garden":Vector2(110,234),"sprouts":Vector2(74,214),"eastbed":Vector2(557,231),
 	"tea_l":Vector2(304,259),"tea_r":Vector2(341,259),"tree":Vector2(272,235),
 	"gate":Vector2(108,171),"corner":Vector2(537,182),"soup":Vector2(377,251),
-	"cart":Vector2(408,251),"stall":Vector2(467,252),"awning":Vector2(498,255),
+	"cart":Vector2(408,251),"stall":Vector2(486,252),"awning":Vector2(498,255),
 	"square":Vector2(349,187),"road":Vector2(215,174),"brook":Vector2(532,271),
 	"patio":Vector2(115,149),"meet":Vector2(250,150),"mailbox":Vector2(453,149),
 	"porch":Vector2(183,224),"path":Vector2(372,164),"shade":Vector2(297,225)
@@ -110,7 +110,7 @@ func _event(minute:int, stops:Array) -> void:
 func _pause(begin:float,end:float,point:String,task:String) -> void:
 	if end<=begin: return
 	var p:Vector2=_point(point)
-	var face:=Vector2.LEFT if point in ["anvil","garden","tea_r","parcel","iron","cart","awning","meet","rack","tree","eastbed","side"] else Vector2.RIGHT
+	var face:=Vector2.LEFT if point in ["anvil","garden","tea_r","parcel","iron","cart","stall","awning","meet","rack","tree","eastbed","side"] else Vector2.RIGHT
 	_plans[_person].append([begin,end,p,p,face,task,point])
 
 func _move(start:float,from:String,to:String) -> float:

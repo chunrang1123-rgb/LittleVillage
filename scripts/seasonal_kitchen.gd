@@ -16,6 +16,9 @@ const ALL_SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 # These infusions can also be served on site when the player supplies the
 # ingredients. Dried produce keeps, so a winter pantry can use summer corn.
 const TEA_ART := {"cook_pumpkin_tea":8,"cook_corn_tea":9,"cook_ginseng_tea":10}
+# The first serving made at the market doubles as the permanent recipe entry.
+# Keep the four frame indices stable for both the market and home table.
+const MARKET_ART := {"cook_ongsimi":0,"cook_olchaengi":1,"cook_kotdeung":2,"cook_jeonbyeong":3}
 const RECIPES := {
 	"cook_tomato_egg": {"label":"방울토마토달걀볶음","needs":{"tomato":1,"egg":1},"seasons":["Spring","Summer"],"stamina":36,"health":13,"mana":7,"tip":"작은 토마토를 반으로 갈라 달걀과 볶아 봐. 새콤한 즙이 배어들어."},
 	"cook_cucumber_soup": {"label":"오이냉국","needs":{"cucumber":1},"seasons":["Summer"],"stamina":29,"health":5,"mana":11,"tip":"오이를 가늘게 채 썰어 시원한 냉국 한 사발 말아 볼까?"},
@@ -49,6 +52,10 @@ const RECIPES := {
 	"cook_pumpkin_tea":{"label":"단호박차","needs":{"ember_pumpkin":1},"seasons":ALL_SEASONS,"stamina":46,"health":14,"mana":8,"tip":"늦가을에 거둔 단호박이 달게 익었네요. 살짝 쪄서 따뜻한 차로 마셔 봐요."},
 	"cook_corn_tea":{"label":"옥수수차","needs":{"corn":1},"seasons":ALL_SEASONS,"stamina":29,"health":6,"mana":22,"tip":"알알이 말려 둔 옥수수를 볶아 보세요. 부엌 가득 구수한 향이 퍼진답니다."},
 	"cook_ginseng_tea":{"label":"백년산삼차","needs":{"old_ginseng":1},"seasons":ALL_SEASONS,"stamina":85,"health":25,"mana":35,"tip":"귀한 백년산삼 한 뿌리로 달이는 차예요. 오래 걸을 날을 위해 챙겨 두세요."},
+	"cook_ongsimi":{"label":"감자옹심이","needs":{"potato":1},"seasons":ALL_SEASONS,"stamina":34,"health":10,"mana":4,"tip":"감자 앙금까지 모아 동글동글 빚어 봐. 씹을수록 쫀득하단다."},
+	"cook_olchaengi":{"label":"올챙이국수","needs":{"corn":1},"seasons":ALL_SEASONS,"stamina":32,"health":5,"mana":17,"tip":"옥수수 반죽을 구멍 난 바가지에 담아 찬물 위에서 톡톡 두드려 보렴."},
+	"cook_kotdeung":{"label":"콧등치기국수","needs":{"buckwheat":1,"shiitake":1},"seasons":ALL_SEASONS,"stamina":48,"health":12,"mana":15,"tip":"표고를 넣고 국물을 내 볼까? 굵은 메밀 면발을 천천히 건져 먹자."},
+	"cook_jeonbyeong":{"label":"메밀전병","needs":{"buckwheat":1,"frostleaf":1},"seasons":ALL_SEASONS,"stamina":55,"health":17,"mana":9,"tip":"메밀전을 얇게 부쳐 배추 소를 얹고 돌돌 말아 보렴."},
 }
 
 var enabled := true
@@ -85,7 +92,15 @@ static func has_ingredients(id: String, inventory: Dictionary) -> bool:
 			return false
 	return true
 
-static func can_cook(id: String, day: int, inventory: Dictionary) -> bool:
+func learned(id: String) -> bool:
+	return _discovered.has(id)
+
+func can_prepare(id: String, day: int, inventory: Dictionary) -> bool:
+	return can_cook(id, day, inventory, _discovered)
+
+static func can_cook(id: String, day: int, inventory: Dictionary, known: Array = []) -> bool:
+	if id in MARKET_ART and not known.has(id):
+		return false
 	if not id in recipe_ids(day) or not has_ingredients(id, inventory):
 		return false
 	# Check eventual stack/type space as well as inputs, allowing ingredients
@@ -114,7 +129,7 @@ func peek_recommendation(day: int, inventory: Dictionary) -> String:
 	for id in recipe_ids(day):
 		if current_cycle == _cycle and _recommended.has(id):
 			continue
-		if can_cook(id, day, inventory):
+		if can_prepare(id, day, inventory):
 			return id
 	return ""
 
@@ -182,6 +197,9 @@ func restore(data: Variant, current_day: int) -> bool:
 		if not entry is String or not RECIPES.has(entry) or next_discovered.has(entry):
 			return false
 		next_discovered.append(entry)
+	for id in next_list:
+		if id in MARKET_ART and not next_discovered.has(id):
+			return false
 	enabled = data.enabled
 	_last_day = last
 	_cycle = cycle

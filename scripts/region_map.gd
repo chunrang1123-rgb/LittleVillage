@@ -19,6 +19,7 @@ var diving:=preload("res://scripts/diving_view.gd").new()
 var dining:=preload("res://scripts/dining_view.gd").new()
 var estate:=preload("res://scripts/estate_view.gd").new()
 var guide:=preload("res://scripts/wayfinder.gd").new()
+var kitchen_day:=preload("res://scripts/market_day.gd").new()
 var voyage:=preload("res://scripts/sea_voyage.gd").new()
 var wild:=preload("res://scripts/wild_encounter.gd").new()
 var _away:=false
@@ -282,7 +283,7 @@ var _grove_cache: Dictionary = {}
 func _init() -> void:
 	add_child(sound)
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -294,7 +295,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -356,7 +357,7 @@ func close_region() -> void:
 	voyage.clear()
 	wild.reset("")
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day]: modal.close_view()
 	sound.reset()
 	_memo_area=""
 	_active = false
@@ -499,6 +500,20 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_away=false
 
+func _visit_kitchen()->void:
+	if not _active or suspended or id!="village" or _shop not in ["","market"]: return
+	if not _near(SHOPS[3][1]):
+		message="M 지도에서 0 → Enter로 중앙시장을 찾아가세요."
+	elif not _farm.market_class_open():
+		message="장터 부엌과 풍물마당은 첫날과 오일장에 열려요. 오전 8시부터 오후 6시 전까지 오세요."
+	else:
+		_shop=""
+		_keys.clear()
+		walking=false
+		suspended=true
+		if not kitchen_day.open_view(_farm,listening): suspended=false
+	queue_redraw()
+
 func _request_stall() -> void:
 	if not _active or suspended or id!="village" or not _near(SHOPS[3][1]): return
 	if _shop not in ["","market"]: return
@@ -544,6 +559,9 @@ func _input(event: InputEvent) -> void:
 		if key==KEY_SPACE and wild.available(self):
 			wild.strike(self,false)
 			queue_redraw()
+			return
+		if key==KEY_B and id=="village":
+			_visit_kitchen()
 			return
 		if key==KEY_F:
 			_request_stall()
@@ -597,6 +615,9 @@ func _input(event: InputEvent) -> void:
 		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 			return
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		if id=="village" and _shop.is_empty() and _near(SHOPS[3][1]) and _farm.market_class_open() and Rect2(420,174,86,64).has_point(view.position+(point-PLAY.position)/_zoom):
+			_visit_kitchen()
+			return
 		if voyage.mode!="":
 			voyage.click(self,point)
 			return
@@ -661,7 +682,7 @@ func interact() -> void:
 		for shop in SHOPS:
 			if _near(shop[1]):
 				if shop[2] == "market" and not market_day():
-					message = "오일장은 닷새마다 열립니다. 다음 장까지 %d일 남았어요." % (5 - _farm.day % 5)
+					message = "첫날 마중 · B로 장터 부엌과 풍물마당에 들러요. 오일장은 5일에 열려요." if _farm.market_class_open() else "오일장은 닷새마다 열립니다. 다음 장까지 %d일 남았어요." % (5 - _farm.day % 5)
 				else:
 					_shop = shop[2]
 					_shop_seed = _farm.selected_crop
@@ -696,6 +717,7 @@ func listen(enabled:bool) -> void:
 	listening=enabled
 	sound.listen(enabled and not suspended)
 	if diving.visible: diving.sound.set_listening(enabled)
+	if kitchen_day.visible: kitchen_day.set_listening(enabled)
 
 func residents() -> Array:
 	if not _active or _farm==null: return []
@@ -736,11 +758,44 @@ func _say(who:Dictionary,value:String) -> void:
 	message=value
 	queue_redraw()
 
+# At the stall, a conversation acknowledges the dish in the bag. No item
+# changes hands. A second greeting still lets the usual weather line through.
+func _cook_story()->String:
+	var hour:int=_farm.minute_of_day
+	if not _farm.market_class_open(): return ""
+	var kitchen=_farm.kitchen
+	var fields:=["cook_ongsimi","cook_olchaengi","cook_kotdeung","cook_jeonbyeong"]
+	var tasted:=0
+	for item in fields:
+		if kitchen.learned(item): tasted+=1
+	if tasted==4 and hour<720:
+		return "네 가지를 다 배웠네. 오늘 점심엔 누구랑 한 상 차릴 거야?"
+	for i in fields.size():
+		var dish:String=fields[(i+_farm._season_index())%4]
+		if kitchen.learned(dish) and _farm.item_count(dish)>0:
+			return {
+				"cook_ongsimi":"옹심이가 고르게 익었네. 다음엔 네 밭 감자로 빚어 와.",
+				"cook_olchaengi":"요 꼬리 좀 봐. 마을 애들이 보면 진짜 올챙인 줄 알겠어.",
+				"cook_kotdeung":"불기 전에 얼른 먹어. 콧등에 국물 튀어도 난 모른다!",
+				"cook_jeonbyeong":"전병 끝이 딱 붙었네. 산에 갈 때 두어 쪽 싸 가면 든든하지."
+			}[dish]
+	if tasted==4: return "다음 장날엔 내가 자네 국수 한 그릇 얻어먹어도 될까?"
+	if hour>=1020: return "불 끄기 전이야. 배우고 갈 거면 지금 장터 부엌으로 와."
+	if _farm.weather_name()=="Rain": return "비 올 땐 메밀부침 지지는 소리랑 빗소리랑 참 닮았어."
+	if _farm.weather_name()=="Snow": return "손부터 녹여. 옹심이 국물이 막 끓기 시작했거든."
+	return ["감자 간 물은 버리지 마. 앙금이 앉거든 나랑 옹심이 빚자.",
+		"올챙이국수에 올챙이가 들었냐고? 찰옥수수만 있으면 돼.",
+		"메밀이 들어왔어. 오늘은 콧등 한번 치고 갈래?",
+		"겨울배추가 달아. 한 장 데쳐서 메밀전에 말아 볼까?"][_farm._season_index()]
+
 func _talk(who:Dictionary) -> void:
 	if who.is_empty():
 		message="주민이나 가게 가까이에서 말을 걸어 보세요."
 		return
 	var line:String=who.line
+	if who.id=="market":
+		var story:=_cook_story()
+		if story!="" and message!=who.name+" · "+story: line=story
 	if who.id==id:
 		# Keep existing introductions, seasonal remarks and order thanks.
 		var first:String=_chief_line() if id=="village" else NPC[id][2]
@@ -907,7 +962,8 @@ func hint() -> String:
 		for shop in SHOPS:
 			if _near(shop[1]):
 				if shop[2]=="market" and market_day():
-					return "E  오일장 장보기   ·   F  우리 집 좌판 열기   ·   장날 덤 20%"
+					return "E  오일장 장보기   ·   F  우리 집 좌판 열기   ·   장날 덤 20%"+("   ·   B  장터 한마당" if _farm.market_class_open() else "")+("   ·   T  옥분" if _nearest().get("id","")=="market" else "")
+				if shop[2]=="market" and _farm.market_class_open(): return "B  첫날 마중   ·   장터 부엌과 풍물마당   ·   오후 6시까지"
 				var nearby:=_resident_hint()
 				return "E  %s" % shop[0]+("    T 대화 · "+nearby if nearby!="" else "")
 	if _near_fisher():
@@ -1494,7 +1550,7 @@ func _draw() -> void:
 		_town_props()
 		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
 		_ellipse_shadow(Vector2(463,237),78,15)
-		var painted := market_day() and Art.sprite(self,"market_life",0,Rect2(420,174,86,64))
+		var painted:bool = (market_day() or _farm.market_class_open()) and Art.sprite(self,"market_life",0,Rect2(420,174,86,64))
 		if not painted and not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
 			_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
 			_r(Rect2(440,227,46,10),"#806747")
@@ -1612,6 +1668,8 @@ func _draw() -> void:
 		if _farm.civic.sick or _farm.vitals.health<_farm.vitals.max_health:
 			note="몸살 기운이 있어요." if _farm.civic.sick else "체력 %d/%d"%[_farm.vitals.health,_farm.vitals.max_health]
 			note+="   ·   M 지도 → Tab 공공시설 → 솔내병원에서 진료받을 수 있어요."
+		elif (_farm.day==1 or market_day()) and _farm.minute_of_day<1080 and (message=="" or message.ends_with("에 도착했습니다.")):
+			note="오늘 08~18시   ·   중앙시장에 장터 부엌과 풍물마당이 열려요.   M 지도 → 0 → Enter   ·   도착 후 B"
 	_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()
@@ -1641,7 +1699,7 @@ func _town_labels() -> void:
 		for i in range(3):
 			var shop:Array=SHOPS[i]
 			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),shop[0],64,_near(shop[1]))
-		_tag(Vector2(463,188),"오일장 · 열림" if market_day() else "오일장 · 휴장",70,_near(SHOPS[3][1]))
+		_tag(Vector2(463,188),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
 		for person in residents():
 			if not view.has_point(person.pos): continue
 			var line:=VillageDay.remark(person,float(_farm.minute_of_day)+float(_farm._clock_fraction),_farm.season_name(),_farm.weather_name())
@@ -1659,7 +1717,7 @@ func _draw_pet() -> void:
 func _draw_shop() -> void:
 	_r(Rect2(0,0,640,360),"#0b211bb8")
 	_box(Rect2(108,74,424,221),"#244635","#d9bf84")
-	var header: String = "오늘의 오일장" if _shop=="market" else {"seeds":"동네 마트·씨앗","feed":"철물점·사료","food":"편의점·먹거리"}.get(_shop,"상점")
+	var header: String = "오일장  ·  B 한마당" if _shop=="market" and _farm.market_class_open() else "오늘의 오일장" if _shop=="market" else {"seeds":"동네 마트·씨앗","feed":"철물점·사료","food":"편의점·먹거리"}.get(_shop,"상점")
 	_t(header,Vector2(126,100),204,16,GOLD)
 	if _shop=="market" and market_day():
 		_box(STALL_BUTTON,"#f2d58e","#fdecc6")

@@ -14,6 +14,12 @@ const NOTES := ["바람이 한 번 불 때마다 꽃잎이 장독에 내려앉�
 	"건넛집 굴뚝에 연기가 오른다. 저 집도 불을 땠나 보다."]
 const Supper = preload("res://scripts/porch_meal.gd")
 const Sounds = preload("res://scripts/hearth_sounds.gd")
+const MARKET_STEPS := {
+	"cook_ongsimi":["감자 앙금을 섞어 손바닥으로 동글동글 빚는다.", "옹심이가 하나둘 국물 위로 떠오른다.", "옹심이 뜨기"],
+	"cook_olchaengi":["옥수수를 곱게 갈아 물에 갠다.", "되직해진 옥수수죽을 구멍 뚫린 바가지에 붓는다.", "찬물에 내리기"],
+	"cook_kotdeung":["메밀 반죽을 밀어 굵직하게 썬다.", "표고 향이 우러난 국물에 면을 풀어 넣는다.", "국수 담기"],
+	"cook_jeonbyeong":["배추를 송송 썰고 메밀 반죽을 묽게 갠다.", "얇게 부친 메밀전에 배춧소를 얹는다.", "돌돌 말기"],
+}
 const MEAL_BUTTON := Rect2(174,13,128,24)
 const PREV := Rect2(116,32,42,47)
 const NEXT := Rect2(482,32,42,47)
@@ -322,6 +328,7 @@ func _draw_supper(t: float,warm: Color) -> void:
 	var sub:="가방에 바로 차릴 음식이 없네요. 바람이나 쐴까요?"
 	var served:=phase in [SERVED,FULL]
 	var tea := dish in State.Kitchen.TEA_ART
+	var market := dish in State.Kitchen.MARKET_ART
 	if not dish.is_empty():
 		heading+="   ·   "+supper.title(dish)
 		sub=supper.detail(dish)
@@ -348,13 +355,21 @@ func _draw_supper(t: float,warm: Color) -> void:
 				sub="따뜻한 김을 따라 차 향기가 퍼진다."
 				action="조금 더 우려내자" if since<1.35 else "Space   한 잔 따르기  ·  "+supper.detail(dish)
 			if phase==SERVED: action="Space   마시기      ·      Esc   가방에 두기"
+		if market:
+			if phase==CUT: sub=MARKET_STEPS[dish][0]
+			if phase==SIMMER:
+				sub=MARKET_STEPS[dish][1]
+				if since>=1.35: action="Space   "+MARKET_STEPS[dish][2]+"  ·  "+supper.detail(dish)
 	if not reply.is_empty() and phase!=FULL: sub=reply
 	draw_rect(Rect2(0,0,640,360),Color(0.08,0.10,0.08,0.10))
 	if served:
 		Art.sprite(self,"bapsang",6,Rect2(149,173+1.3*sin(t*1.8),128,132),warm)
 		Art.sprite(self,"bapsang",7,Rect2(364,172+1.4*sin(t*2.1),125,132),warm)
 		Art.sprite(self,"bapsang",5,Rect2(242,198,155,122),warm)
-		if phase==SERVED and tea:
+		if phase==SERVED and market:
+			Art.sprite(self,"jangteo",State.Kitchen.MARKET_ART[dish],Rect2(284,184,72,72),warm)
+			if dish!="cook_olchaengi": _steam(Vector2(318,206),t)
+		elif phase==SERVED and tea:
 			Art.sprite(self,"cafe",State.Kitchen.TEA_ART[dish],Rect2(292,194,56,56),warm)
 			_steam(Vector2(318,206),t)
 		elif phase==SERVED and _icon_for_food()!=5:
@@ -372,9 +387,15 @@ func _draw_supper(t: float,warm: Color) -> void:
 		if tea:
 			Art.sprite(self,"cafe",State.Kitchen.TEA_ART[dish] if phase==CHOOSE else 12,Rect2(364,168+sin(t*4),88,88),warm)
 			if phase==SIMMER: _steam(Vector2(410,177),t)
+		elif market:
+			# The market's ingredient and utensil frames carry over to the home table.
+			var frame: int = State.Kitchen.MARKET_ART[dish]
+			if phase==CUT: frame+=8
+			elif phase==SIMMER: frame+=12
+			Art.sprite(self,"jangteo",frame,Rect2(364,168+2*sin(t*4),88,88),warm)
 		else:
 			Art.sprite(self,"bapsang",food,Rect2(362,174,94,81),warm)
-		if phase==CUT and not tea:
+		if phase==CUT and not tea and not market:
 			Art.sprite(self,"implements",14,Rect2(410,158+7*sin(t*15),54,54),warm)
 		if phase==CHOOSE and dishes.size()>1:
 			_caption(Rect2(116,46,42,25),"◀",honey,13)

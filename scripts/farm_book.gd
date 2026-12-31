@@ -377,6 +377,7 @@ func _thumbnail(sheet: String, index: int, side: float, faded: bool = false) -> 
 	return picture
 
 func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
+	if id in GameState.Kitchen.MARKET_ART: return _thumbnail("jangteo",GameState.Kitchen.MARKET_ART[id],side,faded)
 	if id in GameState.Kitchen.TEA_ART: return _thumbnail("cafe", GameState.Kitchen.TEA_ART[id],side,faded)
 	if id in ["shiitake","truffle"]:
 		return _thumbnail("market_life", 2, side, faded)
@@ -923,6 +924,7 @@ func _help() -> void:
 	_row("솔내마을 공공시설 · M → Tab","지도에서 1~6으로 고르고 Enter를 누른 뒤 노란 길을 따라가세요. 입구에서 E로 창구를 열어요. 우체국·소방서·경찰서를 고르면 빨간 핀이 담당자의 현재 위치를 알려 줘요.")
 	_row("집배원 수빈 · T로 소포 받기","오전 8시와 오후 2시에 우체국에서 배달을 시작해요. 놓친 소포는 우체국에서 찾을 수 있어요. 한 주에 한 번만 받아요.")
 	_row("솔내병원 · 밤에도 진료","기력이 3 이하인 채 잠들면 이튿날 몸살로 기력이 18 줄어요. 병원에서 상처와 몸살을 치료하거나 무리하지 않고 하루 쉬세요. 진료비가 모자라면 하루 한 번 무료로 치료받을 수 있어요.")
+	_row("장터 부엌과 풍물마당  ·  B", "정착 첫날과 닷새마다 오전 8시부터 오후 6시까지. 마을에서 M → 0 → Enter로 중앙시장 길을 찾으세요.")
 	_row("솔내마을 중앙시장  ·  F 좌판", "오일장은 닷새마다 열려요. 장날에는 작물과 축산물, 표고버섯을 농장 판매소보다 20% 높은 값에 팔 수 있어요.")
 	_row("솔바람 카페  ·  오전 7시부터 밤 9시까지", "마을에서 다온 씨를 찾아보세요. 단호박·옥수수·백년산삼을 가져가면 차를 우려 줘요. 집에서 우린 차는 가방에 넣어 둘 수 있어요.")
 	_row("산신당에 남겨진 쪽지", "뒷산 부근의 징검다리를 지나 깊은 산에서 산신당을 찾아보세요. 귀한 뿌리를 만나는 계절과 시간을 알려 줘요.")
@@ -1238,14 +1240,18 @@ func _kitchen() -> void:
 		var last: Dictionary = GameState.Kitchen.RECIPES[_state.kitchen.last_recommended]
 		_paragraph("최근 소식 · " + last.tip)
 	_paragraph("집 앞에서 수첩을 열면 보유 재료를 사용해 요리할 수 있어요." if not _kitchen_allowed else "집 앞 부엌 · 요리를 먹으면 기력과 체력, 마나가 회복됩니다.")
+	_paragraph("장터 부엌  ·  정착 첫날과 오일장 08~18시. 마을에서 M → 0 → Enter로 중앙시장을 찾아가 B를 누르세요.")
 	for id in in_season:
 		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]
+		if id in GameState.Kitchen.MARKET_ART and not _state.kitchen.learned(id):
+			_row(recipe.label,"장터에서 한 번 배우면 집에서도 사계절 내내 만들 수 있어요.","전수 전",Callable(),false,_item_thumbnail(id,42,true))
+			continue
 		var ingredients := PackedStringArray()
 		for item in recipe.needs:
 			ingredients.append("%s %d/%d" % [_item_name(item),_state.item_count(item),recipe.needs[item]])
 		var details := "%s\n%s · 기력 +%d / 체력 +%d / 마나 +%d" % [recipe.tip, ", ".join(ingredients), recipe.stamina, recipe.health, recipe.mana]
 		var brew := "한 번 더 확인" if id == "cook_ginseng_tea" and _rare_tea_confirm else "차 우리기" if id.ends_with("_tea") else "요리하기"
-		_row(recipe.label, details, brew, _cook_one.bind(str(id), _page_generation), _kitchen_allowed and _state.can_cook_meal(id))
+		_row(recipe.label, details, brew, _cook_one.bind(str(id), _page_generation), _kitchen_allowed and _state.can_cook_meal(id), _item_thumbnail(id,42) if id in GameState.Kitchen.MARKET_ART else null)
 	_section("요리 발견 기록  %d / %d" % [_state.kitchen.discovered().size(), GameState.Kitchen.RECIPES.size()])
 	for id in GameState.Kitchen.RECIPES:
 		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]

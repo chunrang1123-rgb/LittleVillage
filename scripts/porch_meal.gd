@@ -14,6 +14,7 @@ func options() -> Array[String]:
 	var made: Array[String] = []
 	if _farm == null: return fresh
 	for id in Kitchen.RECIPES:
+		if id in Kitchen.MARKET_ART and not _farm.kitchen.learned(id): continue
 		if _farm.item_count(id)>0: made.append(id)
 		elif _farm.can_cook_meal(id): fresh.append(id)
 	fresh.sort_custom(func(a,b): return title(a)<title(b))
@@ -75,6 +76,10 @@ func meal_time() -> String:
 
 func line(id: String) -> String:
 	if _farm==null or title(id).is_empty(): return ""
+	if id=="cook_ongsimi": return "옹심이를 꼭 네 어릴 적 주먹만 하게 빚었네."
+	if id=="cook_olchaengi": return "국수 한 사발에 올챙이가 몇 마리냐?"
+	if id=="cook_kotdeung": return "후루룩 먹다가 콧등을 탁 치면 한바탕 웃었지."
+	if id=="cook_jeonbyeong": return "장 보러 갔다가 이 냄새에 발길을 멈추곤 했지."
 	if id=="cook_corn_tea": return "볶은 옥수수 냄새가 대문 밖까지 나더라."
 	if id=="cook_pumpkin_tea": return "네가 키운 단호박이라 그런가, 참 달다."
 	if id=="cook_ginseng_tea": return "그 귀한 걸 가져왔구나. 천천히 마시렴."

@@ -1385,10 +1385,30 @@ func food_catalog() -> Dictionary:
 		catalog[id] = Kitchen.RECIPES[id]
 	return catalog
 
+func market_class_open() -> bool:
+	return day >= 1 and day <= MAX_DAY and (day == 1 or day % 5 == 0) and minute_of_day >= 480 and minute_of_day < 1080
+
+# The teacher provides everything for the lesson. A failed inventory transfer
+# leaves the discovery unclaimed, so players can free space and try again.
+func finish_market_class(id: String) -> String:
+	if id not in Kitchen.MARKET_ART:
+		return "장터 부엌에서 배울 요리를 골라 주세요."
+	if not market_class_open():
+		return "첫날과 장날 오전 8시부터 오후 6시 전까지 열려요."
+	var dish: String = Kitchen.RECIPES[id].label
+	if kitchen.learned(id):
+		return "%s 복습을 마쳤어요. 집에서도 만들어 보세요." % dish
+	if not _exchange({}, {id:1}):
+		return "가방에 자리를 비우고 다시 들러 주세요."
+	kitchen.mark_cooked(id)
+	return "%s 한 %s 챙기고 조리법을 적었어요." % [dish, "접시" if id=="cook_jeonbyeong" else "그릇"]
+
 func cook_meal(id: String) -> String:
 	if not Kitchen.RECIPES.has(id):
 		return "알 수 없는 요리입니다."
-	if not Kitchen.can_cook(id, day, _inventory):
+	if id in Kitchen.MARKET_ART and not kitchen.learned(id):
+		return "첫날이나 장날에 중앙시장에서 만드는 법을 먼저 배워 보세요."
+	if not can_cook_meal(id):
 		return "요리할 재료가 부족하거나 제철이 아닙니다."
 	if not _exchange(Kitchen.RECIPES[id].needs, {id:1}):
 		return "요리를 보관할 공간이 없습니다."
@@ -1396,7 +1416,7 @@ func cook_meal(id: String) -> String:
 	return "%s 완성!" % Kitchen.RECIPES[id].label
 
 func can_cook_meal(id: String) -> bool:
-	return Kitchen.can_cook(id, day, _inventory)
+	return kitchen.can_prepare(id, day, _inventory)
 
 func meal_recommendation() -> String:
 	return kitchen.take_recommendation(day, _inventory)

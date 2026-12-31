@@ -4,7 +4,7 @@ extends RefCounted
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
 const FOUR := ["legends","season_places","housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
 const TWELVE := ["dining_street","trade_sites"]
-const SHEETS := ["cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const SHEETS := ["jangteo","cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 const BACKDROPS := ["blueboat","bluerocks","moonsea","seafront","fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
@@ -12,6 +12,7 @@ const BACKDROPS := ["blueboat","bluerocks","moonsea","seafront","fishing","caver
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
 const WORLD_SCALE := {
+	"jangteo":0.48,
 	"cafe":0.52,"wildfoods":0.36,"bluebay":0.40,"blueboat":0.81,"bluerocks":0.81,"moonsea":0.81,
 	"wildlife":0.27,"catches":0.32,"hillside":0.53,"seafront":0.80,
 	"legends":0.36,"civic":0.32,"dining_street":0.44,"trade_sites":0.44,

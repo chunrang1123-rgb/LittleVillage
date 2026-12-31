@@ -133,6 +133,7 @@ func _category(id: String) -> String:
 	if id in State.EQUIPMENT: return "공방 장비"
 	if id in ["copper","iron","quartz","prism"]: return "광물"
 	if id in State.Kitchen.TEA_ART: return "차"
+	if id in State.Kitchen.MARKET_ART: return "장터 음식"
 	return "음식" if id in _foods else "농장 재료"
 
 func _slot() -> String:
@@ -289,6 +290,9 @@ func _picture(id: String, b: Rect2) -> void:
 	elif id in _seeds or id in State.CROPS or id in State.SPECIAL_CROPS:
 		sheet = "crops"
 		index = Book.CROP_ART.find(_seeds.get(id,"carrot" if id in State.SPECIAL_CROPS else id))
+	elif id in State.Kitchen.MARKET_ART:
+		sheet="jangteo"
+		index=State.Kitchen.MARKET_ART[id]
 	elif id in State.Kitchen.TEA_ART:
 		sheet="cafe"
 		index=State.Kitchen.TEA_ART[id]
