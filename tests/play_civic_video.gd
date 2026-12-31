@@ -67,6 +67,15 @@ func run()->void:
 	for p in r.residents():
 		if r.view.has_point(p.pos): seen.append(p.id)
 	mark("constable" in seen and "firefighter" in seen,"both rounds by market "+str(seen))
+	await press(KEY_M)
+	await press(KEY_TAB)
+	await press(KEY_5)
+	mark(r.guide.civic and r.guide.selected==4,"locate the patrol")
+	await frames(36)
+	await press(KEY_4)
+	mark(r.guide.selected==3,"locate the fire inspection")
+	await frames(34)
+	await press(KEY_ESCAPE)
 	await press(KEY_D,12)
 	await frames(28)
 	s.vitals.stamina=2

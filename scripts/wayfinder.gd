@@ -3,6 +3,7 @@ extends Control
 const D=preload("res://scripts/district.gd")
 const Food=preload("res://scripts/eateries.gd")
 const Service=preload("res://scripts/civic_service.gd")
+const Walks=preload("res://scripts/civic_walks.gd")
 const PAPER=Color("#fbefd7")
 const INK=Color("#1d3e33")
 const TEAL=Color("#295d47")
@@ -186,6 +187,26 @@ func _preview()->void:
 	draw_polyline(points,INK,4)
 	draw_polyline(points,GOLD,2)
 
+func _service_note()->void:
+	var farm=_area._farm
+	var duty:=Walks.bulletin(farm,selected)
+	var line:String=duty.get("text","노란 길을 따라 입구에서  E")
+	var left:=410
+	if duty.has("pos"):
+		# A raised red pin avoids hiding a facility number or the player's dot.
+		var tip:=_project(duty.pos)
+		var head:=tip-Vector2(0,16)
+		for point in [head,Vector2(415,287)]:
+			draw_circle(point,5.8,INK)
+			draw_circle(point,4.5,Color("#e44838"))
+			draw_circle(point,1.9,Color.WHITE)
+		draw_line(head+Vector2(0,5),tip-Vector2(0,3),INK,1.6)
+		left=425
+	elif selected==5:
+		var visit:Dictionary=farm.civic.status(farm,5)
+		line=visit.line1 if visit.enabled else visit.line2
+	_label(line,Vector2(left,291),605-left,11,INK)
+
 func _draw()->void:
 	if not visible or _area==null:return
 	draw_rect(Rect2(0,0,640,360),Color("#182a24a8"))
@@ -244,7 +265,7 @@ func _draw()->void:
 	if civic:
 		var opened:=Service.is_open(_area._farm,selected)
 		_label(("운영 중" if opened else "닫힘") + "  ·  " + Service.HOURS[selected],Vector2(410,270),195,11,TEAL if opened else RUST)
-		_label("노란 길을 따라 입구에서  E",Vector2(410,291),195,12,INK)
+		_service_note()
 	if not town:
 		var c=_area._farm.coop
 		var next:String=("%s부터 · 견습 8일" % c.milestone()) if c.owned()<6 else "일터 여섯 곳 모두 운영 중"

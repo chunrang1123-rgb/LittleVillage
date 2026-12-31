@@ -6,7 +6,7 @@ const Street=preload("res://scripts/street_people.gd")
 const Sun=preload("res://scripts/seasonal_light.gd")
 const STAFF:=[
 	["courier","집배원 수빈",0,22.0,"우편 배달","오늘은 손으로 꾹꾹 눌러 쓴 편지가 많네요."],
-	["constable","경찰관 도윤",3,19.0,"골목 순찰","이 골목을 한 바퀴 돌면 다들 얼굴부터 알아봐요."],
+	["constable","경찰관 태호",3,19.0,"골목 순찰","이 골목을 한 바퀴 돌면 다들 얼굴부터 알아봐요."],
 	["firefighter","소방관 지후",8,18.0,"안전 점검","소방서 앞부터 골목 끝까지 천천히 살펴보고 있어요."]
 ]
 # Bends use only x,y. Work stops add a duration in game minutes and a place.
@@ -125,18 +125,21 @@ static func _sample(farm,role:int,path:Array,elapsed:float,minute:float) -> Dict
 	p.opacity=minf(1,3-elapsed)
 	return p
 
+static func _rounds(day:int) -> Array:
+	# The bridge gets a dusk visit even in the short days of winter.
+	var late:=Sun.sun_times(day).y+12
+	return [
+		[[480,NORTH_MAIL],[840,SOUTH_MAIL]],
+		[[390,STATION_BEAT],[483,MARKET_BEAT],[688,BRIDGE_BEAT],[842,MARKET_BEAT],[late,BRIDGE_BEAT],[1355,STATION_BEAT]],
+		[[486,SAFETY],[663,HOMES],[888,SAFETY],[1100,HOMES]]
+	]
+
 static func people(farm) -> Array:
 	var result:=[]
 	if farm==null: return result
 	var minute:=float(farm.minute_of_day)+float(farm._clock_fraction)
 	if minute<360 or minute>=1440: return result
-	var late:=Sun.sun_times(farm.day).y+12
-	# The bridge gets a dusk visit even in the short days of winter.
-	var rounds:=[
-		[[480,NORTH_MAIL],[840,SOUTH_MAIL]],
-		[[390,STATION_BEAT],[483,MARKET_BEAT],[688,BRIDGE_BEAT],[842,MARKET_BEAT],[late,BRIDGE_BEAT],[1355,STATION_BEAT]],
-		[[486,SAFETY],[663,HOMES],[888,SAFETY],[1100,HOMES]]
-	]
+	var rounds:=_rounds(farm.day)
 	for role in rounds.size():
 		for duty in rounds[role]:
 			var elapsed:float=minute-duty[0]
@@ -146,6 +149,25 @@ static func people(farm) -> Array:
 				result.append(p)
 				break
 	return result
+
+# Read the same people and schedule the scene uses. The map pauses the clock.
+# A person's marker is informational. The walking route stays pinned to the door.
+static func bulletin(farm,office:int) -> Dictionary:
+	if office<0 or office>=District.PUBLIC.size(): return {}
+	for role in STAFF.size():
+		var who:Array=STAFF[role]
+		if who[2]!=District.PUBLIC[office]: continue
+		for p in people(farm):
+			if p.id==who[0]:
+				return {"text":p.name+" · "+p.label,"pos":p.pos}
+		var minute:int=farm.minute_of_day
+		var shifts:Array=_rounds(farm.day)[role]
+		if minute>=360:
+			for shift in shifts:
+				if shift[0]>minute:
+					return {"text":"다음 "+who[4]+"  "+Sun.format_time(shift[0])}
+		return {"text":"다음 날 "+who[4]+"  "+Sun.format_time(shifts[0][0])}
+	return {}
 
 static func accessory(c,person:Dictionary) -> void:
 	if person.id not in ["courier","constable","firefighter"] or person.opacity<=0.0: return

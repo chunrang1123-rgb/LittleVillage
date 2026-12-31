@@ -133,6 +133,10 @@ func clinic()->void:
 	farm.day+=1
 	service.new_day(farm)
 	check(service.sick and farm.vitals.stamina==82 and service.status(farm,5).enabled,"overwork")
+	check(service.status(farm,5).line1=="몸살 치료 · 기력 +18","illness-only preview")
+	farm.vitals.stamina=97
+	check(service.status(farm,5).line1=="몸살 치료 · 기력 +3","only show actual recovery")
+	farm.vitals.stamina=82
 	service.use(farm,5)
 	check(not service.sick and farm.vitals.stamina==100 and farm.coins==0,"new day free clinic")
 	farm.vitals.stamina=0
@@ -141,6 +145,7 @@ func clinic()->void:
 	farm.vitals.spend(20,6)
 	farm.vitals.damage(2)
 	farm.coins=100
+	check(service.status(farm,5).line1=="몸살 치료 · 체력 +2 · 기력 +18","combined preview")
 	service.use(farm,5)
 	check(not service.sick and farm.coins==76 and farm.vitals.snapshot()=={"stamina":80,"health":30,"mana":34},"care restores illness penalty only")
 	farm.vitals.stamina=0

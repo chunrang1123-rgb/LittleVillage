@@ -31,6 +31,17 @@ func run() -> void:
 	var before:=f.snapshot()
 	var batch:=Walks.people(f)
 	check(batch.size()==3 and batch[0].activity=="deliver","morning handoff and both patrols")
+	for i in [0,2,5]: check(Walks.bulletin(f,i).is_empty(),"no fabricated round")
+	for i in 3:
+		var office:int=[1,4,3][i]
+		var reading:=Walks.bulletin(f,office)
+		check(reading.get("pos")==batch[i].pos and batch[i].name in reading.text and batch[i].label in reading.text,"map shows the correct person")
+	for t in [360,479,760,1351,0,119]:
+		f.minute_of_day=t
+		var notice:=Walks.bulletin(f,1)
+		check(not notice.has("pos") and notice.text.ends_with("14:00" if t==760 else "08:00"),"next delivery including midnight")
+		check(("다음 날" in notice.text)==(t<360 or t>840),"day label")
+	f.minute_of_day=495
 	check(before==f.snapshot(),"sampling a route cannot change inventory, money, clock or letters")
 	var loaded:=Farm.new()
 	check(collisions.is_empty(),"overlapping stationary villagers "+str(collisions))

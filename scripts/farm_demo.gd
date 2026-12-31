@@ -809,7 +809,7 @@ func _interact() -> void:
 		state.rider.dismount()
 		walking = false
 		if not mine_view.open_mine(state):
-			_notify("체력이 부족합니다. 음식이나 휴식으로 회복하세요.")
+			_notify("체력이 부족해요. 솔내병원 진료나 음식, 휴식으로 회복하세요.")
 		return
 	if target in [29,30,31]:
 		var before: Dictionary = state.snapshot()
@@ -1312,7 +1312,7 @@ func _returned_from_mine() -> void:
 	if state.vitals.health == 0:
 		player = SLEEP
 		camera.position = player.round()
-		_notify("체력이 다해 집으로 돌아왔습니다. 음식이나 휴식으로 회복하세요.")
+		_notify("체력이 다해 귀가했어요. 동쪽 솔내병원이나 집에서 회복하세요.")
 	else:
 		_notify("광산에서 귀환했습니다 · J: 공방 · K: 저장")
 	_update_hud()
@@ -1381,7 +1381,7 @@ func _update_hud() -> void:
 		date_text += " · " + term_name
 	hud_clock.text = "%s  ·  %s  ·  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text().right(5)]
 	var sun := SeasonalLight.sun_times(state.day)
-	hud_tip.text = ("몸살 · 솔내병원에서 진료 가능" if state.civic.sick else "Lv.%d   일출 %s   일몰 %s   O 성장" % [state.career.level(),SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)])
+	hud_tip.text = "Lv.%d   일출 %s   일몰 %s   O 성장" % [state.career.level(),SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
 	if state.life.active!="": hud_tip.text="O  "+str(GameState.LifeSkills.INFO[state.life.active].skill)+" 사용 중     G 지도"
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
@@ -1389,6 +1389,7 @@ func _update_hud() -> void:
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
 		hud_tip.text = "T  할머니 전화  ·  음식 받기     G 지도"
+	if state.civic.sick: hud_tip.text="몸살 · 동쪽 마을 솔내병원에서 진료"
 	if not pin_name.is_empty():
 		var delta_pin := _waypoint() - player
 		if delta_pin.length() < REACH and _target_at(pin) == _target():

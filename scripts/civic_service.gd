@@ -93,7 +93,12 @@ func _offer(farm,i:int,delivery:bool)->Dictionary:
 		5:
 			var fee:=_fee(farm)
 			var missing:int=farm.vitals.max_health-farm.vitals.health
-			o.line1="체력 +%d · %s"%[missing,"몸살 치료와 기력 회복" if sick else "상처 치료"]
+			o.line1="상처 치료 · 체력 +%d"%missing
+			if sick:
+				var gain:=mini(FATIGUE,farm.vitals.max_stamina-farm.vitals.stamina)
+				o.line1="몸살 치료"
+				if missing>0: o.line1+=" · 체력 +%d"%missing
+				if gain>0: o.line1+=" · 기력 +%d"%gain
 			o.action="진료 받기"
 			if fee==0:
 				o.line1="다친 곳도 없고 몸살 기운도 없어요."

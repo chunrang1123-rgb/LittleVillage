@@ -96,7 +96,7 @@ func _draw()->void:
 	_panel(Rect2(74,120,149,150),Color("#e5dfc2"),9)
 	Art.sprite(self,"civic",office,Rect2(81,126,135,117))
 	_line("솔내마을",74,261,149,11,SOFT,HORIZONTAL_ALIGNMENT_CENTER)
-	_line(DESK[office],241,144,119,17,color)
+	_line(s.title if office==5 else DESK[office],241,144,119,17,color)
 	_line(_farm.time_text().right(5),423,143,128,12,SOFT,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(241,154),Vector2(552,154),Color("#cfc5a9"))
 	if receipt=="":
