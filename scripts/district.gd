@@ -20,6 +20,8 @@ const VILLAS := [
 	[9,139,408,109,92],[10,372,389,106,89],[8,509,529,92,72],[7,259,552,92,81],
 	[9,716,539,126,96],[8,933,552,96,72],[8,1188,551,89,72],[9,1343,518,125,84]
 ]
+const SCHOOLS := ["솔내초등학교", "햇살유치원"]
+const SCHOOL_FEET := [Vector2(716,539), Vector2(933,552)]
 const FARMS := [[8,-570,393,93,77],[10,-461,483,128,105],[9,-103,523,112,94],
 	[8,153,457,101,89],[11,-97,306,80,64],[9,459,-70,110,90],[10,-354,-113,100,75]]
 static func limits(id:String)->Rect2:
@@ -70,7 +72,9 @@ const TOWN_ROADS:=[
 	[24,1199,171,1262,255,1250,346,1265,412,1209,488,1180,568],
 	[18,1250,346,1377,372,1394,430],[17,686,237,776,214,816,191],
 	[17,169,-54,99,-78],[19,458,-73,443,-103],[18,681,358,623,356],
-	[19,331,272,279,265],[18,952,350,933,433],[22,342,401,355,372]
+	[19,331,272,279,265],[18,952,350,933,433],[22,342,401,355,372],
+	[24,557,554,642,563,716,563,820,567,932,571,1000,566],
+	[24,839,454,812,511,820,567]
 ]
 const FIELD_ROADS:=[
 	[41,-775,180,-676,168,-556,194,-401,173,-248,191,-139,171,-20,188,85,169,188,184,313,164,427,178,539,159,634,183],
@@ -286,6 +290,23 @@ func _dress(c,town:bool,rows:Array) -> void:
 		var idx:int=a[0]
 		var lot:int=VILLAS.find(a) if town else FARMS.find(a)
 		if town and lot==9: continue
+		if town and p in SCHOOL_FEET:
+			var school:=SCHOOL_FEET.find(p)
+			var width:float=138 if school==0 else 115
+			var height:float=95 if school==0 else 65
+			_draw_building(c,p,"yeon_school",school,width,height,_minute>=420 and _minute<1110)
+			for side in [-1,1]:
+				var bed:=p+Vector2(side*width*0.43,6)
+				c.draw_rect(Rect2(bed-Vector2(10,3),Vector2(20,6)),Color("#784c39"))
+				c.draw_rect(Rect2(bed-Vector2(11,4),Vector2(22,2)),Color("#c98750"))
+				if _season=="Winter":
+					c.draw_rect(Rect2(bed-Vector2(10,6),Vector2(20,3)),Color("#eef7fb"))
+				else:
+					for dx in [-7,-2,3,8]:
+						var bloom:=bed+Vector2(dx,-9+sin(dx))
+						c.draw_line(bloom,bloom+Vector2(1,5),Color("#4a6d39"),2)
+						c.draw_rect(Rect2(bloom-Vector2(2,2),Vector2(4,4)),Color("#ffce60") if dx<0 else Color("#fa927e"))
+			continue
 		if lot%4==1: _draw_building(c,p,"dining_street",idx,a[3],a[4])
 		else: _draw_building(c,p,"hillside",posmod(lot*5+int(p.y/12)+1,8),a[3],a[4])
 		if idx in [8,9]:
@@ -392,6 +413,9 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 func lights(c,dark:float,rows:Array) -> void:
 	var town:bool=c.id=="village"
 	if town:
+		for i in SCHOOLS.size():
+			var school:Vector2=SCHOOL_FEET[i]
+			c._tag(school-Vector2(0,95 if i==0 else 65),SCHOOLS[i],78 if i==0 else 64,c._near(entrance(school)))
 		for idx in PUBLIC.size():
 			var feet:=public_foot(idx)
 			if not _current.grow(108).has_point(feet): continue

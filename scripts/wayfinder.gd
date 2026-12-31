@@ -22,6 +22,7 @@ var grid:AStarGrid2D
 var grid_id:=""
 var route:=PackedVector2Array()
 var goal:=""
+var tracked:=-1
 var target:=Vector2.ZERO
 var _area
 var _bounds:=Rect2()
@@ -35,6 +36,7 @@ func _ready()->void:
 func reset()->void:
 	hide()
 	civic=false
+	tracked=-1
 	goal=""
 	route.clear()
 	_area=null
@@ -77,6 +79,21 @@ func _entries()->void:
 	for gate in _area.GATES[_area.id]:
 		entries.append([gate[2]+" 가는 길",gate[1],"길목"])
 
+	if _area.id=="village":
+		for i in D.SCHOOLS.size():
+			entries.append([D.SCHOOLS[i],D.entrance(D.SCHOOL_FEET[i]),"배움터"])
+
+func track(area,i:int,name_:String,point:Vector2)->bool:
+	_area=area
+	_bounds=D.limits(area.id)
+	_prepare()
+	route.clear()
+	tracked=i
+	target=point
+	goal=name_
+	follow()
+	return area._near(point) or goal!=""
+
 func _prepare()->void:
 	if grid_id==_area.id: return
 	grid_id=_area.id
@@ -107,6 +124,15 @@ func _walkable(p:Vector2)->Vector2i:
 
 func follow()->void:
 	if goal=="": return
+	if tracked>=0:
+		var place:Dictionary=_area.heart_location(_area._farm,tracked)
+		if not place.available:
+			_area.message=goal+" · "+place.label
+			cancel_pin()
+			return
+		if target.distance_to(place.pos)>CELL: route.clear()
+		elif not route.is_empty() and route[-1].distance_to(place.pos)>CELL: route.clear()
+		target=place.pos
 	if _area.avatar.distance_to(target)<25.0:
 		cancel_pin()
 		return
@@ -114,9 +140,10 @@ func follow()->void:
 		while route.size()>1 and _area.avatar.distance_to(route[1])<15.0: route.remove_at(0)
 		return
 	route=grid.get_point_path(_walkable(_area.avatar),_walkable(target))
-	if route.is_empty(): goal=""
+	if route.is_empty(): cancel_pin()
 
 func cancel_pin()->void:
+	tracked=-1
 	route.clear()
 	goal=""
 
@@ -126,6 +153,7 @@ func close_view()->void:
 	closed.emit()
 
 func _guide()->void:
+	tracked=-1
 	_prepare()
 	route.clear()
 	goal=entries[selected][0]
@@ -171,6 +199,7 @@ func _input(e:InputEvent)->void:
 
 func _button(i:int)->Rect2:
 	if civic: return Rect2(403,70+i*30,202,27)
+	if entries.size()>13: return Rect2(403,65+i*17,202,16)
 	return Rect2(403,65+i*20,202,19)
 
 func _project(p:Vector2)->Vector2:
@@ -259,7 +288,7 @@ func _draw()->void:
 		draw_circle(p,10 if on else 7.7,RUST if on else TEAL)
 		_label(str(i+1),p+Vector2(-11,4),22,11,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 		draw_rect(b,TEAL if on else Color("#f1e3c8"))
-		var baseline:=b.position+Vector2(0,18 if civic else 14)
+		var baseline:=b.position+Vector2(0,18 if civic else 12 if entries.size()>13 else 14)
 		_label(str(i+1),baseline+Vector2(3,0),18,11,GOLD if on else RUST,HORIZONTAL_ALIGNMENT_CENTER)
 		_label(entries[i][0],baseline+Vector2(25,0),95,13 if civic else 11,PAPER if on else INK)
 		_label(entries[i][2],baseline+Vector2(115,0),81,11 if civic else 10,GOLD if on else TEAL,HORIZONTAL_ALIGNMENT_RIGHT)

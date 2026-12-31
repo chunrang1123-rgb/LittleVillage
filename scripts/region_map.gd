@@ -1,6 +1,7 @@
 extends Control
 ## Small, walkable rural districts. Each edge's trail marker is a deliberate
 ## transition point. Farm resources and the simulation clock remain with the host.
+signal heart_requested(index:int)
 signal wild_rescued
 signal picnic_requested
 signal stall_requested
@@ -50,6 +51,11 @@ const ResidentArt=preload("res://scripts/resident_art.gd")
 const Atmosphere=preload("res://scripts/town_atmosphere.gd")
 const NeighborhoodSound=preload("res://scripts/neighborhood_sound.gd")
 var district:=VillageDay.new()
+var hearts:=preload("res://scripts/heart_walks.gd").new()
+var heart_open:=false:
+	set(value):
+		heart_open=value
+		_memo_area=""
 var sound:=NeighborhoodSound.new()
 var listening:=true
 var _conversing:=""
@@ -295,7 +301,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -354,6 +360,7 @@ func open_region(farm, destination: String) -> bool:
 	return true
 
 func close_region() -> void:
+	heart_open=false
 	voyage.clear()
 	wild.reset("")
 	guide.reset()
@@ -560,6 +567,9 @@ func _input(event: InputEvent) -> void:
 			wild.strike(self,false)
 			queue_redraw()
 			return
+		if key==KEY_F2 and id=="village" and _shop.is_empty():
+			heart_requested.emit(_nearest_heart())
+			return
 		if key==KEY_B and id=="village":
 			_visit_kitchen()
 			return
@@ -730,6 +740,7 @@ func residents() -> Array:
 	if id=="village":
 		_visitors=district.residents(_farm)
 		_visitors.append_array(CivicWalks.people(_farm))
+		_visitors.append_array(hearts.people(_farm))
 	elif NPC.has(id):
 		var person:=RegionalWork.person(id,_farm,NPC[id][1],NPC_ART[id].x)
 		if not person.is_empty():
@@ -739,6 +750,36 @@ func residents() -> Array:
 	if _extended: _visitors.append_array(Street.people(id,_farm))
 	_visitors.sort_custom(func(a,b):return a.pos.y<b.pos.y)
 	return _visitors
+
+func heart_location(farm,i:int)->Dictionary:
+	return hearts.location(farm,i)
+
+func heart_near(i:int)->bool:
+	if not _active or id!="village": return false
+	var spot:=heart_location(_farm,i)
+	return spot.available and _near(spot.pos)
+
+func heart_guide(i:int)->bool:
+	if not _active or id!="village": return false
+	var spot:=heart_location(_farm,i)
+	if not spot.available: return false
+	var name_:String=hearts.Family.PEOPLE[i].name
+	var ok:=guide.track(self,i,name_,spot.pos)
+	if ok:
+		message="T  "+name_+" 씨에게 인사하기" if heart_near(i) else ""
+	queue_redraw()
+	return ok
+
+func _nearest_heart()->int:
+	var best:=REACH
+	var which:=-1
+	for person in residents():
+		if not person.has("heart_index"): continue
+		var gap:=avatar.distance_to(person.pos)
+		if gap<=best:
+			best=gap
+			which=person.heart_index
+	return which
 
 func _nearest() -> Dictionary:
 	var closest:Dictionary={}
@@ -789,6 +830,9 @@ func _cook_story()->String:
 		"겨울배추가 달아. 한 장 데쳐서 메밀전에 말아 볼까?"][_farm._season_index()]
 
 func _talk(who:Dictionary) -> void:
+	if who.has("heart_index"):
+		heart_requested.emit(who.heart_index)
+		return
 	if who.is_empty():
 		message="주민이나 가게 가까이에서 말을 걸어 보세요."
 		return
@@ -862,6 +906,7 @@ func _lesson() -> void:
 func _resident_hint() -> String:
 	var who:=_nearest()
 	if who.is_empty(): return ""
+	if who.has("heart_index"): return who.name+"   ·   "+who.label+"   ·   T 이야기"
 	var detail:String=who.name+" · "+who.label
 	if who.id=="courier": detail+="    T 우편 받기"
 	if who.lesson!="" and not _farm.life.learned(who.lesson):
@@ -941,10 +986,12 @@ func hint() -> String:
 	if office>=0:
 		var status:Dictionary=_farm.civic.status(_farm,office)
 		var visitor:=_nearest()
+		if visitor.has("heart_index"): return "E  %s · %s    T  %s 씨와 이야기"%[District.OFFICES[office],status.hours,visitor.name]
 		return "E  %s  ·  %s    %s"%[District.OFFICES[office],status.title,status.hours]+("    T 우편 받기" if visitor.get("id","")=="courier" else "    T 주민 대화" if not visitor.is_empty() else "")
 	var site:=_site()
 	if site>=0:
-		var extra:="   ·   T 이웃과 대화" if not _nearest().is_empty() else ""
+		var visitor:=_nearest()
+		var extra:String="   ·   T "+visitor.name+" 씨와 이야기" if visitor.has("heart_index") else "   ·   T 이웃과 대화" if not visitor.is_empty() else ""
 		if id=="village":
 			var info:Dictionary=Food.PLACES[site]
 			return "E  %s  ·  %s   %s" % [info.title,"메뉴" if Food.is_open(site,_farm) else "영업 전후",info.hours]+extra
@@ -978,11 +1025,17 @@ func hint() -> String:
 	if _upland and _farm.trail.near(self)>=0: return _farm.trail.hint(self)
 	if wild.available(self) and avatar.distance_to(wild.pos)<=wild.reach(self):
 		return "Space  %s와 겨루기 (선택)  ·  보상 %s"%[wild.TITLE[wild.index],wild.REWARDS[wild.index]]+("  ·  E 주민과 대화" if not _nearest().is_empty() else "")
+	if id=="village":
+		var resident:=_nearest()
+		if resident.has("heart_index"): return "T  "+resident.name+" 씨와 이야기   ·   "+resident.label+"   ·   F2  인연 수첩"
+		for i in District.SCHOOLS.size():
+			if _near(District.entrance(District.SCHOOL_FEET[i])):
+				return District.SCHOOLS[i]+"   ·   F2 인연 수첩에서 선생님의 오늘 일정을 확인하세요."
 	var near_person:=_resident_hint()
 	if near_person!="": return "E  대화 · "+near_person
 	if wild.available(self): return "%s  ·  K 무기 교체  ·  %s 곁에서 Space 공격 (선택)  ·  Esc 귀가"%[_farm.Arms.NAMES[_farm.weapon],wild.TITLE[wild.index]]
 	if _upland: return "동쪽 길 · E 채집  ·  K 무기 교체  ·  휠 시야  ·  Esc 귀가"
-	if id=="village": return "M 골목 지도   ·   E 대화 / 장보기   ·   Q 배우기   ·   O 생활 기술   ·   Esc 귀가"
+	if id=="village": return "M 지도   ·   F2 인연 수첩   ·   E 대화 / 장보기   ·   Q 배우기   ·   O 생활 기술   ·   Esc 귀가"
 	if id=="westfield": return "M 일터 지도   ·   E 일손 돕기 / 인수   ·   O 생활 기술   ·   Esc 귀가"
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
 
@@ -1618,7 +1671,7 @@ func _draw() -> void:
 	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
 	_t(TITLES[id],Vector2(22,28),128,17)
 	if _extended:
-		_t("M 지도  ·  ± 시야",Vector2(119,27),84,10,GOLD)
+		_t("M 지도  ·  F2 인연" if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
 	elif id in ["backmountain","range"] and not wild.active:
 		_t("J 설화첩  ·  K 무기",Vector2(132,28),90,11,GOLD)
 	elif id in diving.AREAS:
@@ -1702,6 +1755,8 @@ func _town_labels() -> void:
 		_tag(Vector2(463,188),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
 		for person in residents():
 			if not view.has_point(person.pos): continue
+			if person.has("heart_index") and who.get("id","")!=person.id:
+				_tag(person.pos-Vector2(0,43),person.name,40,guide.tracked==person.heart_index)
 			var line:=VillageDay.remark(person,float(_farm.minute_of_day)+float(_farm._clock_fraction),_farm.season_name(),_farm.weather_name())
 			if line=="": line=person.get("remark","")
 			if line!="":

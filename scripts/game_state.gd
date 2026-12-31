@@ -58,6 +58,8 @@ const Civic=preload("res://scripts/civic_service.gd")
 var civic:=Civic.new()
 const Goblin=preload("res://scripts/goblin_friend.gd")
 var goblin:=Goblin.new()
+const FamilyLife=preload("res://scripts/family_life.gd")
+var family:=FamilyLife.new()
 
 func train_class(id:String,amount:=1)->int:
 	var old:=career.level()
@@ -1528,6 +1530,7 @@ func snapshot() -> Dictionary:
 	if boss_seasons.max()>0: data["boss_seasons"]=boss_seasons.duplicate()
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
+	if not family.empty(): data["family"]=family.snapshot()
 	if not civic.empty(): data["civic"]=civic.snapshot()
 	if career.total()>0: data["career"]=career.snapshot()
 	if dive_day>0: data["dive_day"]=dive_day
@@ -1656,6 +1659,8 @@ func restore(data: Dictionary) -> bool:
 	var saved_timers: Array = data["crop_timers"]
 	var vitals_schema := _whole_in_range(data.get("schema_version"), VITALS_SCHEMA_VERSION, SCHEMA_VERSION)
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
+	var next_family:=FamilyLife.new()
+	if data.has("family") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_family.restore(data.family,int(data.day))): return false
 	var next_goblin:=Goblin.new()
 	if data.has("goblin") and (not current_schema or not next_goblin.restore(data.goblin,int(data.day))): return false
 	var next_civic:=Civic.new()
@@ -1986,6 +1991,7 @@ func restore(data: Dictionary) -> bool:
 	weapon=int(data.get("weapon",0))
 	dive_day=int(data.get("dive_day",0))
 	goblin=next_goblin
+	family=next_family
 	civic=next_civic
 	career=next_career
 	vitals = next_vitals

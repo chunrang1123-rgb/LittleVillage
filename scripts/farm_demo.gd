@@ -25,6 +25,8 @@ const EXITS := {"village":Vector2(1428,398),"creek":Vector2(740,620),"backmounta
 const EXIT_NAMES := {"village":"동 · 마을 → 해안","creek":"남 · 계곡 → 호수","backmountain":"북 · 뒷산 → 산맥","westfield":"서 · 일터 → 평야","meadow":"남서 · 물빛 들녘"}
 var guardians_view: Control
 var regions: Control
+const FamilyYard=preload("res://scripts/family_yard.gd")
+var hearts:=preload("res://scripts/heart_book.gd").new()
 var angling: Control
 const RanchHousingView = preload("res://scripts/ranch_housing_view.gd")
 var ranch_view: Control
@@ -209,7 +211,7 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
-	if pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
+	if hearts.visible or pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
 	if outing.visible:
 		if not outing.preview: _advance_clock(delta)
 		if outing.visible: outing.advance(delta)
@@ -317,9 +319,10 @@ func _take_rest() -> void:
 		if regions.visible: regions.message = result
 
 func _modal_open() -> bool:
-	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
+	if hearts.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
@@ -327,6 +330,10 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if hotkey==KEY_F2 and not toolbelt_view.editor_open:
+				_open_hearts()
+				get_viewport().set_input_as_handled()
+				return
 			if toolbelt_view.handle_key(hotkey):
 				toolbelt_view.refresh()
 				get_viewport().set_input_as_handled()
@@ -473,6 +480,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if hearts.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
@@ -1266,6 +1274,33 @@ func _make_hud() -> void:
 	skills_view.changed.connect(_skill_message)
 	skills_view.closed.connect(_close_skills)
 	regions.skills_requested.connect(_open_skills)
+	root.add_child(hearts)
+	regions.heart_requested.connect(_open_hearts)
+	hearts.closed.connect(_close_hearts)
+
+func _open_hearts(index:int=-1)->void:
+	if hearts.visible or unfocused: return
+	if regions.visible:
+		if regions.id!="village" or regions.suspended: return
+		regions.heart_open=true
+		regions.suspended=true
+	elif _modal_open(): return
+	walking=false
+	move_velocity=Vector2.ZERO
+	toolbelt_view.hide()
+	hearts.open_view(state,regions,index,music_enabled,gentle)
+
+func _close_hearts(person:int)->void:
+	if regions.heart_open:
+		regions.heart_open=false
+		regions.suspended=false
+		regions.message=""
+		if person>=0: regions.heart_guide(person)
+		regions.queue_redraw()
+	else: toolbelt_view.show()
+	toolbelt_view.refresh()
+	_update_hud()
+	queue_redraw()
 
 func _waypoint() -> Vector2:
 	var inside := Courtyard.YARD.has_point(player)
@@ -1342,7 +1377,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
 	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
-	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 / Esc 닫기 · I 가방 · O 생활 기술 · N 나들이 · J 수첩 · 안내 중 시간 정지")
+	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 닫기 · F2 인연과 가족 · I 가방 · O 생활 기술 · N 나들이 · J 수첩")
 	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
@@ -1455,7 +1490,7 @@ func _world_hint(target: int) -> String:
 		return "%s  ·  Q 황금 다람쥐  ·  인연 %d/4" % [seed, state.squirrel.stage]
 	if target in [29,30]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
-	if target == 19: return "Y 툇마루와 밥상 · V 증축 · C 휴식 · E 취침 · J 요리"
+	if target == 19: return "Y 툇마루 · V 증축 · C 휴식 · E 취침 · J 요리 · F2 가족"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료 · H 조랑말" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
@@ -1470,7 +1505,7 @@ func _world_hint(target: int) -> String:
 		if RanchVisit.ENTRIES.has(house) and state.housing_built(house):
 			return "E %s 관리 · V 들어가기 · %d/%d마리" % [spec.label,state.housing_count(house),state.housing_capacity(house)]
 		return "E: %s 관리 · %d/%d마리" % [spec.label,state.housing_count(house),state.housing_capacity(house)] if state.housing_built(house) else "E: %s 건설 · 목재 %d개" % [spec.label,spec.wood]
-	return "농장 동/서/남/북/남서 길목 · E 이동 · P 사방신"
+	return "G 지도 · E 이동 · P 사방신 · F2 인연과 가족"
 
 # Pixel-art primitives
 func _r(x: float, y: float, w: float, h: float, tint: String) -> void:
@@ -1653,7 +1688,9 @@ func _draw() -> void:
 		{"y":SEEDS.y,"position":SEEDS,"building":"seeds","player":false},
 		{"y":SELL.y,"position":SELL,"building":"sales","player":false},
 	]
-	if visible_world.intersects(Courtyard.YARD.grow(160)): Courtyard.queue_entities(entities)
+	if visible_world.intersects(Courtyard.YARD.grow(160)):
+		Courtyard.queue_entities(entities)
+		FamilyYard.queue(self,entities)
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
 	for id in RANCH_ART:
@@ -1675,6 +1712,8 @@ func _draw() -> void:
 	for entity in entities:
 		if entity["player"]:
 			_draw_player(entity["position"])
+		elif entity.has("kin"):
+			FamilyYard.draw(self,entity)
 		elif entity.get("pet",false):
 			GuardianArt.draw_pet(self,entity.position,state.guardians.active,state.guardians.stage(state.guardians.active),ambience_phase*2.0,1 if facing.x>=0 else -1,1.0)
 		elif entity.has("yard") or entity.has("grove"):
