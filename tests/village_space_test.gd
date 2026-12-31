@@ -183,8 +183,9 @@ func walk_bridges() -> void:
 		var finish: Vector2 = Region.GATES.village[1-i][1]
 		for dy in [-12,0,12]:
 			town.avatar = start+Vector2(0,dy)
-			for j in 16:
-				town.move((finish-start)/16.0)
+			var steps:=ceili(start.distance_to(finish)/200.0)
+			for j in steps:
+				town.move((finish-start)/float(steps))
 			check(town.avatar.distance_to(finish+Vector2(0,dy))<0.1,
 				"unobstructed main street from gate %d, offset %d"%[i,dy])
 

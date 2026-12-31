@@ -58,6 +58,10 @@ func _run() -> void:
 	check(world.book.visible and not world.porch.visible and not world.home_view.visible, "journal guards home keys")
 	tap(KEY_J)
 	_check_porch()
+	var before_rest := farm.snapshot()
+	_check_rest(world.START_POSITION, Vector3i(4, 1, 2), "outdoors")
+	_check_rest(world.SLEEP, Vector3i(6, 2, 3), "starter home")
+	check(farm.restore(before_rest), "restore construction resources after rest checks")
 	var former_path := _check_home()
 	_check_ranch()
 	_check_saves(former_path)
@@ -101,6 +105,20 @@ func _check_porch() -> void:
 	Input.parse_input_event(_key(KEY_D, false))
 	Input.flush_buffered_events()
 	check(not world._modal_open(), "walking leaves the porch")
+
+func _check_rest(at: Vector2, gain: Vector3i, location: String) -> void:
+	world.player = at
+	farm.vitals.stamina = 46
+	farm.vitals.health = 12
+	farm.vitals.mana = 15
+	var before := farm._active_offset()
+	tap(KEY_C)
+	var actual := Vector3i(farm.vitals.stamina, farm.vitals.health, farm.vitals.mana)
+	check(is_equal_approx(farm._active_offset(), before + 10.0), "one C tap advances exactly ten game minutes " + location)
+	check(actual == Vector3i(46, 12, 15) + gain, "C restores matching vitals " + location)
+	check(world.hud_message.visible and world.hud_message.text.contains("10분"), "HUD reports short rest " + location)
+	world._physics_process(1.0)
+	check(is_equal_approx(farm._active_offset(), before + 10.0 + State.GAME_MINUTES_PER_SECOND), "normal clock resumes after one tap " + location)
 
 func _check_home() -> Vector2:
 	world.player = world.SLEEP
@@ -188,11 +206,7 @@ func _check_saves(former_path: Vector2) -> void:
 	tap(KEY_L)
 	check(_same_save(earlier, farm.snapshot()), "loaded farm intact with obsolete position")
 	check(world.player == world.START_POSITION and not world._is_blocked(world.player), "safe fallback after load %s -> %s, %s" % [former_path, world.player, world.message])
-	world.player = world.SLEEP
-	var stamina := farm.vitals.stamina
-	var minute := farm.minute_of_day
-	tap(KEY_C)
-	check(farm.vitals.stamina == stamina + 20 + farm.home_offer().rest_bonus and farm.minute_of_day == minute + 60, "C applies upgraded one-hour rest")
+	_check_rest(world.SLEEP, Vector3i(8, 2, 3), "fully upgraded home")
 	tap(KEY_K)
 	var manual := FileAccess.get_file_as_string(world.manual_path)
 	var saved := farm.snapshot()
@@ -210,3 +224,11 @@ func _check_saves(former_path: Vector2) -> void:
 	var slot := Night.load_game(morning, world.night_path)
 	check(slot.ok and slot.position == world.SLEEP and _same_save(farm.snapshot(), morning.snapshot()), "morning save keeps the upgraded farm")
 	check(FileAccess.get_file_as_string(world.manual_path) == manual, "automatic sleep preserves manual save")
+	world.player = world.START_POSITION
+	farm.minute_of_day = State.FORCED_SLEEP_MINUTE - 10
+	var serial := farm.auto_sleep_serial
+	var today := farm.day
+	tap(KEY_C)
+	check(farm.day == today + 1 and farm.minute_of_day == State.WAKE_MINUTE and farm.auto_sleep_serial == serial + 1, "C reaching 02:00 sleeps once")
+	check(world.player == world.SLEEP and world.pet_at == world.SLEEP and not world._modal_open(), "forced sleep during rest returns to doorstep")
+	check(FileAccess.get_file_as_string(world.manual_path) == manual, "rest-induced sleep preserves manual slot")

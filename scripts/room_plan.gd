@@ -102,7 +102,7 @@ func free_at(p:Vector2)->bool:
 
 func route(start:Vector2,desk:Vector2)->Array[Vector2]:
 	var way:Array[Vector2]=[]
-	if absf(start.x-320)<20 and start.y>=140:
+	if desk==Vector2(320,144) and absf(start.x-320)<20 and start.y>=140:
 		way.append(desk)
 		return way
 	if not ready:

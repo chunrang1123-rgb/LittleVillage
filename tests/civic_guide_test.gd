@@ -33,6 +33,59 @@ func click(p:Vector2)->void:
 		e.pressed=down
 		root.push_input(e,true)
 
+func outings(farm:Farm)->void:
+	var m=zone.guide
+	var origin:=Vector2(120,179)
+	var targets:=[D.GAS]
+	for lot in D.ARTS.slice(0,6): targets.append(D.entrance(lot))
+	targets.append(m.Park.ENTRY)
+	targets.append_array(D.STOPS)
+	for lot in D.ARTS.slice(6): targets.append(D.entrance(lot))
+	zone.avatar=origin
+	tap(KEY_M)
+	var main:Array=m.entries.duplicate(true)
+	tap(KEY_P)
+	check(m.outing and not m.civic and m.entries.size()==targets.size(),"M P opens outings")
+	check(m.entries.size()==D.ARTS.size()+D.STOPS.size()+2 and m.entries[0][1]==D.GAS,"gas first")
+	tap(KEY_P)
+	check(not m.outing and m.entries==main,"P returns to town")
+	tap(KEY_TAB)
+	click(m.OUTINGS.get_center())
+	check(m.outing and not m.civic,"click outings tab from civic map")
+	tap(KEY_0)
+	check(not m.outing and m.entries[m.selected][1]==zone.SHOPS[3][1],"market hotkey works across pages")
+	click(m.OUTINGS.get_center())
+	tap(KEY_UP)
+	check(m.selected==targets.size()-1,"up wraps to final marker")
+	tap(KEY_DOWN)
+	check(m.selected==0,"down wraps to station")
+	var before:=farm.snapshot()
+	for i in targets.size():
+		var destination:Vector2=targets[i]
+		var name_:String=m.entries[i][0]
+		check(m.entries[i][1]==destination and not zone.blocked(destination),"approach "+name_)
+		if i in [0,1,4,7,8]:
+			tap(KEY_KP_1+i)
+			tap(KEY_ENTER)
+		elif i%2==0: click(m._button(i).get_center())
+		else: click(m._project(destination))
+		check(m.goal==name_ and m.target==destination and not m.visible and not zone.suspended,"guide "+name_)
+		var path:PackedVector2Array=m.route.duplicate()
+		var clear:=not path.is_empty()
+		for point in path:
+			if zone.blocked(point): clear=false
+			zone.move(point-zone.avatar)
+		check(clear and zone.avatar.distance_to(destination)<zone.REACH and not zone.blocked(zone.avatar),"walk to "+name_)
+		zone.avatar=origin
+		tap(KEY_M)
+		check(m.outing and m.selected==i,"M restores active outing "+name_)
+		tap(KEY_TAB)
+		check(m.civic and not m.outing,"Tab returns to services")
+		tap(KEY_P)
+		check(m.outing and m.selected==i and m.route==path,"preview leaves route intact")
+	tap(KEY_X)
+	check(not m.visible and m.goal=="" and zone.avatar==origin and before==farm.snapshot(),"no time or travel costs for map")
+
 func run()->void:
 	var farm:=Farm.new()
 	root.add_child(zone)
@@ -82,13 +135,16 @@ func run()->void:
 		tap(KEY_X)
 		check(m.goal=="" and m.route.is_empty() and zone.avatar==origin,"cancel without teleport")
 	check(farm.snapshot()==before,"no map side effects")
+	outings(farm)
 	zone.close_region()
 	zone.open_region(farm,"westfield")
 	tap(KEY_M)
 	tap(KEY_3)
 	tap(KEY_TAB)
 	click(m.SERVICES.get_center())
-	check(not m.civic and m.selected==2 and m.entries[2][1]==D.entrance(D.SITES[2]),"western work map unaffected")
+	tap(KEY_P)
+	click(m.OUTINGS.get_center())
+	check(not m.outing and not m.civic and m.selected==2 and m.entries[2][1]==D.entrance(D.SITES[2]),"western work map unaffected")
 	tap(KEY_ENTER)
 	check(not m.route.is_empty() and m.target==D.entrance(D.SITES[2]),"work route still active")
 	zone.queue_free()

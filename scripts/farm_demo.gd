@@ -95,6 +95,7 @@ const FENCES := [
 const POND := Rect2(650, 250, 184, 126)
 const FISHING_SPOT := Vector2(742, 398)
 const TREES := [Vector2(114, 156), Vector2(103, 272), Vector2(101, 342), Vector2(206, 74), Vector2(603, 92), Vector2(745, 142), Vector2(866, 190), Vector2(966, 170), Vector2(713, 562), Vector2(260, 555), Vector2(306, 530), Vector2(527, 532)]
+const RestTimer = preload("res://scripts/rest_timer.gd")
 var state := GameState.new()
 var toolbelt := Toolbelt.new()
 var toolbelt_view: Control
@@ -311,12 +312,11 @@ func _return_home_after_sleep() -> void:
 
 func _take_rest() -> void:
 	var serial: int = state.auto_sleep_serial
-	var result: String = state.rest_at_home() if not regions.visible and _target() == 19 else state.rest_outside()
+	var result: String = RestTimer.take(state, "home" if _target() == 19 else "outside")
 	if state.auto_sleep_serial != serial:
 		_return_home_after_sleep()
 	else:
 		_notify(result)
-		if regions.visible: regions.message = result
 
 func _modal_open() -> bool:
 	return hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
@@ -1068,7 +1068,8 @@ func _return_region(exit_id: String) -> void:
 	pet_at = player
 	camera.position = player.round()
 	move_velocity = Vector2.ZERO
-	_notify("농장으로 돌아왔습니다.")
+	var parcel:String=state.travel.receive(state)
+	_notify(parcel if parcel!="" else "농장으로 돌아왔습니다.")
 	toolbelt_view.show()
 
 func _region_mine() -> void:
@@ -1226,10 +1227,10 @@ func _make_hud() -> void:
 	regions = RegionMap.new()
 	root.add_child(regions)
 	regions.returned.connect(_return_region)
+	regions.rest_slept.connect(_return_home_after_sleep)
 	regions.wild_rescued.connect(func(): _notify("산지기가 도와줬어요. 체력이 1 남아 농장으로 돌아왔습니다."))
 	regions.mining_requested.connect(_region_mine)
 	regions.fishing_requested.connect(_open_angling)
-	regions.rest_requested.connect(_take_rest)
 	regions.picnic_requested.connect(_go_out.bind(false))
 	regions.stall_requested.connect(_open_stall)
 	root.move_child(mine_view,root.get_child_count()-1)
@@ -1376,7 +1377,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 205), 12, Color("#bde3b3"), "임업: 묘목 심기 → 성장 → 벌목하여 목재 획득")
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
-	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
+	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 10분 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
 	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 닫기 · F2 인연과 가족 · I 가방 · O 생활 기술 · N 나들이 · J 수첩")
 	guide_panel.hide()
 
@@ -1490,7 +1491,7 @@ func _world_hint(target: int) -> String:
 		return "%s  ·  Q 황금 다람쥐  ·  인연 %d/4" % [seed, state.squirrel.stage]
 	if target in [29,30]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
-	if target == 19: return "Y 툇마루 · V 증축 · C 휴식 · E 취침 · J 요리 · F2 가족"
+	if target == 19: return "Y 툇마루 · V 증축 · C 10분 휴식 · E 취침 · J 요리 · F2 가족"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료 · H 조랑말" if state.barn_upgraded else "E: 목재 2개로 축사 강화"

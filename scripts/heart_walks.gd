@@ -13,7 +13,7 @@ const POINTS:=[
 	Vector2(1408,918),Vector2(1841,935),Vector2(831,-345),Vector2(758,624),Vector2(1384,-327),Vector2(1432,437),
 	Vector2(1040,898),Vector2(1928,-371),Vector2(516,-428),Vector2(525,935),Vector2(2357,935),Vector2(2682,878),
 	Vector2(80,178), Vector2(413,150),Vector2(522,182),Vector2(750,160),Vector2(1086,154),Vector2(1232,182), # 12..17
-	Vector2(413,-168), Vector2(626,-294), Vector2(1082,-266),Vector2(1243,-130),Vector2(1576,-341),Vector2(1821,-302), # 18..23
+	Vector2(510,-135), Vector2(626,-294), Vector2(1082,-266),Vector2(1243,-130),Vector2(1576,-341),Vector2(1821,-302), # 18..23
 	Vector2(541,376),Vector2(438,505),Vector2(437,675),Vector2(389,934),Vector2(656,685),Vector2(934,682), # 24..29
 	Vector2(1141,596),Vector2(1334,560),Vector2(1352,307),Vector2(1629,188),Vector2(1664,498),Vector2(1654,723), # 30..35
 	Vector2(1130,887),Vector2(1222,919),Vector2(1618,916),Vector2(1978,706),Vector2(2210,706),Vector2(2509,652), # 36..41

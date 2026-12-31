@@ -32,7 +32,7 @@ func run() -> void:
 		check(actual.x<=1.0 and actual.y<=1.0 and actual.x>0 and actual.y>0,"bounded sample grid "+sheet)
 		check(reduced==Art.world_texture(sheet),"cache reuse "+sheet)
 		if sheet in Art.BACKDROPS: continue
-		var count := 3 if sheet=="yeon_home" else 2 if sheet=="yeon_school" else 8 if sheet=="yeon_folk" else 6 if sheet in Art.SIX or sheet in ["civic","wildlife","staff_public","yeon_brides","yeon_portraits"] else 12 if sheet in Art.TWELVE else 4 if sheet in Art.FOUR else (8 if sheet in ["terrain","mounts","fishes","catches","hillside","bluebay"] else 16)
+		var count := 3 if sheet=="yeon_home" else 2 if sheet in ["yeon_school","sports"] else 8 if sheet=="yeon_folk" else 6 if sheet in Art.SIX or sheet in ["civic","wildlife","road_farmer","staff_public","yeon_brides","yeon_portraits"] else 12 if sheet=="road_extra" or sheet in Art.TWELVE else 4 if sheet in Art.FOUR else (8 if sheet in ["road_east","road_south","road_north","park","terrain","mounts","fishes","catches","hillside","bluebay"] else 16)
 		for index in range(count):
 			var orig := Art.source_box(sheet,index)
 			var pixel := Art.world_source_box(sheet,index)

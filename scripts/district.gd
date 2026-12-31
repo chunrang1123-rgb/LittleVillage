@@ -1,13 +1,16 @@
 extends RefCounted
 ## Authoritative coordinates are the ground contacts. Draw positions, visitors,
 ## interaction reach and map markers all use these same anchors.
+const Park=preload("res://scripts/park.gd")
+const Motors=preload("res://scripts/street_art.gd")
+const Avenue=preload("res://scripts/avenue.gd")
 const PUBLIC := [2,0,12,8,3,13]
 const OFFICES := ["면사무소","우체국","농협","소방서","경찰서","솔내병원"]
 const DINERS := [Vector2(1397,65),Vector2(1770,-21),Vector2(1890,446),Vector2(2365,91),Vector2(2694,-2),Vector2(1504,418)]
 const SITES := [Vector2(204,-20),Vector2(469,382),Vector2(-413,109),Vector2(-634,-44),Vector2(-165,61),Vector2(-287,397)]
 const Trail=preload("res://scripts/trail_walk.gd")
 const OLD := Rect2(24,53,592,246)
-const TOWN := Rect2(24,-696,2880,1812)
+const TOWN := Rect2(24,-696,4050,1812)
 const ESTATE := Rect2(-752,-205,1368,816)
 const BRIDGES := [-325,180,705]
 const RIVER_X := 2086
@@ -42,6 +45,11 @@ static func blocked(id:String,p:Vector2)->bool:
 	if id in ["backmountain","range"]: return Trail.blocked(id,p)
 	if id!="village" and id!="westfield": return false
 	var town:=id=="village"
+	if town:
+		if Park.blocked(p) or Rect2(331,-201,158,54).has_point(p): return true
+		for house in ARTS:
+			var size:Vector2=Motors.ARTS_SIZE[ARTS.find(house)]
+			if absf(p.x-house.x)<size.x*0.41 and p.y>=house.y-minf(72,size.y*0.57) and p.y<=house.y+3: return true
 	if town and absf(p.x-river(p.y))<36 and not bridge(p.y): return true
 	if not town and Rect2(SITES[4]+COUNTER-Vector2(31,17),Vector2(62,21)).has_point(p): return true
 	var anchors:Array=DINERS if town else SITES
@@ -57,8 +65,22 @@ const Art=preload("res://scripts/minhwa_art.gd")
 const Food=preload("res://scripts/eateries.gd")
 const Air=preload("res://scripts/town_atmosphere.gd")
 const ShopView=preload("res://scripts/shop_view.gd")
+const GAS:=Vector2(410,-130)
+const STOPS:=[Vector2(678,225),Vector2(1020,357),Vector2(1409,955),Vector2(2465,142),Vector2(3460,184)]
+const STOP_NAMES:=["마트거리","중앙시장","학교","동쪽 다리","문화거리"]
+const PUMP:=Rect2(321,-246,178,96)
+const ARTS:=[Vector2(3060,-128),Vector2(3438,-208),Vector2(3823,-130),Vector2(3080,369),Vector2(3465,344),Vector2(3840,396),Vector2(3150,-463),Vector2(3660,-463)]
+const VENUES:=["솔내 문화센터","달마루 공연장","별빛 영화관","구름 노래방","반딧불 오락실","느티 작은도서관","솔내 실내체육관","한판 당구장"]
 const TOWN_ROADS:=[
-	[41,16,180,262,147,530,170,730,203,1006,160,1238,192,1416,159,1630,201,1824,142,1982,180,2189,180,2374,162,2558,206,2765,157,2917,180],
+	[58,16,180,262,147,530,170,730,203,1006,160,1238,192,1416,159,1630,201,1824,142,1982,180,2189,180,2374,162,2558,206,2765,157,2917,180,3150,190,3460,140,3750,180,4100,180],
+	[44,395,158,400,42,410,-94,410,-139],
+	[18,211,108,226,88,301,88,343,142],
+	[31,2917,180,2975,38,3004,-85,3060,-115,3216,-47,3438,-180,3674,-72,3823,-112,3928,64,3956,180],
+	[26,3150,190,3216,-47],[25,3460,140,3438,-180],[22,3750,180,3674,-72],
+	[31,2917,180,2982,349,3080,393,3250,414,3465,375,3665,429,3840,418,3945,425,3956,180],
+	[25,3150,190,3250,414],[25,3460,140,3540,240,3560,393,3450,620],[25,3750,180,3665,429],
+	[21,2842,721,3020,497,3250,414],[20,3075,-340,3150,-444,3310,-416,3515,-410,3660,-444,3828,-319],
+	[21,2842,-274,3075,-340,3422,-366,3828,-319,3950,-280,3931,-109,3928,64],
 	[23,160,160,198,88,242,-96,350,-295,630,-297,854,-335,1080,-264,1270,-308,1590,-345,1816,-312,1997,-325,2197,-325,2422,-287,2677,-363,2842,-274],
 	[27,581,178,638,8,594,-165,632,-297,555,-383,498,-459],
 	[23,1088,178,1126,-115,1115,-252,1182,-419],
@@ -71,7 +93,7 @@ const TOWN_ROADS:=[
 	[24,638,365,818,332,1013,352,1136,289,1246,206],
 	[28,437,675,661,624,926,683,1146,588,1357,540,1581,573,1693,489,1862,513],
 	[22,1146,588,1034,474,1013,352],[21,496,919,498,792,438,675],
-	[26,926,683,936,817,1072,951,1312,883,1478,766,1650,725,1882,685,1978,705,2197,705,2506,639,2704,748,2842,721],
+	[26,926,683,936,817,936,899,1072,951,1312,883,1478,766,1650,725,1882,685,1978,705,2197,705,2506,639,2704,748,2842,721],
 	[30,1246,206,1349,292,1358,428,1357,540,1478,766],
 	[30,1608,201,1706,325,1669,419,1693,489,1650,725,1770,871],
 	[24,2374,162,2501,329,2477,508,2506,639,2394,791,2336,949],
@@ -81,7 +103,7 @@ const TOWN_ROADS:=[
 	[24,1090,921,1261,939,1408,939,1616,946,1840,954,1976,944],
 	[24,1654,723,1600,835,1616,946],
 	[18,101,173,86,12,94,-142,150,-267],
-	[17,320,738,251,682,254,627],[17,661,624,722,589],
+	[17,320,738,251,682,254,627],[17,661,624,722,613],
 	[18,1650,725,1536,530,1499,413],[18,1862,513,1890,437],
 	[19,1406,939,1408,886],[17,1840,954,1842,913],[18,2374,162,2362,84]
 ]
@@ -102,7 +124,7 @@ const TOWN_TREES:=[
 	[194,366,52],[94,555,70],[349,459,66],[578,536,84],[877,518,75],[1069,560,57],
 	[1194,340,57],[1336,474,57],[1605,327,69],[1901,291,60],[2285,338,70],[2598,342,64],[2853,479,66],
 	[685,842,79],[782,812,52],[1149,954,81],[1600,894,81],[1922,852,56],[2270,626,70],[2528,906,79],[2757,576,52],
-	[398,-464,50],[704,-434,57],[1008,-368,70],[1434,-424,63],[1774,-442,75],[2530,-394,61]
+	[398,-464,50],[704,-434,57],[1008,-368,70],[1434,-424,63],[1774,-442,75],[2530,-394,61],[2941,81,76],[3102,40,65],[3381,-25,68],[3600,-34,62],[3790,54,74],[3950,-240,71],[3160,-274,65],[3685,-299,74],[3315,317,76],[3660,275,69],[3946,425,72],[3014,494,68],[3380,484,65],[3822,502,64]
 ]
 const COUNTRY_TREES:=[
 	[-722,-2,82],[-714,93,94],[-706,327,88],[-587,109,82],[-507,30,86],[-494,76,59],[-340,84,63],[-312,49,72],[-389,-43,84],[-262,-77,77],[-73,-45,98],[29,42,64],[340,-100,85],[566,-18,70],
@@ -291,10 +313,12 @@ func _beds(c)->void:
 func _dress(c,town:bool,rows:Array) -> void:
 	for a in (VILLAS if town else FARMS):
 		var p:=Vector2(a[1],a[2])
-		if not _current.grow(126).has_point(p):continue
+		if not _current.grow(170).has_point(p):continue
 		var office:=PUBLIC.find(VILLAS.find(a)) if town else -1
 		if office>=0:
-			_draw_building(c,p,"civic",office,a[3]+12,a[4]+12)
+			if office==0: _draw_building(c,p,"high",5,165,131)
+			elif office==5: _draw_building(c,p,"high",4,134,147)
+			else: _draw_building(c,p,"civic",office,[150,99,151,162,122,135][office],[120,73,105,106,100,145][office])
 			continue
 		var idx:int=a[0]
 		var lot:int=VILLAS.find(a) if town else FARMS.find(a)
@@ -332,8 +356,8 @@ func _dress(c,town:bool,rows:Array) -> void:
 		if not _current.grow(145 if not town and i==4 else 125).has_point(p): continue
 		if town:
 			var live:=Food.is_open(i,c._farm)
-			var h:int=[105,106,80,106,116,106][i]
-			_draw_building(c,p,"cafe" if i==5 else "dining_street",0 if i==5 else i,132,h,live)
+			var h:int=[108,92,71,121,123,100][i]
+			_draw_building(c,p,"cafe" if i==5 else "dining_street",0 if i==5 else i,[151,112,92,162,146,127][i],h,live)
 			if live:
 				Air._smoke(c,p+Vector2(31,-h+10),c._clock,0.88,c._farm.weather_name()=="Wind",true)
 			if i in [0,1,3,4]: c._object(12,p+Vector2(63,1),Vector2(20,20))
@@ -379,11 +403,15 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 			c.draw_rect(Rect2(p,Vector2(4,1)),Color("#48352346"))
 		elif j%5==0: c._object(13,p,Vector2(12,10))
 		elif not is_snow and j%3==0: c._object(12,p,Vector2(13+j%9,12+j%5))
-	if town: _river(c)
+	if town:
+		_river(c)
+		Avenue.draw(c,self,view)
+		c.park.draw(c,view)
+		Motors.frontage(c,self,view)
 	# Local patios, small vegetable patches, weaving and firewood by the walls.
 	for spec in ([[114,497,4,55],[566,726,15,46],[410,543,14,50],[872,647,6,38],
-		[730,-313,5,32],[976,-368,6,36],[158,573,13,28],[2606,751,1,57],[304,-365,0,66],
-		[2488,104,4,27],[1590,416,3,24],[1318,327,13,26],[1174,533,13,31],
+		[730,-313,5,32],[158,573,13,28],[2606,751,1,57],
+		[2488,104,4,27],[1318,327,13,26],[1174,533,13,31],
 		[1528,79,14,39],[2598,616,6,32],[1741,388,13,25],[1077,791,0,77],
 		[886,800,14,49],[1832,596,2,43],[2402,596,1,57],[2294,800,0,69]] if town else
 		[[76,-16,0,64],[286,-45,1,53],[531,386,1,70],[373,395,1,62],[194,408,14,62],

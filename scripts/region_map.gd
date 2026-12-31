@@ -6,10 +6,26 @@ signal wild_rescued
 signal picnic_requested
 signal stall_requested
 signal returned(exit_id: String)
+signal rest_slept
 signal mining_requested
 signal fishing_requested(location: String)
-signal rest_requested
 signal skills_requested
+const Motors=preload("res://scripts/street_art.gd")
+const Highstreet=preload("res://scripts/highstreet.gd")
+const Vending=preload("res://scripts/vending.gd")
+var drink_stop:=-1
+var drink_at:=-2.0
+var pause_seat:=preload("res://scripts/street_break.gd").new()
+var traffic:=preload("res://scripts/traffic.gd").new()
+var road_sounds:=preload("res://scripts/road_sounds.gd").new()
+var park:=preload("res://scripts/park.gd").new()
+var transport:=preload("res://scripts/transport.gd").new()
+var board:=preload("res://scripts/board_game.gd").new()
+var courts:=preload("res://scripts/court_games.gd").new()
+var club:=preload("res://scripts/club_games.gd").new()
+var leisure:=preload("res://scripts/leisure.gd").new()
+var lobby:=preload("res://scripts/culture_lobby.gd").new()
+var _venue:=-1
 const District=preload("res://scripts/district.gd")
 const CivicWalks=preload("res://scripts/civic_walks.gd")
 const Cue=preload("res://scripts/npc_cue.gd")
@@ -279,6 +295,7 @@ var suspended := false:
 		suspended = value
 		wild.fx.visible=not value and wild.index>=0
 		sound.listen(listening and not value)
+		road_sounds.listen(listening and not value and not _away)
 		if value:
 			_keys.clear()
 			walking = false
@@ -300,8 +317,10 @@ var _grove_cache: Dictionary = {}
 
 func _init() -> void:
 	add_child(sound)
+	add_child(road_sounds)
+	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -313,7 +332,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -401,11 +420,16 @@ func open_region(farm, destination: String) -> bool:
 
 func close_region() -> void:
 	heart_open=false
+	traffic.reset(null)
 	voyage.clear()
 	wild.reset("")
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board]: modal.close_view()
 	sound.reset()
+	road_sounds.reset()
+	pause_seat.reset()
+	park.reset()
+	transport.kind="walk"
 	_memo_area=""
 	_active = false
 	suspended = false
@@ -421,6 +445,7 @@ func market_day() -> bool:
 
 func _change(destination: String, origin: String) -> void:
 	id = destination
+	traffic.reset(_farm if id=="village" else null)
 	voyage.clear()
 	wild.reset(id,_farm.day)
 	guide.reset()
@@ -429,6 +454,10 @@ func _change(destination: String, origin: String) -> void:
 	texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED if _extended or _upland else CanvasItem.TEXTURE_REPEAT_DISABLED
 	_arrived_at=_clock
 	sound.reset()
+	road_sounds.reset()
+	pause_seat.reset()
+	park.reset()
+	transport.kind="walk"
 	_memo_area=""
 	_last_dialogue=""
 	_conversing=""
@@ -500,6 +529,14 @@ func _process(delta: float) -> void:
 	if voyage.mode!="":
 		voyage.advance(self,delta)
 		return
+	if id=="village" and _shop.is_empty():
+		traffic.advance(delta,_farm,avatar,residents())
+		if listening: road_sounds.advance(delta,avatar,traffic.vehicles)
+		park.advance(self,delta)
+		if park.playing:
+			walking=false
+			queue_redraw()
+			return
 	if id=="village" and _shop.is_empty() and listening:
 		sound.advance(delta,avatar,residents(),_farm.minute_of_day,_farm.weather_name())
 	if _speech_left>0:
@@ -508,12 +545,18 @@ func _process(delta: float) -> void:
 			if message==_last_dialogue: message=""
 			_conversing=""
 	_clear_shore_line()
+	var speed:float=_farm.travel.SPEED.get(transport.kind,_farm.rider.speed(_held([KEY_SHIFT])))
 	var direction := Vector2(
 		int(_held([KEY_D,KEY_RIGHT]))-int(_held([KEY_A,KEY_LEFT])),
 		int(_held([KEY_S,KEY_DOWN]))-int(_held([KEY_W,KEY_UP])))
 	if direction != Vector2.ZERO and _shop.is_empty():
 		var previous_position := avatar
-		move(direction.normalized() * float(_farm.rider.speed(_held([KEY_SHIFT]))) * delta)
+		move(direction.normalized() * speed * delta)
+		if transport.kind!="walk":
+			_farm.travel.spend(transport.kind,avatar.distance_to(previous_position))
+			if not _farm.travel.ready(transport.kind):
+				transport.kind="walk"
+				message="잔량이 없어 걸어서 이동해요. P 자전거   ·   G 주유소 길 안내"
 		walking = avatar.distance_squared_to(previous_position) > 0.001
 		step_phase += delta * float(_farm.rider.animation_rate(_held([KEY_SHIFT])))
 	else:
@@ -531,7 +574,7 @@ func _process(delta: float) -> void:
 		wild_rescued.emit()
 		return
 	if _extended: guide.follow()
-	pet_position = pet_position.move_toward(pet_goal,maxf(20.0,float(_farm.rider.speed(_held([KEY_SHIFT]))))*delta*1.6)
+	pet_position = pet_position.move_toward(pet_goal,maxf(20.0,speed)*delta*1.6)
 	queue_redraw()
 
 func _held(keys: Array) -> bool:
@@ -543,9 +586,11 @@ func _held(keys: Array) -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_away=true
+		road_sounds.listen(false)
 		_keys.clear()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		_away=false
+		road_sounds.listen(listening and not suspended)
 
 func _visit_kitchen()->void:
 	if not _active or suspended or id!="village" or _shop not in ["","market"]: return
@@ -575,8 +620,89 @@ func _request_stall() -> void:
 	queue_redraw()
 	stall_requested.emit()
 
+func _arts()->int:
+	if id=="village":
+		for j in District.ARTS.size():
+			if _near(District.entrance(District.ARTS[j])):return j
+	return -1
+
+func _play_leisure(activity:int)->void:
+	suspended=true
+	if activity<6: leisure.open_view(_farm,activity,listening)
+	elif activity<8: courts.open_view(_farm,activity,listening)
+	elif activity<10: club.open_view(_farm,activity,listening)
+	else: board.open_view(_farm,activity,listening)
+
+func _machine()->int:
+	if id=="village":
+		for i in District.STOPS.size():
+			if avatar.distance_to(Vending.foot(District,i))<=31:return i
+	return -1
+
+func _drink()->String:
+	if _farm.weather_name()=="Rain":return "따뜻한 생강차"
+	return ["매실 냉차","시원한 오미자차","차가운 수정과","따뜻한 유자차"][_farm._season_index()]
+
+func _vend(stop:int)->void:
+	if _clock-drink_at<1.65:return
+	var v=_farm.vitals
+	if v.stamina==v.max_stamina and v.mana==v.max_mana:
+		message="기력과 마나가 가득 찼어요. 돈은 아껴 둘게요."
+		return
+	if _farm.coins<30:
+		message="음료는 30원이에요. 옆 정류장 벤치에서는 무료로 쉴 수 있어요."
+		return
+	var a:int=v.stamina
+	var b:int=v.mana
+	_farm.coins-=30
+	v.recover(8,0,3)
+	drink_at=_clock
+	drink_stop=stop
+	road_sounds.cue("checkout")
+	message="%s  ·  30원 결제  ·  기력 +%d   마나 +%d"%[_drink(),v.stamina-a,v.mana-b]
+
+func _outings(key:int)->bool:
+	if id!="village" or not _shop.is_empty():return false
+	match key:
+		KEY_P: transport.open_view(self)
+		KEY_G:
+			if _near(District.GAS): transport.open_view(self,"fuel")
+			else: guide.track(self,-1,"솔내주유소",District.GAS)
+		KEY_L:
+			var shop:=transport.service(self)
+			if shop!="":transport.open_view(self,shop)
+			else:message="마트·농협 앞에서 06~20시, 또는 정차한 배달차 곁에서 L을 눌러요."
+		KEY_X:
+			_farm.rider.dismount()
+			transport.kind="walk"
+			message="걸어서 이동해요."
+		KEY_E,KEY_F:
+			_venue=_arts()
+			if _venue>=0:
+				transport.kind="walk"
+				_farm.rider.dismount()
+				suspended=true
+				if key==KEY_F:_play_leisure(9 if _venue==7 else _venue)
+				else:lobby.open_view(_farm,_venue,listening)
+			elif key==KEY_E and _machine()>=0:_vend(_machine())
+			elif _near(District.GAS):transport.open_view(self,"fuel")
+			elif key==KEY_E and transport.stop(avatar):transport.open_view(self,"bus")
+			elif key==KEY_E and park.interact(self):
+				_keys.clear()
+				walking=false
+			else:return false
+		_:return false
+	queue_redraw()
+	return true
+
 func _input(event: InputEvent) -> void:
 	if not visible or not _active or suspended or _away:
+		return
+	if park.playing:
+		get_viewport().set_input_as_handled()
+		if event is InputEventKey and event.pressed and not event.echo:
+			park.key(self,event.physical_keycode if event.physical_keycode else event.keycode)
+		queue_redraw()
 		return
 	if event is InputEventKey:
 		get_viewport().set_input_as_handled()
@@ -607,6 +733,20 @@ func _input(event: InputEvent) -> void:
 			wild.strike(self,false)
 			queue_redraw()
 			return
+		if _shop.is_empty():
+			if key in [KEY_C,KEY_B]:
+				var serial:int=_farm.auto_sleep_serial
+				var used:=true
+				if key==KEY_C:pause_seat.rest(self)
+				else:used=pause_seat.sit(self)
+				if used:
+					if _farm.auto_sleep_serial!=serial:rest_slept.emit()
+					queue_redraw()
+					return
+			if pause_seat.sitting:
+				pause_seat.get_up(self)
+				if key==KEY_ESCAPE:return
+		if key!=KEY_E and _outings(key):return
 		if key==KEY_F2 and id=="village" and _shop.is_empty():
 			heart_requested.emit(_nearest_heart())
 			return
@@ -656,13 +796,15 @@ func _input(event: InputEvent) -> void:
 			KEY_Z:
 				_farm.rider.toggle_run()
 				message = "빠른 이동 켜짐" if _farm.rider.running else "보통 이동"
-			KEY_H: message = _farm.rider.toggle_mount()
+			KEY_H:
+				transport.kind="walk"
+				message = _farm.rider.toggle_mount()
 			KEY_U: message = _farm.guardians.care(_farm.day)
-			KEY_C: rest_requested.emit()
 			KEY_N:
 				if id=="creek" and _farm.season_name()=="Summer":
 					picnic_requested.emit()
 	elif event is InputEventMouseButton:
+		if event.pressed and pause_seat.sitting:pause_seat.get_up(self)
 		get_viewport().set_input_as_handled()
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and _shop.is_empty():
 			magnify(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
@@ -707,6 +849,8 @@ func interact() -> void:
 	if not _active or suspended or wild.active or not _shop.is_empty():
 		return
 	if voyage.mode!="": return
+	if pause_seat.sitting:pause_seat.get_up(self)
+	if _outings(KEY_E):return
 	if id=="coast":
 		if _near(voyage.ROCKS):
 			fishing_requested.emit("rocks")
@@ -775,6 +919,7 @@ func interact() -> void:
 func listen(enabled:bool) -> void:
 	listening=enabled
 	sound.listen(enabled and not suspended)
+	road_sounds.listen(enabled and not suspended and not _away)
 	if diving.visible: diving.sound.set_listening(enabled)
 	if kitchen_day.visible: kitchen_day.set_listening(enabled)
 
@@ -1028,6 +1173,20 @@ func purchase(type: String) -> bool:
 	return true
 
 func hint() -> String:
+	if pause_seat.sitting:
+		return "B  10분 더 쉬기   ·   방향키로 일어서기   ·   "+pause_seat.detail(self)
+	if id=="village":
+		var j:=_arts()
+		if j>=0:return "E  "+District.VENUES[j]+" 둘러보기    ·    F  "+(leisure.TITLES[j] if j<6 else "탁구" if j==6 else "당구")+" 바로 시작"
+		if _machine()>=0:return "E  자판기   ·   %s 한 잔 30원   ·   기력 +8   마나 +3"%_drink()
+		if _near(District.GAS):return "E  솔내주유소  ·  자동차 주유와 킥보드 충전"
+		var sit:=pause_seat.hint(self)
+		if transport.stop(avatar):return "E  마을버스 이용하기    ·    "+sit+"    ·    P  이동"
+		if sit!="":return sit+"    ·    M 지도"
+		var sport:=park.hint(self)
+		if sport!="":return sport
+		var service:=transport.service(self)
+		if service!="" and _job_site()<0 and _porch_site()<0:return ("L  이동 주유차" if service=="oil" else "L  농장으로 배달 주문")+"     ·     "+_outdoor_hint()
 	var porch:=_porch_site()
 	var text:=("F  입장·알바    " if _job_site()>=0 else "")+_outdoor_hint()
 	if porch==15: text="R  장터 둘러보기    "+text
@@ -1707,7 +1866,12 @@ func _draw() -> void:
 	scene_transform()
 	var rendered:=false
 	var pet_drawn:=false
-	for who in residents():
+	var crowd:=residents().duplicate()
+	if id=="village":
+		for v in traffic.vehicles:
+			if view.grow(60).has_point(v.pos):crowd.append(v)
+		crowd.sort_custom(func(a,b):return a.pos.y<b.pos.y)
+	for who in crowd:
 		if not view.grow(60).has_point(who.pos): continue
 		if not pet_drawn and pet_position.y<who.pos.y and pet_position.y<avatar.y:
 			_draw_pet()
@@ -1718,6 +1882,9 @@ func _draw() -> void:
 		if not pet_drawn and pet_position.y<who.pos.y:
 			_draw_pet()
 			pet_drawn=true
+		if who.has("dir") and who.has("speed") and who.has("kind"):
+			Motors.paint(self,who.kind,(who.pos-origin).round(),who.dir,who.speed>1.0,false,who.action)
+			continue
 		ResidentArt.draw(self,who,_clock,weather,season,_conversing==who.id and _near(who.pos),origin)
 		CivicWalks.accessory(self,who)
 	if not pet_drawn and pet_position.y<avatar.y: _draw_pet()
@@ -1743,7 +1910,7 @@ func _draw() -> void:
 	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
 	_t(TITLES[id],Vector2(22,28),128,17)
 	if _extended:
-		_t("M 지도  ·  F2 인연" if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
+		_t(transport.summary(self) if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
 	elif id in ["backmountain","range"] and not wild.active:
 		_t("J 설화첩  ·  K 무기",Vector2(132,28),90,11,GOLD)
 	elif id in diving.AREAS:
@@ -1795,12 +1962,26 @@ func _draw() -> void:
 			note+="   ·   M 지도 → Tab 공공시설 → 솔내병원에서 진료받을 수 있어요."
 		elif (_farm.day==1 or market_day()) and _farm.minute_of_day<1080 and (message=="" or message.ends_with("에 도착했습니다.")):
 			note="오늘 08~18시   ·   중앙시장에 장터 부엌과 풍물마당이 열려요.   M 지도 → 0 → Enter   ·   도착 후 B"
+	if id=="village" and guide.goal=="" and _speech_left<=0 and not park.playing and avatar.x>=2900 and (message=="" or message.ends_with("에 도착했습니다.")):
+		note="북쪽 실내체육관·당구장   ·   남쪽 솔내공원   ·   M → P 나들이 지도   ·   P 이동수단"
+	elif id=="village" and guide.goal=="" and _speech_left<=0 and not park.playing and _clock-_arrived_at<7 and message.ends_with("에 도착했습니다."):
+		note="P 이동수단  ·  6 마실택시  ·  M → P 나들이 지도  ·  F2 인연"
+	if id=="village" and guide.goal=="" and _speech_left<=0 and transport.service(self)!="" and (_job_site()>=0 or _porch_site()>=0) and (message=="" or message.ends_with("에 도착했습니다.")):
+		note="L 꾸러미 주문  ·  주먹밥, 씨앗, 사료를 집으로 배달해 드려요."
+	if pause_seat.sitting:note=message
 	_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()
 	if voyage.mode=="gear": voyage.draw(self)
+	if id=="village":park.hud(self)
 
 func _draw_avatar() -> void:
+	if pause_seat.sitting:
+		pause_seat.draw(self)
+		return
+	if transport.kind!="walk" and id=="village":
+		Motors.paint(self,transport.kind,(avatar-view.position+PLAY.position).round(),facing,walking,true)
+		return
 	Actor.draw_actor(self,(avatar-view.position+PLAY.position).round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))
 
 func _town_props() -> void:
@@ -1817,8 +1998,19 @@ func _town_props() -> void:
 			var lift:=fposmod(_clock*0.62+j*0.2,1.0)
 			draw_circle(Vector2(769+4*sin(_clock*2+j),277-20*lift),1.3+lift*2,Color(1,1,0.92,0.5*(1-lift)))
 
+	pause_seat.furniture(self,view)
+	Vending.draw(self,scenery,view)
+	Highstreet.draw(self,scenery,view)
+
 func _town_labels() -> void:
 	if id=="village":
+		Highstreet.neon(self,scenery,view)
+		Motors.signs(self,scenery,view)
+		_tag(District.GAS-Vector2(0,111),"솔내주유소",69,_near(District.GAS))
+		for j in District.STOPS.size():
+			var q:Vector2=District.STOPS[j]
+			if q.distance_to(avatar)<92: _tag(q+Vector2(35,-46),District.STOP_NAMES[j]+" 정류장",80,true)
+
 		for i in range(3):
 			var shop:Array=SHOPS[i]
 			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),shop[0],64,_near(shop[1]))

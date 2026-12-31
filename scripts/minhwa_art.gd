@@ -2,17 +2,18 @@ extends RefCounted
 ## Original minhwa atlas renderer. No authoritative state is modified.
 ## Textures are imported by Godot; use precomputed content boxes so every
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
-const FOUR := ["yeon_days","legends","season_places","housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
+const FOUR := ["pumps","yeon_days","legends","season_places","housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
 const TWELVE := ["dining_street","trade_sites"]
-const SIX := ["room_public","room_food","room_life","sign_civic"]
-const SHEETS := ["homely","desks","interiors","room_public","room_food","room_life","sign_civic","sign_lane","staff_public","yeon_home","yeon_brides","yeon_days","yeon_portraits","yeon_folk","yeon_school","jangteo","cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const SIX := ["high","culture","room_public","room_food","room_life","sign_civic"]
+const SHEETS := ["sports","high","road_east","road_south","road_north","road_farmer","road_extra","pumps","park","culture","homely","desks","interiors","room_public","room_food","room_life","sign_civic","sign_lane","staff_public","yeon_home","yeon_brides","yeon_days","yeon_portraits","yeon_folk","yeon_school","jangteo","cafe","wildfoods","bluebay","blueboat","bluerocks","moonsea","wildlife","catches","hillside","seafront","legends","civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 const BACKDROPS := ["blueboat","bluerocks","moonsea","seafront","fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
 # sheet is cached as a smaller texture suited to its in-world footprint,
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
-const WORLD_SCALE := {
+const WORLD_SCALE := {"sports":0.55,"high":0.55,
+	"road_east":0.54,"road_south":0.54,"road_north":0.54,"road_farmer":0.54,"road_extra":0.54,"pumps":0.54,"park":0.54,"culture":0.54,
 	"homely":0.50,
 	"desks":0.5, "interiors":0.5,
 	"room_public":0.70, "room_food":0.70, "room_life":0.70, "sign_civic":0.35, "sign_lane":0.35, "staff_public":0.62,
@@ -92,8 +93,8 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var cols := 3 if sheet in ["yeon_home","civic","wildlife","staff_public","yeon_brides","yeon_portraits"] else 2 if sheet in SIX or sheet in FOUR or sheet=="yeon_school" else 4
-	var rows := 1 if sheet in ["yeon_home","yeon_school"] else 2 if sheet in ["civic","wildlife","staff_public","yeon_brides","yeon_portraits","yeon_folk"] else 3 if sheet in SIX or sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes","catches","hillside","bluebay"] else 4
+	var cols := 3 if sheet in ["road_extra","yeon_home","civic","wildlife","road_farmer","staff_public","yeon_brides","yeon_portraits"] else 2 if sheet in SIX or sheet in FOUR or sheet in ["yeon_school","sports"] else 4
+	var rows := 1 if sheet in ["yeon_home","yeon_school","sports"] else 2 if sheet in ["civic","wildlife","road_farmer","staff_public","yeon_brides","yeon_portraits","yeon_folk"] else 3 if sheet in SIX or sheet in TWELVE else 2 if sheet in FOUR or sheet in ["road_east","road_south","road_north","park","terrain","mounts","fishes","catches","hillside","bluebay"] else 4
 	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]

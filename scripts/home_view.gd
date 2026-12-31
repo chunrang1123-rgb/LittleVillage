@@ -4,6 +4,7 @@ signal closed
 signal changed(note: String)
 
 const Art = preload("res://scripts/minhwa_art.gd")
+const RestTimer = preload("res://scripts/rest_timer.gd")
 const FRAME := Rect2(19, 13, 602, 334)
 const REST_PANEL := Rect2(36, 226, 184, 68)
 const MATERIALS_PANEL := Rect2(228, 226, 376, 68)
@@ -61,9 +62,9 @@ func _ready() -> void:
 		var name_label := _label(Rect2(card.position + Vector2(0, 104), Vector2(card.size.x, 22)), HOME_NAMES[i], 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		name_label.add_theme_font_override("font", title_font)
 		_label(Rect2(card.position + Vector2(0, 125), Vector2(card.size.x, 17)), DESCRIPTIONS[i], 11, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(Rect2(47, 230, 168, 18), "집에서 한 시간 휴식 · C", 11, MUTED)
+	_label(Rect2(47, 230, 168, 18), "집 앞에서 10분 휴식 · C", 11, MUTED)
 	_rest = _label(Rect2(47, 248, 169, 22), "", 14, DEEP_JADE)
-	_label(Rect2(47, 272, 168, 16), "체력 +2 · 마나 +4", 11, MUTED)
+	_label(Rect2(47, 272, 168, 16), "체력 +2 · 마나 +3", 11, MUTED)
 	_materials_title = _label(Rect2(240, 229, 155, 18), "증축 재료", 12, INK)
 	_materials_legend = _label(Rect2(506, 229, 86, 18), "보유 / 필요", 10, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	for label in MATERIAL_NAMES:
@@ -124,6 +125,9 @@ func _confirm_upgrade() -> void:
 		_initial_focus()
 		return
 	var note: String = _farm.upgrade_home()
+	if int(_farm.home_level) > previous_level:
+		var current: Dictionary = _farm.home_offer()
+		note = "%s 완공 · 10분 휴식 시 기력 +%d" % [current.from_label, RestTimer.home_stamina(current.rest_bonus)]
 	_notice.text = note
 	_refresh()
 	_close_button.grab_focus()
@@ -144,9 +148,9 @@ func _refresh() -> void:
 		status.visible = i + 1 == level or i == level
 		status.text = "지금 사는 집" if i + 1 == level else "다음 모습"
 		status.add_theme_color_override("font_color", DEEP_JADE if i + 1 == level else BRONZE)
-	_rest.text = "스태미너 +%d" % (20 + int(offer.rest_bonus))
+	_rest.text = "기력 +%d" % RestTimer.home_stamina(offer.rest_bonus)
 	if not offer.maxed:
-		_rest.text += "  →  +%d" % (20 + int(offer.next_rest_bonus))
+		_rest.text += "  →  +%d" % RestTimer.home_stamina(offer.next_rest_bonus)
 	_refresh_materials(offer)
 	var confirming := _pending_level != 0
 	_upgrade_button.visible = not offer.maxed and not confirming

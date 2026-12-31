@@ -62,6 +62,8 @@ const FamilyLife=preload("res://scripts/family_life.gd")
 var family:=FamilyLife.new()
 const NeighborJobs=preload("res://scripts/neighbor_jobs.gd")
 var jobs:=NeighborJobs.new()
+const Travel=preload("res://scripts/local_travel.gd")
+var travel:=Travel.new()
 
 func train_class(id:String,amount:=1)->int:
 	var old:=career.level()
@@ -1290,6 +1292,8 @@ func _complete_sleep(forced: bool) -> bool:
 	day += 1
 	snowman_stage = 0
 	jobs.cancel()
+	travel.charge=Travel.BATTERY
+	travel.receive(self)
 	minute_of_day = WAKE_MINUTE
 	_clock_fraction = 0.0
 	civic.new_day(self)
@@ -1534,6 +1538,7 @@ func snapshot() -> Dictionary:
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
+	if not travel.empty(): data["travel"]=travel.snapshot()
 	if not jobs.empty(): data["jobs"]=jobs.snapshot()
 	if not civic.empty(): data["civic"]=civic.snapshot()
 	if career.total()>0: data["career"]=career.snapshot()
@@ -1663,6 +1668,8 @@ func restore(data: Dictionary) -> bool:
 	var saved_timers: Array = data["crop_timers"]
 	var vitals_schema := _whole_in_range(data.get("schema_version"), VITALS_SCHEMA_VERSION, SCHEMA_VERSION)
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
+	var next_travel:=Travel.new()
+	if data.has("travel") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_travel.restore(data.travel,int(data.day))): return false
 	var next_jobs:=NeighborJobs.new()
 	if data.has("jobs") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_jobs.restore(data.jobs,int(data.day))): return false
 	var next_family:=FamilyLife.new()
@@ -1999,6 +2006,7 @@ func restore(data: Dictionary) -> bool:
 	goblin=next_goblin
 	family=next_family
 	jobs=next_jobs
+	travel=next_travel
 	civic=next_civic
 	career=next_career
 	vitals = next_vitals

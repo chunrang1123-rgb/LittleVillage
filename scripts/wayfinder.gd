@@ -13,11 +13,15 @@ const FRAME=Rect2(34,70,358,229)
 const EXIT=Rect2(532,22,76,30)
 const STREETS=Rect2(174,22,90,28)
 const SERVICES=Rect2(268,22,99,28)
+const OUTINGS=Rect2(371,22,87,28)
+const Park=preload("res://scripts/park.gd")
+const OUTING_HINTS:=["달항아리","풍물 장단","단편 영화","박자 맞추기","두더지 잡기","이야기 읽기"]
 const PURPOSES:=["묘목 지원","주간 소포","씨앗 할인","산불 예방 교육","순찰 돕기","상처 · 몸살 치료"]
 signal closed
 var selected:=0
 var entries:Array=[]
 var civic:=false
+var outing:=false
 var grid:AStarGrid2D
 var grid_id:=""
 var route:=PackedVector2Array()
@@ -36,6 +40,7 @@ func _ready()->void:
 func reset()->void:
 	hide()
 	civic=false
+	outing=false
 	tracked=-1
 	goal=""
 	route.clear()
@@ -45,20 +50,40 @@ func open_view(area)->void:
 	_area=area
 	_bounds=D.limits(area.id)
 	_pos=area.avatar
-	_page(area.id=="village" and goal in D.OFFICES)
+	_page(area.id=="village" and goal in D.OFFICES,area.id=="village" and goal!="" and goal in _outing_names())
 	show()
 
-func _page(public_map:bool)->void:
-	civic=public_map and _area.id=="village"
+func _outing_names()->Array:
+	var names:=["솔내주유소"]
+	names.append_array(D.VENUES.slice(0,6))
+	names.append("솔내공원")
+	for stop in D.STOP_NAMES: names.append(stop+" 정류장")
+	names.append_array(D.VENUES.slice(6))
+	return names
+
+func _page(public_map:bool,outdoor_map:=false)->void:
+	outing=outdoor_map and _area.id=="village"
+	civic=public_map and _area.id=="village" and not outing
 	_entries()
 	selected=0
 	for i in entries.size():
 		if entries[i][0]==goal: selected=i
-	if civic: _prepare()
+	if civic or outing: _prepare()
 	queue_redraw()
 
 func _entries()->void:
 	entries=[]
+	if outing:
+		var names:=_outing_names()
+		entries.append([names[0],D.GAS,"주유"])
+		for i in 6:
+			entries.append([names[i+1],D.entrance(D.ARTS[i]),OUTING_HINTS[i]])
+		entries.append([names[7],Park.ENTRY,"산책과 운동"])
+		for i in D.STOPS.size():
+			entries.append([names[i+8],D.STOPS[i],"마을버스"])
+		for i in range(6,D.ARTS.size()):
+			entries.append([D.VENUES[i],D.entrance(D.ARTS[i]),"탁구·볼링 등" if i==6 else "당구·보드게임"])
+		return
 	if civic:
 		for i in D.PUBLIC.size():
 			var lot:Array=D.VILLAS[D.PUBLIC[i]]
@@ -172,9 +197,11 @@ func _input(e:InputEvent)->void:
 			KEY_X: cancel_pin();close_view()
 			KEY_TAB:
 				if _area.id=="village": _page(not civic)
+			KEY_P:
+				if _area.id=="village": _page(false,not outing)
 			KEY_0,KEY_KP_0:
 				if _area.id=="village":
-					if civic: _page(false)
+					if civic or outing: _page(false)
 					for i in entries.size():
 						if entries[i][1]==_area.SHOPS[3][1]: selected=i
 			KEY_UP,KEY_W: selected=posmod(selected-1,entries.size())
@@ -182,14 +209,17 @@ func _input(e:InputEvent)->void:
 			KEY_ENTER,KEY_KP_ENTER: _guide()
 			_:
 				if k>=KEY_1 and k<=KEY_9 and k-KEY_1<entries.size(): selected=k-KEY_1
+				elif k>=KEY_KP_1 and k<=KEY_KP_9 and k-KEY_KP_1<entries.size(): selected=k-KEY_KP_1
 		queue_redraw()
 	elif e is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
 		if not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT or e.double_click: return
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
 		if EXIT.has_point(p): close_view();return
-		if _area.id=="village" and (STREETS.has_point(p) or SERVICES.has_point(p)):
-			if SERVICES.has_point(p)!=civic: _page(not civic)
+		if _area.id=="village" and (STREETS.has_point(p) or SERVICES.has_point(p) or OUTINGS.has_point(p)):
+			if OUTINGS.has_point(p) and not outing: _page(false,true)
+			elif SERVICES.has_point(p) and not civic: _page(true)
+			elif STREETS.has_point(p) and (civic or outing): _page(false)
 			return
 		for i in entries.size():
 			if _button(i).has_point(p) or _project(entries[i][1]).distance_to(p)<8:
@@ -249,10 +279,10 @@ func _draw()->void:
 	var town:bool=_area.id=="village"
 	_label("솔내마을 지도" if town else "서쪽 일터 지도",Vector2(35,42),135,17,GOLD)
 	if town:
-		_tab(STREETS,"골목과 장터",not civic)
-		_tab(SERVICES,"공공시설",civic)
-		_label("Tab 전환",Vector2(374,41),54,11,GOLD)
-	_label("●  내 위치",Vector2(434,42),90,11,Color("#8ff2de"))
+		_tab(STREETS,"골목과 장터",not civic and not outing)
+		_tab(SERVICES,"Tab  공공시설",civic)
+		_tab(OUTINGS,"P  나들이",outing)
+	_label("● 내 위치",Vector2(469,42),64,11,Color("#8ff2de"))
 	_label("닫기  M",Vector2(534,42),73,12,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(FRAME,Color("#bfd096"))
 	for j in range(86):
@@ -274,7 +304,14 @@ func _draw()->void:
 		var p:=_project(Vector2(house[1],house[2]))
 		draw_rect(Rect2(p-Vector2(9,6),Vector2(18,10)),Color("#8b6f53"))
 		draw_rect(Rect2(p-Vector2(11,9),Vector2(22,7)),Color("#546a61"))
-	if civic: _preview()
+	if town:
+		for p in D.ARTS+[D.GAS]:
+			var center:=_project(p)
+			draw_rect(Rect2(center-Vector2(10,6),Vector2(20,9)),Color("b68e61"))
+			draw_rect(Rect2(center-Vector2(11,10),Vector2(22,5)),Color("73473a"))
+		var park_origin:=_project(Park.PARK.position)
+		draw_rect(Rect2(park_origin,_project(Park.PARK.end)-park_origin),Color("608a685e"))
+	if civic or outing: _preview()
 	var me:=_project(_pos)
 	var overlaps:=false
 	for i in entries.size():
@@ -285,7 +322,7 @@ func _draw()->void:
 			overlaps=true
 			draw_circle(p,13,Color.WHITE)
 			draw_circle(p,12,Color("#078d98"))
-		draw_circle(p,10 if on else 7.7,RUST if on else TEAL)
+		draw_circle(p,10 if on else 7.7,RUST if on else Color("31557d") if outing and i>=8 and i<8+D.STOPS.size() else TEAL)
 		_label(str(i+1),p+Vector2(-11,4),22,11,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 		draw_rect(b,TEAL if on else Color("#f1e3c8"))
 		var baseline:=b.position+Vector2(0,18 if civic else 12 if entries.size()>13 else 14)
@@ -295,7 +332,11 @@ func _draw()->void:
 	if not overlaps:
 		draw_circle(me,5,Color.WHITE)
 		draw_circle(me,3.8,Color("#078d98"))
-	_label("1~6 선택    Enter 길 안내    X 안내 끄기    도착 후 F 입장·알바" if civic else ("0 중앙시장    " if _area.id=="village" else "")+"↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기",Vector2(34,331),575,12,INK)
+	var help_line:="↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기"
+	if civic: help_line="1~6 선택    Enter 길 안내    X 안내 끄기    도착 후 F 입장·알바"
+	elif outing: help_line="1~9 또는 ↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기    P 골목 지도"
+	elif town: help_line="0 중앙시장    "+help_line
+	_label(help_line,Vector2(34,331),575,12,INK)
 	if civic:
 		var opened:=Service.is_open(_area._farm,selected)
 		_label(("운영 중" if opened else "닫힘") + "  ·  " + Service.HOURS[selected],Vector2(410,270),195,11,TEAL if opened else RUST)
