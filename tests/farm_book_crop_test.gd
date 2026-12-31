@@ -111,8 +111,25 @@ func _run() -> void:
 	await process_frame
 	_check_width(book)
 	check(_contains(content, "가금류 · 토종닭, 오리, 오골계, 꿩"), "four poultry species grouped")
-	check(_card(content, "오골계") != null and _contains(_card(content, "오골계"), "필요 목재 2"), "silkie pen cost displayed")
-	check(_card(content, "꿩") != null and _contains(_card(content, "꿩"), "필요 목재 4"), "pheasant pen cost displayed")
+	check(_card(content, "오골계") != null and _contains(_card(content, "오골계"), "입식 %d원/마리" % state.housing_price(32)), "silkie purchase cost displayed")
+	check(_card(content, "꿩") != null and _contains(_card(content, "꿩"), "입식 %d원/마리" % state.housing_price(33)), "pheasant purchase cost displayed")
+	check(_contains(content, "닭장") and _contains(content, "Lv.1 · 1 / %d마리" % state.housing_capacity("coop")), "one shared starter coop and capacity visible")
+	check(_contains(_card(content, "토종닭"), "먹이 필요 1 · 생산 중 0 · 수확 가능 0"), "headcounts by condition")
+	check(_contains(content, "방목 축사") and _contains(content, "건설 전"), "unbuilt shared facility visible")
+	# A separate test farm confirms the ledger actually counts multiple heads
+	# within the same building, rather than listing duplicated single pens.
+	var flock := State.new()
+	flock.coins = 10000
+	flock.housing_buy(12)
+	flock.housing_buy(15)
+	flock.add_item("feed", 2)
+	flock.housing_feed(12)
+	book.open_book(flock, 2)
+	await process_frame
+	await process_frame
+	_check_width(book)
+	check(_contains(content, "Lv.1 · 3 / %d마리" % flock.housing_capacity("coop")), "mixed multi-animal building count")
+	check(_contains(_card(content, "토종닭"), "2마리") and _contains(_card(content, "토종닭"), "먹이 필요 0 · 생산 중 2 · 수확 가능 0"), "per-head processing aggregate")
 	state.add_item("springbell", 3)
 	book.set_market_allowed(true)
 	book.open_book(state, 5)
@@ -221,7 +238,7 @@ func _run() -> void:
 	check(_contains(content,"G 지도") and _contains(content,"북쪽 채집지에서 Q") and _contains(content,"아침 자동 저장") and _contains(content,"Esc 취소"),"map, squirrel, auto-save and fishing hints")
 
 	if failures == 0:
-		print("FARM BOOK CROP TEST PASS: nine tabs, guarded catalog/purchase/sale and food transactions, Korean crop labels, poultry groups and sales, vitals, seasonal orders, mastery and layout.")
+		print("FARM BOOK CROP TEST PASS: nine tabs, guarded catalog/purchase/sale and food transactions, Korean crop labels, shared livestock facility occupancy/condition counts and poultry sales, vitals, seasonal orders, mastery and layout.")
 		quit(0)
 	else:
 		quit(1)

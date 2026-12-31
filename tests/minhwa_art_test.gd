@@ -13,7 +13,7 @@ func _initialize() -> void:
 			if texture.get_width() < 1000: failures += 1
 			continue
 		var seen := {}
-		for index in range(8 if sheet in ["terrain","mounts","fishes"] else 16):
+		for index in range(4 if sheet=="housing" else (8 if sheet in ["terrain","mounts","fishes"] else 16)):
 			var box := Art.source_box(sheet,index)
 			if not box.has_area() or box.position.x < 0 or box.position.y < 0 or box.end.x > texture.get_width() or box.end.y > texture.get_height() or seen.has(box):
 				printerr("FAIL invalid slice ",sheet," ",index)

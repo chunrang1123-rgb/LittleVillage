@@ -386,7 +386,7 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 			h.add_child(b)
 		else:
 			var color := JADE if status in ["수확 가능", "받음", "발견", "사용 중"] else GOLD
-			if status in ["급수 필요", "먹이 필요", "우리 미건설", "파종 불가"]:
+			if status in ["급수 필요", "먹이 필요", "건설 전", "파종 불가"]:
 				color = RED_CLAY
 			var right := _label(status, 12, color)
 			right.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -396,9 +396,18 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 
 func _overview() -> void:
 	var owned := 0
+	var animal_total := 0
+	var house_total := 0
+	var built_houses := 0
 	for target in ANIMALS:
-		if _state.animal_owned(target):
+		var count: int = _state.animal_count(target)
+		animal_total += count
+		if count > 0:
 			owned += 1
+	for id in GameState.Housing.SPECS:
+		if _state.housing_built(id):
+			built_houses += 1
+			house_total += int(_state.housing_capacity(id))
 	var completed := 0
 	for index in range(GameState.ORDERS.size()):
 		if _state.order_completed(index):
@@ -463,8 +472,9 @@ func _overview() -> void:
 	for skill in SKILLS:
 		_skill_card(skill)
 	_section("마을을 성장시키는 목표")
-	_row("동물 목장", "목재로 우리를 만들고 %d종 가축의 생산물을 모아 보세요." % ANIMALS.size(), "%d / %d" % [owned, ANIMALS.size()])
-	_row("생산 시설", "퇴비 시설 → 작물 수확 증가 · 축사 강화 → 생산량 증가", "%d / 2" % (int(_state.compost_built) + int(_state.barn_upgraded)))
+	_row("동물 목장", "축사 %d채 · 가축 %d / %d마리 · %d종 가축의 생산물을 모아 보세요." % [built_houses, animal_total, house_total, ANIMALS.size()], "%d / %d" % [owned, ANIMALS.size()])
+	_row("축사 관리", "한 건물에서 여러 마리를 키워요. 축사 앞에서 E를 눌러 건설·확장·가축 구매·먹이 주기·생산물 수집을 하세요.", "가축 보기", _show_page.bind(2))
+	_row("생산 시설", "퇴비 시설 → 작물 수확 증가 · 전체 축산 강화 → 생산량 증가", "%d / 2" % (int(_state.compost_built) + int(_state.barn_upgraded)))
 	_row("마을 주문", "마을 축제 준비를 모두 마쳤습니다!" if completed == GameState.ORDERS.size() else "이웃의 주문을 해결하고 마지막 마을 축제 주문까지 도전하세요.", "%d / %d" % [completed, GameState.ORDERS.size()])
 	var seasonal: Array = _state.seasonal_orders()
 	var seasonal_done := 0
@@ -477,7 +487,7 @@ func _overview() -> void:
 		if _state.item_count(gear) > 0:
 			built += 1
 	_row("공방 장비 · %d / %d" % [built, GameState.EQUIPMENT.size()], "광산에서 얻은 광물로 영구 생산 장비를 제작하세요.", "공방 보기", _show_page.bind(6))
-	_paragraph("판매소에서 원하는 수량만 판매하세요. 사료·우리·주문에 쓸 작물과 목재를 남길 수 있어요.")
+	_paragraph("판매소에서 원하는 수량만 판매하세요. 사료·축사·주문에 쓸 작물과 목재를 남길 수 있어요.")
 
 func _vitals_card() -> void:
 	var panel := PanelContainer.new()
@@ -637,33 +647,53 @@ func _inventory_group(title: String, group: Array) -> void:
 		row.add_child(filler)
 
 func _animals() -> void:
-	_section("가금류 · 토종닭, 오리, 오골계, 꿩")
-	for target in POULTRY:
-		_animal_card(target)
-	_section("그 밖의 가축")
-	for target in ANIMALS:
-		if not POULTRY.has(target):
-			_animal_card(target)
+	_section("목장 현황")
+	_paragraph("가축 여러 마리가 한 건물에서 함께 지냅니다. 축사 입구에서 E를 눌러 입식·확장·먹이 주기·생산품 수집을 하세요. 이 수첩에서는 농장 전체를 확인할 수 있어요.")
+	for id in GameState.Housing.SPECS:
+		var house: Dictionary = GameState.Housing.SPECS[id]
+		var built: bool = _state.housing_built(id)
+		_section(str(house.label))
+		if id == "coop":
+			_paragraph("가금류 · 토종닭, 오리, 오골계, 꿩")
+		if not built:
+			_row("축사 건설", "필요 목재 %d개 · 지으면 최대 %d마리 사육 가능" % [int(house.wood), int(house.capacity)], "건설 전")
+		else:
+			var capacity: int = _state.housing_capacity(id)
+			var count: int = _state.housing_count(id)
+			var level: int = _state.housing_level(id)
+			var detail := "축사 앞 E로 관리 · 빈 자리 %d마리" % (capacity-count)
+			if level < 2:
+				detail += " · 확장 목재 %d개" % int(house.upgrade_wood)
+			_row("Lv.%d · %d / %d마리" % [level, count, capacity], detail, "만실" if count >= capacity else "사육 중")
+		for target in house.targets:
+			_animal_card(int(target), built)
 
-func _animal_card(target: int) -> void:
+func _animal_card(target: int, house_built: bool) -> void:
 	var name: String = ANIMALS[target]
-	var state_value: int = _state.animal_state(target)
+	var members: Array = _state.animal_members(target)
+	var count := members.size()
 	var details := ""
-	var status := ""
 	if target == 7:
-		details = "우유 · 사료 1개 · 기본 6초"
+		details = "우유 · 1마리당 사료 1개 · 기본 %d초" % ceili(GameState.production_real_seconds(GameState.COW_SECONDS))
 	else:
 		var spec: Dictionary = GameState.LIVESTOCK[target]
-		details = "%s · 사료 %d개 · %d초" % [_item_name(spec.product), spec.feed, ceili(GameState.production_real_seconds(float(spec.seconds)))]
-	if not _state.animal_owned(target):
-		status = "우리 미건설"
-		details += " · 필요 목재 %d" % int(GameState.LIVESTOCK[target].wood)
-	else:
-		match state_value:
-			GameState.CowState.HUNGRY: status = "먹이 필요"
-			GameState.CowState.PROCESSING: status = "%d초 남음" % ceili(GameState.production_real_seconds(_state.animal_timer(target)))
-			GameState.CowState.READY: status = "수확 가능"
-	_row(name, details, status, Callable(), true, _thumbnail("animals", ANIMAL_ART.get(target, -1), 42, not _state.animal_owned(target)))
+		details = "%s · 1마리당 사료 %d개 · 기본 %d초" % [_item_name(spec.product), spec.feed, ceili(GameState.production_real_seconds(float(spec.seconds)))]
+	details += " · 입식 %d원/마리" % int(_state.housing_price(target))
+	var status := "0마리"
+	if not house_built:
+		status = "건설 전"
+	elif count > 0:
+		var hungry := 0
+		var ready := 0
+		var producing := 0
+		for member in members:
+			match int(member.state):
+				GameState.CowState.HUNGRY: hungry += 1
+				GameState.CowState.PROCESSING: producing += 1
+				GameState.CowState.READY: ready += 1
+		details += "\n먹이 필요 %d · 생산 중 %d · 수확 가능 %d" % [hungry, producing, ready]
+		status = "%d마리" % count
+	_row(name, details, status, Callable(), true, _thumbnail("animals", ANIMAL_ART.get(target, -1), 42, count == 0))
 
 func _orders() -> void:
 	_section("마을 주문 · 한 번 완료할 수 있는 의뢰")

@@ -2,7 +2,7 @@ extends RefCounted
 ## Original minhwa atlas renderer. No authoritative state is modified.
 ## Textures are imported by Godot; use precomputed content boxes so every
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
-const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern"]
+const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing"]
 static var _textures: Dictionary = {}
 static var _boxes: Dictionary = {}
 static var _manifest_loaded := false
@@ -31,15 +31,16 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var rows := 2 if sheet in ["terrain","mounts","fishes"] else 4
-	if index < 0 or index >= rows*4: return Rect2()
+	var cols := 2 if sheet=="housing" else 4
+	var rows := 2 if sheet in ["terrain","mounts","fishes","housing"] else 4
+	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]
 		if v.size()==4:
 			return Rect2(float(v[0]),float(v[1]),float(v[2]),float(v[3]))
-	var cw := float(tex.get_width())/4.0
+	var cw := float(tex.get_width())/float(cols)
 	var ch := float(tex.get_height())/float(rows)
-	return Rect2(Vector2(float(index%4)*cw+1.0,floorf(float(index)/4.0)*ch+1.0),Vector2(cw-2,ch-2))
+	return Rect2(Vector2(float(index%cols)*cw+1.0,floorf(float(index)/float(cols))*ch+1.0),Vector2(cw-2,ch-2))
 
 static func sprite(c, sheet: String, index: int, bounds: Rect2, tint: Color = Color.WHITE, fit: bool = true, flip_x: bool = false) -> bool:
 	if not c is CanvasItem or bounds.size.x <= 0 or bounds.size.y <= 0: return false

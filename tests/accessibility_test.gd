@@ -3,7 +3,8 @@ extends SceneTree
 ## and keyboard-handler dispatch for planting/fertilizing. Uses NO save files.
 
 const MainScene = preload("res://scenes/main.tscn")
-const EXPECTED_TARGETS := 39
+const LEGACY_ALIASES := [14,15,17,32,33]
+const EXPECTED_TARGETS := 34
 const STEP := 8
 
 func _initialize() -> void:
@@ -38,7 +39,8 @@ func _run() -> void:
 			seen[next] = true
 			queue.append(next)
 	var failures: Array[String] = []
-	for i in range(EXPECTED_TARGETS):
+	for i in range(39):
+		if i in LEGACY_ALIASES: continue
 		if not reachable.has(i):
 			failures.append("interaction target %d not reachable" % i)
 	var state = world.get("state")
@@ -60,35 +62,55 @@ func _run() -> void:
 		_press(world, KEY_E)
 		if state.crop_states[0] != 2:
 			failures.append("E did not water the crop")
-	# Actual E key on every species: no debug unlock or direct state mutation.
-	# We add inputs only so this is a keyboard-dispatch test, not an economy test.
-	state.add_item("wood", 50)
-	state.add_item("feed", 20)
-	for target in [12,13,14,15,16,17,18,32,33]:
-		if not reachable.has(target):
-			continue
+	# Actual E on each shared house, followed by the real focused panel
+	# buttons. Inputs are staged so this verifies dispatch, not economy.
+	state.add_item("wood",50)
+	state.add_item("feed",30)
+	state.coins = 20000
+	for id in world.HOUSE_TARGETS:
+		var target: int = world.HOUSE_TARGETS[id]
+		if not reachable.has(target): continue
+		world.player = Vector2(reachable[target])
 		state.vitals.refill()
-		world.set("player", Vector2(reachable[target]))
-		if not state.animal_owned(target):
-			_press(world, KEY_E)
-			if not state.animal_owned(target):
-				failures.append("E did not build animal pen %d" % target)
-		_press(world, KEY_E)
-		if state.animal_state(target) != 1:
-			failures.append("E did not feed animal %d" % target)
-		var stock: int = state.item_count("feed")
-		_press(world, KEY_E, true)
-		if stock != state.item_count("feed"):
-			failures.append("repeat consumed feed at animal %d" % target)
+		_press(world,KEY_E)
+		var view = world.ranch_view
+		if not view.visible or view.house_id != id:
+			failures.append("E did not open "+id)
+			continue
+		var before: Dictionary = state.snapshot()
+		world._physics_process(10.0)
+		_press(world,KEY_E)
+		if state.snapshot()!=before: failures.append("management must pause world")
+		if not state.housing_built(id):
+			_activate(view._build)
+			if not state.housing_built(id) or state.housing_count(id)!=0:
+				failures.append("construction must create empty building "+id)
+		var group: Array = state.Housing.SPECS[id].targets
+		for i in range(group.size()):
+			var animal: int = group[i]
+			if state.animal_count(animal)==0: _activate(view._rows[i].buy)
+			_activate(view._rows[i].feed)
+			if state.animal_count(animal)!=1 or state.animal_state(animal)!=1:
+				failures.append("panel did not acquire/feed animal %d" % animal)
+		_escape()
+		if view.visible: failures.append("Escape did not close "+id)
+	# All members remain independently timed and all constructed entrances
+	# are collision-safe and reachable (including old save position recovery).
 	state.tick(state.production_real_seconds(30.0))
-	for target in [12,13,14,15,16,17,18,32,33]:
-		if not reachable.has(target):
-			continue
+	if not world._targets_accessible(): failures.append("constructed homes block map")
+	for id in world.HOUSE_TARGETS:
 		state.vitals.refill()
-		world.set("player", Vector2(reachable[target]))
-		_press(world, KEY_E)
-		if state.animal_state(target) != 0:
-			failures.append("E did not collect animal product %d" % target)
+		world.player = world.RANCH_ENTRANCES[id]
+		_press(world,KEY_E)
+		var view = world.ranch_view
+		if not view.visible or view.house_id != id:
+			failures.append("built building inaccessible "+id)
+			continue
+		for i in range(state.Housing.SPECS[id].targets.size()):
+			var animal: int = state.Housing.SPECS[id].targets[i]
+			_activate(view._rows[i].collect)
+			if state.animal_state(animal)!=0: failures.append("collect failed for "+str(animal))
+		_escape()
 	if reachable.has(19):
 		world.set("player", Vector2(reachable[19]))
 		var old_day: int = state.day
@@ -113,7 +135,7 @@ func _run() -> void:
 	if bool(world.get("music_enabled")) != music_before:
 		failures.append("M did not restore music toggle")
 	if failures.is_empty():
-		print("ACCESSIBILITY TEST PASS: reached all %d targets via collision-safe path (%d reachable grid samples), E/F dispatch, every livestock pen and repeat-key guard." % [EXPECTED_TARGETS, seen.size()])
+		print("ACCESSIBILITY TEST PASS: reached all %d targets via collision-safe path (%d reachable grid samples), E/F dispatch, every shared livestock building + real panel controls, repeat-key guard." % [EXPECTED_TARGETS, seen.size()])
 		quit(0)
 	else:
 		for message in failures:
@@ -126,3 +148,20 @@ func _press(world, key: Key, echo := false) -> void:
 	event.pressed = true
 	event.echo = echo
 	world.call("_unhandled_key_input", event)
+
+func _activate(button: Button) -> void:
+	button.grab_focus()
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ENTER
+		event.physical_keycode = KEY_ENTER
+		event.pressed = down
+		root.push_input(event,true)
+
+func _escape() -> void:
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ESCAPE
+		event.physical_keycode = KEY_ESCAPE
+		event.pressed = down
+		root.push_input(event,true)

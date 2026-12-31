@@ -65,7 +65,7 @@ func _run() -> void:
 	host.queue_free()
 	await process_frame
 	if failures == 0:
-		print("FARM ATLAS PASS: 12 landmarks, player orientation, selection, focus restore, click targets, labels and cancellation")
+		print("FARM ATLAS PASS: %d landmarks including shared facilities, player orientation, selection, focus restore, click targets, labels and cancellation" % Atlas.LANDMARKS.size())
 	quit(0 if failures == 0 else 1)
 
 func _key(code: int) -> void:

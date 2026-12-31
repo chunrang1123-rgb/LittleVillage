@@ -23,6 +23,8 @@ const SquirrelFriend = preload("res://scripts/squirrel_friend.gd")
 const SeasonalLetter = preload("res://scripts/seasonal_letter.gd")
 const GuardianPet = preload("res://scripts/guardian_pet.gd")
 const Rider = preload("res://scripts/rider.gd")
+const Housing = preload("res://scripts/ranch_housing.gd")
+var _housing := Housing.new()
 var guardians := GuardianPet.new()
 var rider := Rider.new()
 var letter := SeasonalLetter.new()
@@ -439,6 +441,158 @@ func animal_timer(target: int) -> float:
 		return 0.0
 	return _livestock[str(target)]["timer"]
 
+# Building-centred ranch management. The legacy single-animal routines remain
+# available for previous save/test integrations; the new building UI only calls
+# these methods, so construction and animal purchases are separate decisions.
+func housing_level(id: String) -> int:
+	if not Housing.SPECS.has(id):
+		return 0
+	if _housing.levels.has(id):
+		return int(_housing.levels[id])
+	for target in Housing.SPECS[id].targets:
+		if animal_owned(target):
+			return 1
+	return 0
+
+func housing_built(id: String) -> bool:
+	return housing_level(id) > 0
+
+func housing_capacity(id: String) -> int:
+	return int(Housing.SPECS[id].capacity) * housing_level(id) if Housing.SPECS.has(id) else 0
+
+func housing_count(id: String) -> int:
+	var count := 0
+	if not Housing.SPECS.has(id):
+		return count
+	for target in Housing.SPECS[id].targets:
+		count += animal_count(target)
+	return count
+
+func animal_count(target: int) -> int:
+	return (1 if animal_owned(target) else 0) + _housing.extra_count(target)
+
+func animal_members(target: int) -> Array:
+	var result: Array = []
+	if animal_owned(target):
+		result.append({"state":animal_state(target), "timer":animal_timer(target)})
+	result.append_array(_housing.members(target))
+	return result
+
+func housing_price(target: int) -> int:
+	return int(Housing.PRICES.get(target,0))
+
+func housing_build(id: String) -> String:
+	if not Housing.SPECS.has(id):
+		return "등록되지 않은 축사입니다."
+	if housing_built(id):
+		return "이미 건설된 축사입니다."
+	var spec: Dictionary = Housing.SPECS[id]
+	if not vitals.can_spend(int(WORK_COST.build)):
+		return "기력이 부족합니다."
+	if not remove_item(WOOD_ID,int(spec.wood)):
+		return "목재 %d개가 필요합니다." % int(spec.wood)
+	_housing.levels[id] = 1
+	vitals.spend(int(WORK_COST.build))
+	return "%s 건설 완료 · %d마리 사육 가능" % [spec.label,housing_capacity(id)]
+
+func housing_upgrade(id: String) -> String:
+	if not housing_built(id):
+		return "먼저 축사를 건설하세요."
+	if housing_level(id) >= 2:
+		return "이미 최대 수용량입니다."
+	var spec: Dictionary = Housing.SPECS[id]
+	if not vitals.can_spend(int(WORK_COST.build)):
+		return "기력이 부족합니다."
+	if not remove_item(WOOD_ID,int(spec.upgrade_wood)):
+		return "목재 %d개가 필요합니다." % int(spec.upgrade_wood)
+	_housing.levels[id] = 2
+	vitals.spend(int(WORK_COST.build))
+	return "%s 확장 완료 · %d마리 사육 가능" % [spec.label,housing_capacity(id)]
+
+func housing_buy(target: int) -> String:
+	var id := Housing.group_for(target)
+	if not housing_built(id):
+		return "먼저 해당 축사를 건설하세요."
+	if housing_count(id) >= housing_capacity(id):
+		return "축사가 가득 찼습니다. 확장 후 입주시키세요."
+	var price := housing_price(target)
+	if coins < price:
+		return "%d원이 필요합니다." % price
+	if animal_owned(target):
+		_housing.add_member(target)
+	else:
+		_livestock[str(target)] = {"owned":true,"state":CowState.HUNGRY,"timer":0.0}
+	coins -= price
+	return "%s 한 마리가 입주했습니다. (%d/%d마리)" % [Housing.NAMES[target],housing_count(id),housing_capacity(id)]
+
+func _housing_production_spec(target: int) -> Dictionary:
+	if target == 7:
+		return {"product":MILK_ID,"feed":1,"seconds":COW_SECONDS,"yield":1,"manure":1}
+	return LIVESTOCK.get(target,{})
+
+func _housing_set_member(target: int, index: int, status: int, timer: float) -> void:
+	if index == 0:
+		if target == 7:
+			cow_state = status
+			cow_timer = timer
+		else:
+			_livestock[str(target)].state = status
+			_livestock[str(target)].timer = timer
+	else:
+		var extra: Dictionary = _housing.extras[str(target)][index-1]
+		extra.state = status
+		extra.timer = timer
+
+func _housing_member_indexes(target: int, status: int) -> Array[int]:
+	var result: Array[int] = []
+	var members := animal_members(target)
+	for i in range(members.size()):
+		if int(members[i].state) == status:
+			result.append(i)
+	return result
+
+func _housing_stamina(tool: String, count: int) -> int:
+	return maxi(0,int(WORK_COST[tool])-guardians.work_discount(tool,false,true))*count
+
+func housing_feed(target: int) -> String:
+	var hungry := _housing_member_indexes(target,CowState.HUNGRY)
+	if hungry.is_empty():
+		return "먹이가 필요한 가축이 없습니다."
+	var spec := _housing_production_spec(target)
+	var count := hungry.size()
+	var cost := _housing_stamina("feed",count)
+	if not vitals.can_spend(cost):
+		return "기력 %d가 필요합니다." % cost
+	var feed_count := count*int(spec.feed)
+	if not remove_item(FEED_ID,feed_count):
+		return "사료 %d개가 필요합니다." % feed_count
+	var timer := float(spec.seconds)*progress.speed_multiplier("ranch")
+	for index in hungry:
+		_housing_set_member(target,index,CowState.PROCESSING,timer)
+	vitals.spend(cost)
+	return "%s %d마리 먹이 주기 완료 · 사료 %d개 사용" % [Housing.NAMES[target],count,feed_count]
+
+func housing_collect(target: int) -> String:
+	var ready := _housing_member_indexes(target,CowState.READY)
+	if ready.is_empty():
+		return "수집할 생산품이 없습니다."
+	var spec := _housing_production_spec(target)
+	var count := ready.size()
+	var cost := _housing_stamina("collect",count)
+	if not vitals.can_spend(cost):
+		return "기력 %d가 필요합니다." % cost
+	var product_count := count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch")+guardians.ranch_yield())
+	var manure_count := count*int(spec.manure)
+	var product: String = spec.product
+	if not _exchange({},{product:product_count,MANURE_ID:manure_count}):
+		return "보관함의 여유 공간이 부족합니다."
+	for index in ready:
+		_housing_set_member(target,index,CowState.HUNGRY,0.0)
+	vitals.spend(cost)
+	progress.record("ranch",count)
+	var note := guardians.record("jujak",day)
+	return _guardian_note("%s %d마리 생산품 %d개 · 분뇨 %d개 수집" % [Housing.NAMES[target],count,product_count,manure_count],note)
+
 func _animal_hint(target: int) -> String:
 	var spec: Dictionary = LIVESTOCK[target]
 	if not animal_owned(target):
@@ -453,6 +607,9 @@ func _animal_action(target: int, bonus: int = 0) -> String:
 	var spec: Dictionary = LIVESTOCK[target]
 	var entry: Dictionary = _livestock[str(target)]
 	if not entry.owned:
+		var group := Housing.group_for(target)
+		if housing_built(group) and housing_count(group) >= housing_capacity(group):
+			return "축사가 가득 찼습니다."
 		var wood_cost: int = spec.wood
 		if wood_cost > 0 and not remove_item(WOOD_ID, wood_cost):
 			return "You need %d wood to build the %s pen." % [wood_cost, spec.name.to_lower()]
@@ -916,6 +1073,7 @@ func _apply_action(target: int, bonus: int) -> String:
 	return "Invalid crop state."
 
 func _advance_production(delta: float) -> void:
+	_housing.advance(delta)
 	for i in range(PLOT_COUNT):
 		if crop_states[i] == CropState.WATERED:
 			crop_timers[i] = maxf(0.0, crop_timers[i] - delta)
@@ -1119,6 +1277,8 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if not _housing.is_empty():
+		data["ranch_housing"] = _housing.snapshot()
 	# Existing v10 saves predate the new species. A cycle ledger is required
 	# only for gardens with repeat crops, including their first cycle.
 	if _repeat_rounds.count(0) != PLOT_COUNT:
@@ -1476,6 +1636,18 @@ func restore(data: Dictionary) -> bool:
 				if (animal_status == CowState.PROCESSING and timer <= 0.0) or (animal_status != CowState.PROCESSING and timer != 0.0):
 					return false
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
+	var next_housing := Housing.new()
+	if data.has("ranch_housing"):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION):
+			return false
+		var baseline := {7:true}
+		var maximums := {7:COW_SECONDS}
+		for target in LIVESTOCK:
+			baseline[target] = bool(next_livestock[str(target)].owned)
+			maximums[target] = float(LIVESTOCK[target].seconds)
+		if not next_housing.restore(data.ranch_housing,baseline,maximums):
+			return false
+	_housing = next_housing
 	_repeat_rounds = next_rounds
 	crop_care = next_crop_care
 	guardians = next_guardians

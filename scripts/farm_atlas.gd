@@ -18,10 +18,13 @@ const LANDMARKS := [
 	["광산", Vector2(610,212), Vector2(272,105), "광맥을 캐고 수호자에게 도전해 보세요."],
 	["잣나무 숲", Vector2(802,100), Vector2(401,91), "산더덕 씨앗과 황금 다람쥐의 흔적을 찾아보세요."],
 	["낚시터", Vector2(742,398), Vector2(329,222), "E 또는 Space로 낚시 화면에 들어가 입질과 장력을 조절해요."],
-	["동쪽 목장", Vector2(1000,292), Vector2(443,123), "가축의 우리를 짓고 사료를 챙겨 주세요."],
+	["닭장", Vector2(1020,292), Vector2(431,123), "닭장 앞 E로 닭·오리·오골계·꿩을 함께 보살펴요."],
 	["임업 구역", Vector2(425,466), Vector2(213,251), "묘목을 심고 다 자란 나무에서 목재를 얻어요."],
 	["서쪽 밭", Vector2(123,450), Vector2(97,251), "여덟 칸의 밭을 갈아 농사를 넓혀 보세요."],
-	["젖소 우리", Vector2(266,346), Vector2(136,202), "사료를 주면 우유와 퇴비용 분뇨를 얻어요."],
+	["우사", Vector2(266,346), Vector2(136,202), "우사 앞 E로 여러 젖소의 우유와 분뇨를 얻어요."],
+	["방목 축사", Vector2(1260,292), Vector2(523,123), "양·염소·알파카를 위한 축사를 건설하고 관리해요."],
+	["토끼 축사", Vector2(1057,491), Vector2(445,255), "토끼 축사를 건설해 앙고라토끼 여러 마리를 키워요."],
+	["돼지 축사", Vector2(1287,491), Vector2(534,255), "돼지 축사를 건설하고 흑돼지를 입식해요."],
 	["산나물터", Vector2(72,235), Vector2(89,113), "봄이면 냉이 씨앗을 찾을 수 있어요."],
 ]
 var choice := 0
@@ -229,14 +232,16 @@ func _draw() -> void:
 		_pine(x,230)
 	for x in [64,78,88,102,114]:
 		_pine(x,158+posmod(x,18))
-	for row in range(2):
-		for col in range(4-row):
-			var x := 407 + 44*col + 22*row
-			var y := 150 + 68*row
-			_block(x,y,36,24,"#786447")
-			_block(x+2,y+2,32,20,"#c2ca81")
-			_block(x+13,y+8,11,7,"#f2ebca")
-			_block(x+21,y+7,5,5,"#826142")
+	# Each building + yard is represented as one shared farm facility.
+	# World positions here match the selectable entrance markers.
+	for entry in [[Vector2(1020,292),true], [Vector2(1260,292),false], [Vector2(1057,491),true], [Vector2(1287,491),false]]:
+		var entrance := _project(entry[0])
+		var x := int(entrance.x)
+		var y := int(entrance.y)
+		_block(x-30,y-15,60,27,"#786447")
+		_block(x-28,y-13,56,23,"#bbcb82")
+		_roof(x,y-14,entry[1])
+		_block(x-2,y-6,5,12,"#ebd29a")
 	_roof(183,123,false)
 	_roof(136,145,true)
 	_roof(247,147,true)
