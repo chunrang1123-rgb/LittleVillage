@@ -67,6 +67,7 @@ func _run() -> void:
 	# Pre-v10 in-flight crops must migrate without inventing care credit or losing progress.
 	var old := saved.duplicate(true)
 	old.erase("crop_care")
+	old.erase("life")
 	old.schema_version = 9
 	check(restored.restore(old) and restored.day == 3 and restored.crop_timers == saved.crop_timers and not restored.crop_care.tracked(0), "v9 migration preserves growth")
 	var pristine := restored.snapshot()

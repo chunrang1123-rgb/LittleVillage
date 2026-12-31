@@ -42,6 +42,8 @@ const Stall = preload("res://scripts/market_stall.gd")
 const WorkTools = preload("res://scripts/work_tools.gd")
 var pack: Pack
 var stall: Stall
+const SkillsView=preload("res://scripts/skills_view.gd")
+var skills_view: SkillsView
 var guardian_orientation := false
 var regional_mine := false
 var angling_region := false
@@ -171,6 +173,7 @@ func _ready() -> void:
 	_make_hud()
 	_setup_music()
 	_read_preferences()
+	regions.listen(music_enabled and not unfocused)
 	_update_hud()
 	# First-time orientation is modal only in a real interactive window.
 	if DisplayServer.get_name() != "headless" and not "--self-test" in OS.get_cmdline_user_args():
@@ -181,11 +184,13 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		unfocused = true
+		if regions!=null: regions.listen(false)
 		if porch != null and porch.visible: porch.set_listening(false)
 		if outing != null and outing.visible: outing.set_listening(false)
 		move_velocity = Vector2.ZERO
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		unfocused = false
+		if regions!=null: regions.listen(music_enabled)
 		if porch != null and porch.visible: porch.set_listening(music_enabled)
 		if outing != null and outing.visible: outing.set_listening(music_enabled)
 
@@ -196,7 +201,7 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
-	if pack.visible or stall.visible: return
+	if pack.visible or stall.visible or skills_view.visible: return
 	if outing.visible:
 		if not outing.preview: _advance_clock(delta)
 		if outing.visible: outing.advance(delta)
@@ -227,7 +232,7 @@ func _physics_process(delta: float) -> void:
 		move_velocity = Vector2.ZERO
 		impact.advance(delta)
 		camera.offset = Vector2.ZERO
-		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible)
+		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible)
 		return
 	toolbelt_view.show()
 	var direction := Vector2(
@@ -304,12 +309,12 @@ func _take_rest() -> void:
 		if regions.visible: regions.message = result
 
 func _modal_open() -> bool:
-	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible
+	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
-	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible:
+	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
 		return
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -420,6 +425,7 @@ func _toggle_gentle() -> void:
 
 func _toggle_music() -> void:
 	music_enabled = not music_enabled
+	regions.listen(music_enabled and not unfocused)
 	if music != null:
 		music.stream_paused = not music_enabled
 	book.set_music_enabled(music_enabled)
@@ -462,7 +468,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible:
+	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
 		return
 	if key == KEY_F1:
 		guide_panel.visible = not guide_panel.visible
@@ -471,6 +477,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if guide_panel.visible:
 		return
 	match key:
+		KEY_O:
+			_open_skills()
 		KEY_I:
 			move_velocity=Vector2.ZERO
 			walking=false
@@ -726,6 +734,11 @@ func _work_message(result: String, before: Dictionary, target: int, tool: String
 			suffix = " · 숙련도 +%d" % gained
 			if state.progress.level(skill) > old_level:
 				suffix += " / Lv.%d 달성!" % state.progress.level(skill)
+	if before.get("life",{})!=after.get("life",{}) and not skill.is_empty():
+		var old_count:=int(before.get("life",{}).get("practice",{}).get(skill,0))
+		var new_count:=int(after.get("life",{}).get("practice",{}).get(skill,0))
+		if new_count>=4 and old_count/4<new_count/4:
+			suffix=" · %s +1  [O]" % GameState.LifeSkills.INFO[skill].title
 	var already_korean := false
 	for i in range(result.length()):
 		var cp := result.unicode_at(i)
@@ -823,6 +836,27 @@ func _interact() -> void:
 		_open_house(house)
 		return
 	_apply_work(target, WorkTools.recommended(state,target), true)
+
+func _open_skills() -> void:
+	if skills_view.visible or stall.visible: return
+	if regions.visible:
+		if regions.suspended or not regions._shop.is_empty(): return
+		regions.suspended=true
+	move_velocity=Vector2.ZERO
+	walking=false
+	toolbelt_view.hide()
+	skills_view.open_view(state)
+
+func _skill_message(note:String) -> void:
+	if regions.visible: regions.message=note
+	_notify(note)
+
+func _close_skills() -> void:
+	if regions.visible:
+		regions.suspended=false
+		regions.queue_redraw()
+	else:
+		_housing_closed()
 
 func _open_stall() -> void:
 	if not regions.visible or regions.suspended or regions.id!="village": return
@@ -1216,6 +1250,11 @@ func _make_hud() -> void:
 	root.add_child(stall)
 	stall.closed.connect(_close_stall)
 	stall.changed.connect(_sale_message)
+	skills_view=SkillsView.new()
+	root.add_child(skills_view)
+	skills_view.changed.connect(_skill_message)
+	skills_view.closed.connect(_close_skills)
+	regions.skills_requested.connect(_open_skills)
 
 func _waypoint() -> Vector2:
 	var inside := Courtyard.YARD.has_point(player)
@@ -1292,7 +1331,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
 	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
-	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 / Esc 닫기 · I 가방 · N 나들이 · J 농장 수첩 · 안내 중 시간 정지")
+	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 / Esc 닫기 · I 가방 · O 생활 기술 · N 나들이 · J 수첩 · 안내 중 시간 정지")
 	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
@@ -1341,7 +1380,8 @@ func _update_hud() -> void:
 		date_text += " · " + term_name
 	hud_clock.text = "%s  ·  %s  ·  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text().right(5)]
 	var sun := SeasonalLight.sun_times(state.day)
-	hud_tip.text = "일출 %s   일몰 %s     G 지도" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
+	hud_tip.text = "일출 %s   일몰 %s     O 기술" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
+	if state.life.active!="": hud_tip.text="O  "+str(GameState.LifeSkills.INFO[state.life.active].skill)+" 사용 중     G 지도"
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
 	if state.day%5==0: hud_tip.text="오일장 · 동쪽 마을 좌판 +20%     G 지도"
@@ -1374,7 +1414,7 @@ func _update_hud() -> void:
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
 	var contextual := target >= 0 or not _near_exit().is_empty()
 	hud_action.visible = contextual
-	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · N 나들이 · G 지도 · J 수첩"
+	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · O 기술 · N 나들이 · G 지도 · J 수첩"
 	if _measured_message!=hud_message.text:
 		_measured_message = hud_message.text
 		var pixels := 12

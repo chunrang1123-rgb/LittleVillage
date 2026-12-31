@@ -42,6 +42,17 @@ const Expedition = preload("res://scripts/expedition.gd")
 var mine := Expedition.new()
 const Progress = preload("res://scripts/homestead_progress.gd")
 var progress := Progress.new()
+const LifeSkills = preload("res://scripts/life_skills.gd")
+var life := LifeSkills.new()
+
+func learn_lesson(id:String)->String:
+	return life.lesson(id)
+
+func activate_skill(id:String)->String:
+	return life.toggle(id,progress)
+
+func forage_cost()->int:
+	return life.cost("explore",FORAGE_STAMINA_COST,progress)
 const Vitals = preload("res://scripts/player_vitals.gd")
 var vitals := Vitals.new()
 const EQUIPMENT := {
@@ -240,10 +251,12 @@ func mushroom_action() -> String:
 		if day>MAX_DAY-3: return "표고를 키울 날이 부족합니다."
 		if not _exchange({"wood":2},{}): return "표고 원목을 만들려면 목재 2개가 필요합니다."
 		mushroom_day=day
+		life.record("forest")
 		return "표고 종균을 심었습니다. 사흘 뒤 수확하세요."
 	if day<mushroom_day+3: return "표고버섯 수확까지 %d일" % (mushroom_day+3-day)
 	if not _exchange({},{"shiitake":2}): return "가방에 표고버섯을 담을 자리가 부족합니다."
 	mushroom_day=0
+	life.record("forest")
 	return "표고버섯 2개를 수확했습니다."
 
 func toggle_auto_reap() -> String:
@@ -624,7 +637,7 @@ func _housing_member_indexes(target: int, status: int) -> Array[int]:
 	return result
 
 func _housing_stamina(tool: String, count: int) -> int:
-	return maxi(0,int(WORK_COST[tool])-guardians.work_discount(tool,false,true))*count
+	return life.cost("ranch",int(WORK_COST[tool])-guardians.work_discount(tool,false,true),progress)*count
 
 ## Indexes follow animal_members(), including the original animal at zero.
 func housing_care(target: int, member_index: int) -> String:
@@ -659,6 +672,7 @@ func _housing_feed_members(target: int, hungry: Array[int], individual: bool = f
 	for index in hungry:
 		_housing_set_member(target,index,CowState.PROCESSING,timer)
 	vitals.spend(cost)
+	life.record("ranch",count)
 	if individual:
 		return "%s 먹이 주기 완료 · 사료 %d개 사용 · %s 생산 시작" % [Housing.NAMES[target],feed_count,HOUSING_PRODUCTS[target]]
 	return "%s %d마리 먹이 주기 완료 · 사료 %d개 사용" % [Housing.NAMES[target],count,feed_count]
@@ -683,6 +697,7 @@ func _housing_collect_members(target: int, ready: Array[int], individual: bool =
 		_housing_set_member(target,index,CowState.HUNGRY,0.0)
 	vitals.spend(cost)
 	progress.record("ranch",count)
+	life.record("ranch",count)
 	var note := guardians.record("jujak",day)
 	if individual:
 		return _guardian_note("%s %d개 · 분뇨 %d개 수집" % [HOUSING_PRODUCTS[target],product_count,manure_count],note)
@@ -899,13 +914,14 @@ func fertilize_plot(index: int) -> String:
 		return "Only planted or watered crops can be fertilized."
 	if fertilized[index]:
 		return "This crop is already fertilized."
-	var cost := int(WORK_COST.fertilizer) - guardians.work_discount("fertilizer",true,false)
+	var cost := life.cost("farm",int(WORK_COST.fertilizer) - guardians.work_discount("fertilizer",true,false),progress)
 	if not vitals.can_spend(cost):
 		return "스태미너가 부족합니다."
 	if not remove_item(COMPOST_ID, 1):
 		return "You need 1 compost."
 	fertilized[index] = true
 	vitals.spend(cost)
+	life.record("farm")
 	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + guardians.farming_yield()]
 
 # A detached catalog shared by selective and legacy sell-all transactions.
@@ -1029,10 +1045,18 @@ func use_tool(tool: String, target: int) -> String:
 func perform_action(target: int) -> String:
 	return _perform_action(target, 0)
 
+static func _practice_for(tool:String)->String:
+	match tool:
+		"hoe","seed","water","sickle": return "farm"
+		"feed","collect": return "ranch"
+		"sapling","axe": return "forest"
+	return ""
+
 func work_cost(target: int) -> int:
 	var tool := contextual_tool(target)
 	var discount := tool_grade-1 if tool in ["hoe","sickle","axe"] else 0
-	return maxi(0,int(WORK_COST.get(tool,0)) - discount - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target)))
+	var base := int(WORK_COST.get(tool,0)) - discount - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target))
+	return life.cost(_practice_for(tool),base,progress)
 
 func _guardian_note(message: String, note: String) -> String:
 	return message if note.is_empty() else message+" · "+note
@@ -1043,12 +1067,14 @@ func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
 		return "스태미너가 부족합니다." if vitals.stamina < stamina_cost else "마나가 부족합니다."
 	# Work routines report localized failure strings, so test the authoritative
 	# state instead of text to charge only an actual committed transaction.
-	if stamina_cost == 0 and mana_cost == 0:
+	var practice := _practice_for(contextual_tool(target))
+	if stamina_cost == 0 and mana_cost == 0 and practice.is_empty():
 		return _apply_action(target, bonus)
 	var before := snapshot()
 	var result := _apply_action(target, bonus)
 	if snapshot() != before:
 		vitals.spend(stamina_cost, mana_cost)
+		life.record(practice)
 	return result
 
 func _apply_action(target: int, bonus: int) -> String:
@@ -1361,7 +1387,7 @@ func eat_food(id: String) -> String:
 	var old_health := vitals.health
 	var old_mana := vitals.mana
 	vitals.recover(food.stamina, food.health, food.mana)
-	return "%s 먹기 · 스태미너 +%d / 체력 +%d / 마나 +%d" % [food.label, vitals.stamina-old_stamina, vitals.health-old_health, vitals.mana-old_mana]
+	return "%s 먹기 · 스태미너 +%d / 체력 +%d / 마나 +%d" % [food.label, vitals.stamina-old_stamina, vitals.health-old_health, vitals.mana-old_mana] + life.taste(id)
 
 const HILLSIDE_GOODS := {"Spring":"springbell","Summer":"honeybean","Autumn":"shiitake","Winter":"wood"}
 const HILLSIDE_NAMES := {"springbell":"냉이","honeybean":"풋콩","shiitake":"표고버섯","wood":"마른 장작"}
@@ -1374,10 +1400,12 @@ func hillside_ready() -> bool:
 
 func gather_hillside() -> String:
 	if not hillside_ready(): return "오늘은 이만큼이면 됐다. 내일 다시 들르자."
-	if not vitals.can_spend(FORAGE_STAMINA_COST): return "기력이 모자라요. 잠깐 쉬어 갈까요?"
+	var cost:=forage_cost()
+	if not vitals.can_spend(cost): return "기력이 모자라요. 잠깐 쉬어 갈까요?"
 	var id:=hillside_id()
 	if not add_item(id,1): return "가방에 빈자리가 부족해요."
-	vitals.spend(FORAGE_STAMINA_COST)
+	vitals.spend(cost)
+	life.record("explore")
 	_hillside_day=day
 	return "%s 한 아름을 바구니에 담았다.  ·  %s +1" % [HILLSIDE_NAMES[id],HILLSIDE_NAMES[id]]
 
@@ -1393,12 +1421,14 @@ func forage_available(site: int) -> bool:
 func collect_seed(site: int) -> String:
 	if not forage_available(site):
 		return "지금은 이곳에서 씨앗을 얻을 수 없습니다."
-	if not vitals.can_spend(FORAGE_STAMINA_COST):
+	var cost:=forage_cost()
+	if not vitals.can_spend(cost):
 		return "스태미너가 부족합니다."
 	var crop: Dictionary = CROPS[FORAGE_CROPS[site]]
 	if not add_item(crop.seed, 1):
 		return "씨앗을 더 보관할 수 없습니다."
-	vitals.spend(FORAGE_STAMINA_COST)
+	vitals.spend(cost)
+	life.record("explore")
 	if _forage_day != day:
 		_forage_day = day
 		_forage_claimed.clear()
@@ -1442,6 +1472,7 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if not life.empty(): data["life"]=life.snapshot()
 	if _hillside_day==day: data["hillside_picked"]=true
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
@@ -1595,6 +1626,10 @@ func restore(data: Dictionary) -> bool:
 			return false
 	elif data.has("progress"):
 		return false
+	var next_life := LifeSkills.new()
+	if data.has("life"):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_life.restore(data.life,next_progress):
+			return false
 	var next_seasonal_claim_cycle := -1
 	var next_seasonal_claimed: Array[int] = []
 	if crop_schema:
@@ -1855,6 +1890,7 @@ func restore(data: Dictionary) -> bool:
 	fishing = next_fishing
 	mine = next_mine
 	progress = next_progress
+	life = next_life
 	vitals = next_vitals
 	mine.bind_vitals(vitals)
 	tilled = next_tilled

@@ -186,6 +186,7 @@ func test_schema() -> void:
 	for field in ["progress", "crop_ids", "selected_crop", "seasonal_claims","vitals","tilled","forage_claims"]:
 		v5.erase(field)
 	v5.erase("crop_care")
+	v5.erase("life")
 	v5.erase("kitchen")
 	v5.erase("fishing")
 	v5.schema_version = 5

@@ -171,6 +171,7 @@ func test_migrations_and_validation() -> void:
 	var current := source.snapshot()
 	var v3 := current.duplicate(true)
 	v3.erase("crop_care")
+	v3.erase("life")
 	v3.erase("kitchen")
 	v3.erase("fishing")
 	v3.schema_version = 3
@@ -215,6 +216,7 @@ func test_migrations_and_validation() -> void:
 	var json_data: Dictionary = JSON.parse_string(JSON.stringify(v3))
 	check(migrated.restore(json_data), "v3 JSON migration")
 	var expected := current.duplicate(true)
+	expected.erase("life")
 	expected.vitals = GameState.Vitals.new().snapshot()
 	expected.tilled.fill(true)
 	check(migrated.snapshot() == expected, "full v3 progress preserved during migration")
@@ -256,6 +258,7 @@ func test_migrations_and_validation() -> void:
 	reject(migrated, bad, "missing timer")
 	bad = migrated.snapshot()
 	bad.erase("crop_care")
+	bad.erase("life")
 	bad.erase("kitchen")
 	bad.erase("fishing")
 	bad.schema_version = 2

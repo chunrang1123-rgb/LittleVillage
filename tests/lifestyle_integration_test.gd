@@ -57,6 +57,7 @@ func _run() -> void:
 	DirAccess.remove_absolute(path)
 	var old: Dictionary = before.duplicate(true)
 	old.erase("crop_care")
+	old.erase("life")
 	old.erase("kitchen")
 	old.erase("fishing")
 	old.schema_version = 8

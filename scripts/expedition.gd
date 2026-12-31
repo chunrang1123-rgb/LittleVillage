@@ -117,7 +117,7 @@ func begin(farm) -> void:
 	_enter_floor(0, "S")
 	_ore_amount = ore_yield(farm)
 	exited = false
-	message = "광맥 E 채굴 (스태미나 6) · 표시된 함정은 피하세요."
+	message = "광맥 E 채굴 (스태미나 %d) · 표시된 함정은 피하세요." % farm.life.cost("explore",MINING_STAMINA,farm.progress)
 
 func ore_yield(farm) -> int:
 	return (3 if farm.item_count("prism_pick") > 0 else 2) + farm.progress.yield_bonus("explore")
@@ -185,17 +185,19 @@ func act(farm) -> void:
 				_enter_floor(floor_index + 1, "S")
 				message = "지하 %d층에 도착했습니다." % (floor_index + 1)
 		"C", "I", "Q":
-			if not farm.vitals.can_spend(MINING_STAMINA):
+			var cost:int=farm.life.cost("explore",MINING_STAMINA,farm.progress)
+			if not farm.vitals.can_spend(cost):
 				message = "스태미나가 부족합니다. 농장에서 쉬거나 음식을 드세요."
 				return
 			var product: String = ORE[cell]
 			_ore_amount = ore_yield(farm)
 			if farm._exchange({}, {product: _ore_amount}):
-				farm.vitals.spend(MINING_STAMINA)
+				farm.vitals.spend(cost)
+				farm.life.record("explore")
 				_exhausted.append(_id(pos))
 				var old_level: int = farm.progress.level("explore")
 				farm.progress.record("explore")
-				message = "%s %d개 획득! · 스태미나 -%d · 탐험 숙련도" % [LABEL[cell], _ore_amount, MINING_STAMINA]
+				message = "%s %d개 획득! · 스태미나 -%d · 탐험 숙련도" % [LABEL[cell], _ore_amount, cost]
 				if farm.progress.level("explore") > old_level: message += " Lv.%d 달성!" % farm.progress.level("explore")
 				_ore_amount = ore_yield(farm)
 			else:
