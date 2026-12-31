@@ -280,5 +280,5 @@ func _growth()->void:
 	if focus_class<5: effect=effects[focus_class]+"   +%d"%extra
 	_box(Rect2(296,219,295,31),MINT,JADE)
 	_text(effect,300,239,287,13,PINE,HORIZONTAL_ALIGNMENT_CENTER)
-	_text("경험 60 · 120 · 200에서 전문 효과가 올라요.",297,276,294,11,MUTED)
+	_text("오늘 전체 숙련 %d/3 남음  ·  효과 60 / 120 / 200"%c.daily_left(_farm.day),297,276,294,11,MUTED)
 	_text("↑↓ 또는 1~6   분야 선택     ·     매일 한 분야당 최대 2씩, 100일이면 달인",34,329,572,12,MUTED,HORIZONTAL_ALIGNMENT_CENTER)

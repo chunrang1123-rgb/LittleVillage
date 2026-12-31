@@ -41,18 +41,22 @@ func owned()->int:
 		if row.stage>0: n+=1
 	return n
 
+# Existing titles are retained. The next permit follows the household's
+# number of titles, irrespective of the order in which they were acquired.
+const PERMITS:=[113,169,225,337,449,561]
+const CAPITAL:=[1,1,3,5,8,12]
+
 func limit(day:int)->int:
-	if day>=225: return 6
-	if day>=169: return 2
-	return 1 if day>=113 else 0
+	var count:=0
+	for date in PERMITS:
+		if day>=date:count+=1
+	return count
 
 func next_date()->int:
-	var n:=owned()
-	return 113 if n==0 else (169 if n==1 else 225)
+	return PERMITS[mini(owned(),5)]
 
 func milestone()->String:
-	var n:=owned()
-	return "2년 차 봄" if n==0 else ("2년 차 가을" if n==1 else "3년 차 봄")
+	return ["2년 차 봄","2년 차 가을","3년 차 봄","4년 차 봄","5년 차 봄","6년 차 봄"][mini(owned(),5)]
 
 const BAD_SITE := "일할 곳을 다시 골라 주세요."
 var _sites := {}
@@ -73,6 +77,12 @@ func advance(minutes:float) -> void:
 			# Each tick is measured in game minutes, including the night skip.
 			state.timer=maxf(0.0,state.timer-minutes)
 			if state.timer<0.000001: state.timer=0.0
+
+func mentors()->int:
+	var n:=0
+	for site in _sites.values():
+		if site.shifts>=3:n+=1
+	return n
 
 func stage(index:int) -> int:
 	if index<0 or index>=SITES.size(): return 0
@@ -96,13 +106,15 @@ func _offer(farm,index:int) -> Dictionary:
 	var processing:bool=job.timer>0.0
 	var left:=ceili(job.timer) if processing else 0
 	var tasks:Array=site.tasks[job.shifts%2]
-	var price:int=site.price if shift else (UPGRADE_PRICE[stage] if stage<3 else 0)
+	var price:int=site.price*CAPITAL[mini(owned(),5)] if shift else (UPGRADE_PRICE[stage] if stage<3 else 0)
 	var next:String=site.buildings[stage] if stage<3 else ""
 	# A crate packed in spring keeps spring's contents and value through summer.
 	var season:int=job.season if in_use else farm._season_index()
 	var item:String=site.get("input",PRODUCE[season])
 	var name:String=site.label if site.has("label") else farm.CROPS[item].label
 	var amount:int=QUANTITY[maxi(1,stage)]*(2 if site.id=="forest" else 1)
+	# The free daily patch is a supplement to a sown field.
+	if land and stage==3:amount=4
 	var unit:int=farm.CROPS[item].price if farm.CROPS.has(item) else farm.sale_prices()[item]
 	var duration:int=0 if land else MINUTES[maxi(1,stage)]
 	var payout:=0 if land else roundi(amount*unit*PRICE_PERCENT[maxi(1,stage)]/100.0)
@@ -118,6 +130,7 @@ func _offer(farm,index:int) -> Dictionary:
 	}
 	if shift:
 		row.description="인수하면 %s 운영" % next
+		if owned()>=2:row.description="%d번째 일터 · 인수비 %d배" % [owned()+1,CAPITAL[owned()]]
 		row.status="오늘 일손 마침" if worked else ("일 배우기 완료" if job.shifts>=SHIFT_LIMIT else "일 배우기 %d/8" % job.shifts)
 		row.action="일손 돕기"
 		row.recipe="%s → %s" % tasks

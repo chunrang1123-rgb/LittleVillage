@@ -57,11 +57,30 @@ const CONFESSION := 40
 const ENGAGEMENT := 80
 const STORY_NEED := [20,60]
 const MIN_DATES := 3
-const COURTSHIP := 14
-const FIRST_CHILD := 14
-const SIBLING_GAP := 28
+const COURTSHIP := 56
+const FIRST_CHILD := 28
+const SIBLING_GAP := 84
+# Older diaries legitimately contain early engagements and siblings.
+# Enforce the longer pace only when initiating a new action.
+const LEGACY_COURTSHIP := 14
+const LEGACY_FIRST_CHILD := 14
+const LEGACY_SIBLING_GAP := 28
 const TODDLER := 14
 const OLDER := 28
+const HOME_LINES := [
+	["아이들이 그린 마을 지도에 우리 밭이 제일 크게 나왔어요.", "빈 공책 한 권을 찾아냈어요. 올해 첫 꽃이 핀 날부터 적어 봐요."],
+	["오늘은 손인형 토끼가 제 목소리로 재채기를 했어요. 다들 한참 웃었죠.", "작아진 양말 한 짝만 줘 봐요. 토끼한테 친구를 만들어 주게요."],
+	["면사무소 옛 사진첩에서 우리 집을 찾았어요. 저 감나무가 내 키만 했네요.", "다음 장날엔 같은 골목을 다시 찍어 봐요. 달라진 간판을 찾아보게요."],
+	["첫 왕진을 갔던 집 송아지가 벌써 어미 소가 됐대요.", "오늘은 녹음기에 우리 집 소리를 담아 볼래요. 마룻장 삐걱대는 소리까지요."],
+	["숲길에서 주운 잎을 창가에 붙였어요. 햇살이 비치면 잎맥이 환해져요.", "산새가 딱 두 번 울면 한번 따라 해 봐요. 가끔 대답도 해 준다니까요."],
+	["반죽이 부푸는 동안 둘이 먹을 빵에만 깨를 듬뿍 뿌렸어요.", "내일은 빵 한쪽에 당신 손도장도 찍어 볼까요? 구우면 얼마나 커지나 보게요."]
+]
+const TABLE_LINES := [
+	["달래장을 좀 만들까요? 따뜻한 밥에 참기름 한 방울이면 돼요.", "오늘은 쑥버무리 생각이 나네요. 시루에서 김이 오르면 봄 같잖아요."],
+	["오이냉국에 얼음 띄우는 소리만 들어도 시원해요.", "옥수수 삶는 냄새가 골목 가득해요. 우리도 한 솥 찔까요?"],
+	["가을무 끝을 한 조각 잘랐는데 배처럼 달아요. 저녁은 무밥 어때요?", "묵은 쌀은 잠깐 두고 오늘은 햅쌀로 밥을 지어 봐요."],
+	["아랫목에 고구마를 뒀어요. 식기 전에 반씩 나눠 먹어요.", "뜨끈한 감자옹심이 한 그릇이면 손끝까지 녹겠어요."]
+]
 var partner := -1
 var spouse := -1
 var dating_day := 0
@@ -176,7 +195,7 @@ func reason(farm, i:int, action:String, arg:String="") -> String:
 			if points(i)<ENGAGEMENT: return "호감도 %d가 필요해요."%ENGAGEMENT
 			if bond.stories<2: return "두 번째 추억도 함께 만들어요."
 			if dates(i)<MIN_DATES: return "데이트를 %d번 더 해요."%(MIN_DATES-dates(i))
-			if today<dating_day+COURTSHIP: return "청혼까지 %d일 더 만나 봐요."%(dating_day+COURTSHIP-today)
+			if today<dating_day+COURTSHIP: return "교제 %d일 뒤 청혼할 수 있어요. %d일 남았어요."%[COURTSHIP,dating_day+COURTSHIP-today]
 		"wedding":
 			if proposed!=i: return "먼저 청혼해 주세요."
 			if today<=proposal_day: return "혼례는 내일부터 올릴 수 있어요."
@@ -187,7 +206,9 @@ func reason(farm, i:int, action:String, arg:String="") -> String:
 			if action=="help_farm": return _help_reason(farm,arg)
 			if children.size()>=2: return "우리 집에 아이가 둘 있어요."
 			var from_day:int=married_day+FIRST_CHILD if children.is_empty() else children[0].born+SIBLING_GAP
-			if today<from_day: return "%d일 뒤에 다시 이야기해요."%(from_day-today)
+			if today<from_day:
+				var rule := "혼례 %d일 뒤부터 첫째"%FIRST_CHILD if children.is_empty() else "첫째를 맞고 %d일 뒤부터 둘째"%SIBLING_GAP
+				return "%s를 맞아요. %d일 남았어요."%[rule,from_day-today]
 			if arg not in CHILD_NAMES: return "아이 이름을 골라 주세요."
 			if not children.is_empty() and children[0].name==arg: return "첫째와 다른 이름을 골라 주세요."
 		_: return "할 일을 다시 골라 주세요."
@@ -202,6 +223,9 @@ func talk(farm,i:int) -> String:
 	if row.talks==1: return PEOPLE[i].hello
 	if spouse==i:
 		if (farm.day-married_day)%farm.DAYS_PER_YEAR==0 and farm.day>married_day:
+			for kid in children:
+				if farm.day>kid.born and (farm.day-kid.born)%farm.DAYS_PER_YEAR==0:
+					return "오늘은 우리 결혼기념일이자 %s 생일이에요. 가족사진을 찍을까요?"%kid.name
 			return "오늘이 우리 결혼기념일이에요. 처음 손잡고 걸었던 그 길로 가 봐요."
 		for kid in children:
 			var age:int=farm.day-kid.born
@@ -211,12 +235,39 @@ func talk(farm,i:int) -> String:
 				return "%s, 첫걸음을 뗐어요! 둘이서 손을 잡아 주고 마당을 한 바퀴 돌아요."%kid.name
 			if age==OLDER:
 				return "%s, 이제 혼자 물뿌리개를 들겠대요. 함께 물 줄 때 한 줄을 맡겨 볼까요?"%kid.name
-		if not children.is_empty() and row.talks%3==0:
-			match child_stage(farm,0):
+		# Rotate daily details by conversation count, even on a weekly visit.
+		# Only calendar milestones above interrupt the rotation.
+		var week: int = row.talks / 7
+		var topic: int = row.talks % 7
+		var season: int = farm._season_index()
+		if not children.is_empty() and topic==0:
+			var kid := week % children.size()
+			match child_stage(farm,kid):
 				"아기": return "아기가 당신 발소리만 들리면 눈을 반짝여요. 같이 자장가를 불러 줄까요?"
 				"유아": return "작은 장화를 샀어요. 두 발로 뒤뚱뒤뚱 걸어서 마당을 한 바퀴 돌았대요."
-				"어린이": return "아이들이 밭에 꽂을 이름표를 만들었어요." if children.size()>1 and helpers(farm)>1 else "작은 물뿌리개를 따로 뒀어요. 직접 물을 주고 싶대요."
-		if row.talks%2==0: return PEOPLE[i].vow
+				"어린이":
+					var note: String = ["밭에 꽂을 이름표를 쓰고 있네요.", "키만 한 빗자루로 마당을 쓸었대요.", "동글동글한 돌로 우리 집 모양을 만들었어요."][week%3]
+					return "%s 좀 봐요. %s" % [children[kid].name, note]
+		match topic:
+			1: return PEOPLE[i].seasons[season]
+			2: return HOME_LINES[i][week%2]
+			3:
+				match farm.weather_name():
+					"Rain": return "빗소리가 제법 굵어졌어요. 장독 뚜껑을 같이 살펴볼까요?"
+					"Snow": return "눈 덮인 마당에 작은 발자국이 있어요. 밤새 누가 다녀갔을까요?"
+					"Wind": return "바람에 처마 밑 풍경이 울어요. 창을 조금만 열어 둘게요."
+					_: return "해가 잘 드는 자리에 방석을 내다 놨어요. 잠깐만 앉았다 가요."
+			4: return TABLE_LINES[season][week%2]
+			5:
+				if farm.companion.kind=="cat":
+					return ["토요일엔 고양이랑 산책해요. 풀숲에 숨은 것도 곧잘 찾더라고요.", "고양이가 바구니를 차지하고 깜빡 잠들었네요. 발끝이 꼬물거려요."][week%2]
+				if farm.companion.kind=="dog":
+					return ["진돗개가 새벽부터 울타리를 돌고 왔어요. 코끝에 흙 좀 봐요.", "진돗개한테 내 장갑 한 짝을 맡겼더니 신발 옆에 가지런히 뒀네요."][week%2]
+				return "오래간만에 둘이서 논둑을 한 바퀴 돌아볼까요?"
+			6:
+				if week%4==0: return PEOPLE[i].vow
+				return ["장날에 살 걸 종이에 적어 뒀어요. 더 필요한 건 없어요?", "다음에 읍내 나가면 가족사진을 한 장 뽑아 와요.", "오늘은 제가 설거지할게요. 당신은 따뜻한 차 한 잔 어때요?"][week%4-1]
+		return "장독대 옆에 풀 한 포기를 남겨 뒀어요. 무슨 꽃이 필지 궁금해서요."
 	if row.talks%2==0: return PEOPLE[i].seasons[farm._season_index()]
 	if proposed==i: return "우리 혼례 날은 둘이 골라요. 손잡고 마주 서면 그걸로 충분해요."
 	if farm.weather_name()=="Snow": return "눈 쌓인 비탈이 미끄러워요. 큰길까지 같이 걸을까요?"
@@ -296,6 +347,9 @@ func welcome(farm,child_name:String) -> String:
 	children.append({"name":child_name,"born":farm.day})
 	return "둘이 정한 이름을 불렀다. %s, 우리 집에 와 줘서 고마워. 작은 손이 내 손가락을 꼭 쥐었다."%child_name
 
+func cat_forages(farm) -> bool:
+	return farm.companion.kind=="cat" and farm.day%7==6 and farm.item_count(farm.hillside_id())<=farm.MAX_ITEM_COUNT-2
+
 func help_farm(farm,kind:String) -> String:
 	var no:=reason(farm,spouse,"help_farm",kind)
 	if no!="": return no
@@ -323,10 +377,14 @@ func help_farm(farm,kind:String) -> String:
 			result="%s 기력 +%d · 마나 +%d"%[scene,farm.vitals.stamina-before_stamina,farm.vitals.mana-before_mana]
 		"forage":
 			var item:String=farm.hillside_id()
-			if not farm.add_item(item,1): return "가방에 빈자리를 만들어 주세요."
+			var bonus:=cat_forages(farm)
+			if not farm.add_item(item,2 if bonus else 1): return "가방에 빈자리를 만들어 주세요."
 			var scene:="둘이 농장 둘레를 천천히 걸었다."
 			if count>0: scene="아이 손에 들린 바구니에 제철 선물을 담았다." if count==1 else "두 아이가 농장 둘레에서 바구니를 함께 들었다."
-			result="%s %s +1"%[scene,farm.HILLSIDE_NAMES[item]]
+			if bonus:
+				result="%s 고양이가 풀숲에서 하나 더 찾아냈다! %s +2"%[scene,farm.HILLSIDE_NAMES[item]]
+			else:
+				result="%s %s +1"%[scene,farm.HILLSIDE_NAMES[item]]
 	help_day=farm.day
 	help_kind=kind
 	return result
@@ -389,19 +447,19 @@ func restore(data:Variant,day:int) -> bool:
 		if data.dates>0 and bond.date<data.dating_day+data.dates: return false
 		if bond.dates>data.dates and data.parted==0: return false
 		if data.proposal_day!=0:
-			if data.proposal_day<data.dating_day+COURTSHIP or _points(bond)<ENGAGEMENT or bond.stories!=2 or data.dates<MIN_DATES: return false
+			if data.proposal_day<data.dating_day+LEGACY_COURTSHIP or _points(bond)<ENGAGEMENT or bond.stories!=2 or data.dates<MIN_DATES: return false
 			if data.dates==MIN_DATES and bond.date>data.proposal_day: return false
 	if married==-1:
 		if data.help_day!=0 or not data.children.is_empty(): return false
 	elif data.proposal_day==0 or data.married_day<=data.proposal_day or (data.help_day!=0 and data.help_day<data.married_day):
 		return false
 	var kids:Array[Dictionary]=[]
-	var earliest:=int(data.married_day)+FIRST_CHILD
+	var earliest:=int(data.married_day)+LEGACY_FIRST_CHILD
 	for kid in data.children:
 		if not kid is Dictionary or kid.size()!=2 or not kid.get("name") is String or kid.name not in CHILD_NAMES: return false
 		if not _whole(kid.get("born"),earliest,day) or (not kids.is_empty() and kid.name==kids[0].name): return false
 		kids.append({"name":kid.name,"born":int(kid.born)})
-		earliest=int(kid.born)+SIBLING_GAP
+		earliest=int(kid.born)+LEGACY_SIBLING_GAP
 	_bonds=rows
 	partner=love
 	spouse=married

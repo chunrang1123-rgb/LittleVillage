@@ -317,12 +317,15 @@ var _foliage_cache: Dictionary = {}
 var _grove_cache: Dictionary = {}
 
 
+const CouncilStreet=preload("res://scripts/council_street.gd")
+var council_view:=preload("res://scripts/council_view.gd").new()
+
 func _init() -> void:
 	add_child(sound)
 	add_child(road_sounds)
 	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -334,7 +337,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -426,7 +429,7 @@ func close_region() -> void:
 	voyage.clear()
 	wild.reset("")
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view]: modal.close_view()
 	sound.reset()
 	road_sounds.reset()
 	pause_seat.reset()
@@ -755,6 +758,12 @@ func _input(event: InputEvent) -> void:
 				pause_seat.get_up(self)
 				if key==KEY_ESCAPE:return
 		if key!=KEY_E and _outings(key):return
+		if key==KEY_F4 and id=="village" and _shop.is_empty():
+			suspended=true
+			_keys.clear()
+			walking=false
+			council_view.open_view(_farm)
+			return
 		if key==KEY_F2 and id=="village" and _shop.is_empty():
 			heart_requested.emit(_nearest_heart())
 			return
@@ -942,6 +951,11 @@ func residents() -> Array:
 	_visitors=[]
 	if id=="village":
 		_visitors=district.residents(_farm)
+		if _farm.council.chief(_farm.day):
+			for person in _visitors:
+				if person.id=="village":
+					person.name="전임 이장님"
+					person.line="이장님, 오래갈 사업은 주민들 얘기부터 들어 봐요."
 		_visitors.append_array(CivicWalks.people(_farm))
 		_visitors.append_array(hearts.people(_farm))
 	elif NPC.has(id):
@@ -1052,6 +1066,8 @@ func _talk(who:Dictionary) -> void:
 			line=NPC_SEASON_LINES.get(_farm.season_name(),{}).get(id,first)
 		elif id=="village" and not _completed_village_orders().is_empty() or _farm.minute_of_day<361 or message.begins_with(who.name+" · "):
 			line=first
+	if id=="village" and _farm.council.greet(str(who.id),_farm.day):
+		line+="  ·  이제 가까운 이웃이에요!"
 	_say(who,"%s · %s" % [who.name,line])
 
 func _greet_goblin()->void:
@@ -1081,12 +1097,14 @@ func _village_note() -> String:
 	if field!="": return "T  함께하기    ·    %s" % VillageDay.MOMENTS[field][0]
 	if message!="" and (not message.ends_with("에 도착했습니다.") or _clock-_arrived_at<3.0): return message
 	var m:int=_farm.minute_of_day
+	if _farm.day>=113 and m>=540 and m<1080 and avatar.distance_to(Vector2(817,-337))<130:
+		return "F4  마을 회관  ·  "+_farm.council.rank(_farm.day)+"  ·  봉사와 마을 사업"
 	if m<360: return "골목 끝 마지막 집도 불을 껐다."
 	if m>=1300: return "개울 건너까지 포장마차의 불빛이 비친다."
 	if avatar.x>1260 and m>=900: return "해 질 녘이면 개울가 포장마차가 자리를 편다."
 	if m>=1110: return "저녁 짓는 냄새가 골목으로 흘러나온다."
 	if m>=710 and m<750: return "정자에서 순덕 어르신이 새참 보자기를 푼다."
-	if m>=468 and m<477: return "집배원 현우가 이장님에게 편지를 건넨다."
+	if m>=468 and m<477: return "집배원 현우가 회관에 편지를 두고 간다."
 	if market_day() and m>=410 and m<1060: return "오늘은 장날. 좌판 사이로 이웃들의 안부가 오간다."
 	match _farm.weather_name():
 		"Rain": return "빗물이 처마를 타고 장독 뚜껑 위로 떨어진다."
@@ -1127,6 +1145,8 @@ func _completed_village_orders() -> Array[int]:
 	return completed
 
 func _chief_line() -> String:
+	if _farm.council.chief(_farm.day):return "이장님, 주민들이 기다리는 사업부터 살펴봐요. [F4]"
+	if _farm.day>=113 and not _farm.council.joined:return "청년회 일손이 필요해요. 아침 아홉 시에 회관에서 봐요. [F4]"
 	var completed := _completed_village_orders()
 	if completed.is_empty():
 		return NPC.village[2]
@@ -1229,6 +1249,7 @@ func _outdoor_hint() -> String:
 		if _near(voyage.ROCKS): return "E 갯바위 낚시  ·  흘림, 원투, 루어로 돌돔을 노려보세요."
 	var office:=_office()
 	if office>=0:
+		if office==0 and _farm.day>=113:return "E  면사무소   ·   F4  청년회와 마을 사업   ·   T  주민 대화"
 		var status:Dictionary=_farm.civic.status(_farm,office)
 		var visitor:=_nearest()
 		if visitor.has("heart_index"): return "E  %s · %s    T  %s 씨와 이야기"%[District.OFFICES[office],status.hours,visitor.name]
@@ -1281,6 +1302,7 @@ func _outdoor_hint() -> String:
 	if near_person!="": return "E  대화 · "+near_person
 	if wild.available(self): return "%s  ·  K 무기 교체  ·  %s 곁에서 Space 공격 (선택)  ·  Esc 귀가"%[_farm.Arms.NAMES[_farm.weapon],wild.TITLE[wild.index]]
 	if _upland: return "동쪽 길 · E 채집  ·  K 무기 교체  ·  휠 시야  ·  Esc 귀가"
+	if id=="village" and _farm.day>=113:return "M 지도 · F4 청년회 · F2 인연 · E 대화 / 장보기 · Q 배우기 · Esc 귀가"
 	if id=="village": return "M 지도   ·   F2 인연 수첩   ·   E 대화 / 장보기   ·   Q 배우기   ·   O 생활 기술   ·   Esc 귀가"
 	if id=="westfield": return "M 일터 지도   ·   E 일손 돕기 / 인수   ·   O 생활 기술   ·   Esc 귀가"
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
@@ -1856,6 +1878,7 @@ func _draw() -> void:
 			_box(Rect2(873,266,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
 			_r(Rect2(879,283,46,10),"#806747")
 		_draw_village_supplies()
+		CouncilStreet.draw(self,_farm.council.levels)
 	if id=="range":
 		_ellipse_shadow(MINE,64,14)
 		if not _object(11,MINE+Vector2(0,2),Vector2(63,70)):
@@ -1918,6 +1941,7 @@ func _draw() -> void:
 	scene_transform(-origin)
 	if _extended:
 		scenery.lights(self,darkness,jobs)
+	if id=="village" and _farm.day>=113:CouncilStreet.office(self)
 	_town_labels()
 	if _extended or _upland:
 		draw_set_transform(Vector2.ZERO)

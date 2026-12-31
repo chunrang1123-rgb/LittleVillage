@@ -126,7 +126,7 @@ func run()->void:
 	enter("reservoir")
 	check(d.visible,"next morning reopens")
 	tap(KEY_ESCAPE)
-	for i in 100:
+	for i in 150:
 		f.day+=1
 		f.train_class("water",2)
 		f.train_class("hunt",2)

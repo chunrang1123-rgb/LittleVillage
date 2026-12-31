@@ -75,6 +75,8 @@ const FamilyLife=preload("res://scripts/family_life.gd")
 var family:=FamilyLife.new()
 const NeighborJobs=preload("res://scripts/neighbor_jobs.gd")
 var jobs:=NeighborJobs.new()
+const Council=preload("res://scripts/council.gd")
+var council:=Council.new()
 const Travel=preload("res://scripts/local_travel.gd")
 var travel:=Travel.new()
 
@@ -91,7 +93,7 @@ func activate_skill(id:String)->String:
 	return life.toggle(id,progress)
 
 func forage_cost()->int:
-	return life.cost("explore",FORAGE_STAMINA_COST,progress)
+	return maxi(0,life.cost("explore",FORAGE_STAMINA_COST,progress)-council.levels[3])
 const Vitals = preload("res://scripts/player_vitals.gd")
 var vitals := Vitals.new()
 const EQUIPMENT := {
@@ -1054,6 +1056,9 @@ func sale_prices() -> Dictionary:
 		prices[id] = StreamFishing.FISH[id].price
 	return prices
 
+func mountain_goods()->Array:
+	return [TrailFood.BASIC[_season_index()],TrailFood.RARE[_season_index()]]
+
 func stall_prices() -> Dictionary:
 	if day%5!=0: return {}
 	var base := sale_prices()
@@ -1061,7 +1066,12 @@ func stall_prices() -> Dictionary:
 	var eligible := CROPS.keys()+SPECIAL_CROPS.keys()+[MILK_ID,"shiitake"]
 	if frontier:eligible.append_array(FRUIT_PRICES.keys())
 	for spec in LIVESTOCK.values(): eligible.append(spec.product)
-	for id in eligible: prices[id] = roundi(int(base[id])*1.20)
+	var hills:=mountain_goods()
+	eligible.append_array(TrailFood.BASIC)
+	eligible.append_array(TrailFood.RARE)
+	for id in eligible:
+		var percent:int=120+3*council.levels[1]+(10 if id in hills else 0)
+		prices[id]=roundi(int(base[id])*percent/100.0)
 	return prices
 
 func stall_sell(id: String, qty: int) -> String:
@@ -1371,15 +1381,16 @@ func _advance_production(delta: float) -> void:
 				entry.state = CowState.READY
 
 func _rain_on_day_change(previous_day: int) -> void:
-	# Only water on reaching a new rainy day. Existing production has already
-	# advanced, so a dry crop just watered here receives no retroactive growth.
-	if day == previous_day or (weather_name() != "Rain" and item_count("irrigator") == 0):
-		return
+	# Apply today's water after advancing yesterday's growth.
+	if day==previous_day:return
+	var capacity:=PLOT_COUNT if weather_name()=="Rain" or item_count("irrigator") else council.levels[0]*2
 	for i in range(PLOT_COUNT):
-		if crop_states[i] == CropState.PLANTED:
+		if capacity<=0:break
+		if crop_states[i]==CropState.PLANTED:
 			_initial_water(i)
-		elif crop_states[i] == CropState.WATERED:
-			crop_care.water(i, day)
+			capacity-=1
+		elif crop_states[i]==CropState.WATERED and crop_care.water(i,day):
+			capacity-=1
 
 # Day counter is a 06:00-to-06:00 lifestyle day; after midnight we
 # deliberately keep that day until sleep. 02:00 forces a 4-hour sleep.
@@ -1657,6 +1668,7 @@ func snapshot() -> Dictionary:
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
 	if mushroom_day>0: data["mushroom_day"]=mushroom_day
+	if not council.empty():data["council"]=council.snapshot()
 	if snowman_stage > 0 and weather_name()=="Snow": data["snowman_stage"] = snowman_stage
 	if home_level > 1:
 		data["home_level"] = home_level
@@ -1784,6 +1796,8 @@ func restore(data: Dictionary) -> bool:
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
 	var next_travel:=Travel.new()
 	if data.has("travel") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_travel.restore(data.travel,int(data.day))): return false
+	var next_council:=Council.new()
+	if data.has("council") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_council.restore(data.council,int(data.day))):return false
 	var next_jobs:=NeighborJobs.new()
 	if data.has("jobs") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_jobs.restore(data.jobs,int(data.day))): return false
 	var next_family:=FamilyLife.new()
@@ -2134,6 +2148,7 @@ func restore(data: Dictionary) -> bool:
 	goblin=next_goblin
 	family=next_family
 	jobs=next_jobs
+	council=next_council
 	travel=next_travel
 	civic=next_civic
 	career=next_career

@@ -374,9 +374,9 @@ func _draw_field()->void:
 	if field_confirm!="":
 		var sale:bool=field_confirm=="ship"
 		_box(Rect2(270,77,319,162),IVORY,RIM)
-		_text("기업농 일괄 납품" if sale else "큰밭 종자 구입과 파종",282,102,287,15)
+		_text("기업농 일괄 납품" if sale else "큰밭 종자와 공동 농기계",282,102,287,15)
 		_text("%s %d개 → %s"%[r.label,r["yield"],shop_view._won(r.delivery)] if sale else title+"  ·  "+shop_view._won(r.cost),282,131,290,14,BROWN)
-		_text("수확과 동시에 판매합니다." if sale else "종자값을 내고 7일간 재배해요.",282,156,290,12)
+		_text("수확과 동시에 판매합니다." if sale else "종자 %d원 + 농기계 임대 %d원"%[r.seeds,r.rent],282,156,290,12)
 		_text("작업 기력 %d"%r.energy,282,181,290,12,MUTED)
 		_button(ACCEPT,"Enter   확정",BROWN)
 		_button(CANCEL,"Esc   취소",GREEN)
@@ -384,7 +384,7 @@ func _draw_field()->void:
 		_box(Rect2(270,77,319,156),IVORY,RIM)
 		_text(title,282,100,145,15,GREEN)
 		_text(line,425,99,150,12,BROWN,HORIZONTAL_ALIGNMENT_RIGHT)
-		_text("종자값 %s   ·   재배 7일   ·   이번 작업 기력 %d"%[shop_view._won(r.cost),r.energy],282,124,295,12)
+		_text("파종비 %s   ·   재배 7일   ·   작업 기력 %d"%[shop_view._won(r.cost),r.energy],282,124,295,12)
 		_text("돌봄 %d/2   ·   예상 수확 %d개   ·   누적 %d번"%[r.care,r["yield"],f.cycles],282,147,295,12)
 		for i in 7:
 			_box(Rect2(283+i*42,159,38,8),CLOVER if i<7-r.remaining else LOCK,RIM,3)
@@ -393,6 +393,7 @@ func _draw_field()->void:
 		_button(ACTION,"Space    "+r.action,GREEN,r.reason=="")
 		_button(UPGRADE,"F   납품 "+shop_view._won(r.delivery) if r.can_ship else "기업농부터 일괄 납품",BROWN,r.can_ship and r.reason=="")
 	var note:String=r.reason if r.reason!="" else "다른 날 두 번 돌보면 수확량이 늘어요. 기계화하면 돌봄도 자동화돼요."
-	if r.tier==3: note="아침마다 자동으로 관리해요. 수확하면 가방에 담거나 기본가의 110%로 납품해요."
+	if r.tier==3 and r.reason=="": note="아침마다 자동으로 관리해요. 수확하면 가방에 담거나 기본가의 110%로 납품해요."
+	if r.tier>1 and r.reason=="" and not f.planted():note="종자 %d원 + 농기계 %d원 · 농수로 임대료 할인 %d%%"%[r.seeds,r.rent,10*_farm.council.levels[0]]
 	if _notice!="": note=_notice
 	_text(note,49,318,541,12,GREEN,HORIZONTAL_ALIGNMENT_CENTER)

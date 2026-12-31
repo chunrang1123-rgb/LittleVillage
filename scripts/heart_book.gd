@@ -224,8 +224,13 @@ func _prompt()->String:
 		"gift": return "가방에서 하나를 꺼내 건넵니다. 오늘 줄 선물을 골라요."
 		"gifts": return "좋아하는 선물 세 가지와 내가 가진 수량을 확인해요."
 		"memo","read","photo": return "그날을 다시 떠올려요. 기록은 달라지지 않아요."
-		"help_farm": return {"water":"물이 필요한 밭을 함께 돌봐요. 어린이 한 명마다 한 칸 더 도와요.","rest":"다 같이 쉬며 기력과 마나를 회복해요.","forage":"농장 가장자리에서 제철 채집물을 찾아요."}[cmd[2]]
-		"names","welcome": return "부부가 함께 이름을 정해 아이를 맞아요. 최대 두 명까지 가능해요."
+		"help_farm":
+			if cmd[2]=="forage" and farm.companion.kind=="cat":
+				if kin.cat_forages(farm):
+					return "오늘은 토요일! 고양이가 도와서 제철 채집물을 하나 더 찾아요."
+				return "농장 가장자리에서 제철 채집물을 찾아요. 토요일에는 고양이도 도와줘요."
+			return {"water":"물이 필요한 밭을 함께 돌봐요. 어린이 한 명마다 한 칸 더 도와요.","rest":"다 같이 쉬며 기력과 마나를 회복해요.","forage":"농장 가장자리에서 제철 채집물을 찾아요."}[cmd[2]]
+		"names","welcome": return "혼례 %d일 뒤부터 첫째를, 첫째를 맞고 %d일 뒤부터 둘째를 맞을 수 있어요."%[Family.FIRST_CHILD, Family.SIBLING_GAP]
 		"child","children": return "아이와 눈을 맞춰요. 아기는 14일 뒤 유아, 28일 뒤 어린이로 자라요."
 		"date": return "둘만의 시간을 보내요. 결혼한 뒤에도 함께 걸을 수 있어요."
 		"home": return "우리 집의 일상과 아이들의 성장을 확인해요."
@@ -531,6 +536,8 @@ func _detail()->void:
 			if not _location(who).home: detail="배우자 외출 중   ·   평일 17시 귀가, 주말에는 농장에서 만나요."
 		"person":
 			if not _near(): detail="지금   ·   "+str(_location(who).label)+"    /    "+kin.stage(who)
+			elif kin.partner==who and kin.proposed!=who:
+				detail="교제 %d/%d일   ·   나들이 %d/%d번   ·   추억 %d/2"%[farm.day-kin.dating_day, Family.COURTSHIP,kin.dates(who),Family.MIN_DATES,kin.stories(who)]
 			elif kin.partner==who or kin.spouse==who:
 				detail=kin.stage(who)+"   ·   나들이 %d번   ·   추억 %d / 2"%[kin.dates(who),kin.stories(who)]
 			else: detail=kin.stage(who)+"   ·   "+detail
@@ -546,7 +553,7 @@ func _detail()->void:
 	if page=="memo" and kin.spouse!=who:
 		_text("첫 추억은 호감도 20, 두 번째는 60부터 만들어요.",266,263,328,11,TEA)
 	if page=="children" and kin.children.size()<2:
-		_text("첫째와 28일 차이가 나면 둘째를 맞이할 수 있어요.",266,263,328,11,TEA)
+		_text("첫째를 맞고 %d일 뒤부터 둘째를 맞을 수 있어요."%Family.SIBLING_GAP,266,263,328,11,TEA)
 
 func _question()->void:
 	draw_rect(Rect2(0,0,640,360),Color("#0a211dcc"))

@@ -598,6 +598,12 @@ func _save_morning() -> void:
 		message_time = 7.0
 	if not state.letter.details(state).is_empty():
 		_open_call()
+	if state.day==113:
+		_notify("마을 청년회에서 새 식구를 받아요!  ·  마을 F4  ·  오전 9시~오후 6시")
+		message_time=10.0
+	elif state.council.joined and state.day>=323 and posmod(state.day-1,112) in [98,105] and not state.council.chief(state.day) and state.council.last_vote<state.day-7:
+		_notify("겨울 28일까지 이장 선거가 열려요.  ·  마을 F4에서 지지와 출마 조건 확인")
+		message_time=10.0
 	if state.frontier and state.buildings.visit>0:
 		_notify(GameState.FarmBuildings.VISITS[state.buildings.visit])
 		message_time=9.0
@@ -1452,7 +1458,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
 	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 10분 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
-	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 닫기 · F2 인연과 가족 · I 가방 · O 생활 기술 · N 나들이 · J 수첩")
+	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 닫기 · F2 인연 · 마을 F4 청년회 · I 가방 · O 기술 · N 나들이 · J 수첩")
 	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:

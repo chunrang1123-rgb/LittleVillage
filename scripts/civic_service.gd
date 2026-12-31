@@ -88,7 +88,7 @@ func _offer(farm,i:int,delivery:bool)->Dictionary:
 			o.action="교육 받기" if fire else "순찰 돕기"
 			if used: reason="오늘은 고생하셨어요. 내일 또 봬요."
 			elif farm.career.xp(job)>=farm.career.MASTERY: reason="이미 이 분야의 달인이에요."
-			elif farm.career.today(job,farm.day)>=farm.career.DAILY: reason="오늘의 숙련 한도에 도달했어요."
+			elif farm.career.daily_left(farm.day)==0 or farm.career.today(job,farm.day)>=farm.career.DAILY: reason="오늘의 숙련 한도에 도달했어요."
 			elif not farm.vitals.can_spend(SERVICE_COST): reason="기력이 %d 필요해요. 쉬었다 오세요."%SERVICE_COST
 		5:
 			var fee:=_fee(farm)

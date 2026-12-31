@@ -178,7 +178,7 @@ func _gear(c)->void:
 			action="완료" if grade==3 else "%d원"%Waters.UPGRADE[grade-1]
 		elif i==3:
 			detail="고급 미끼 3개  ·  루어에는 유인제 사용"
-			action="180원"
+			action="%d원"%Waters.BAIT_PRICE
 		else:
 			detail="기본 무제한  ·  고급 %d개 남음"%w.bait
 			action="고급 사용 중" if w.use_bait else "기본 사용 중"

@@ -68,12 +68,14 @@ func marry(i:int)->Farm:
 	f.propose(farm,i)
 	check(before==farm.snapshot(),"max gift, early proposal and no sudden marriage")
 	reload_row(farm,"dating")
-	farm.day=22
+	farm.day=63
+	check("1일 남았어요" in f.reason(farm,i,"propose"), "full 56 days of courtship")
+	farm.day=64
 	f.propose(farm,i)
 	check(f.proposed==i and f.stage(i)=="약혼" and f.spouse==-1,"proposal")
 	check(f.reason(farm,i,"wedding")!="","ceremony must be separate")
 	reload_row(farm,"engaged")
-	farm.day=23
+	farm.day=65
 	check(f.wedding(farm,i)==Family.PEOPLE[i].vow and f.stage(i)=="부부","ceremony")
 	check(f.partner==-1 and f.proposed==-1 and f.spouse==i and f.married_day==farm.day,"spouse")
 	before=farm.snapshot()
@@ -90,6 +92,7 @@ func marry(i:int)->Farm:
 func children_and_help(farm:Farm)->void:
 	var f:=farm.family
 	var i:=f.spouse
+	farm.day=66
 	check(farm.weather_name()=="Rain" and f.reason(farm,i,"help_farm","water")!="","no dry beds")
 	var before:=farm.snapshot()
 	f.help_farm(farm,"water")
@@ -117,21 +120,21 @@ func children_and_help(farm:Farm)->void:
 	var count:=farm.item_count(item)
 	f.help_farm(farm,"forage")
 	check(farm.item_count(item)==count+1 and f.help_kind=="forage" and farm.hillside_ready(),"farm edge basket independent of outing")
-	farm.day=36
+	farm.day=92
 	f.welcome(farm,"하늘")
 	check(f.children.is_empty(),"first child not yet")
-	farm.day=37
+	farm.day=93
 	f.welcome(farm,"")
 	check(f.children.is_empty(),"unknown name blocked")
 	f.welcome(farm,"하늘")
 	check(f.child_stage(farm,0)=="아기" and f.helpers(farm)==0,"baby")
 	reload_row(farm,"baby")
-	farm.day=51
+	farm.day=107
 	check(f.child_stage(farm,0)=="유아" and f.helpers(farm)==0,"toddler")
-	farm.day=64
+	farm.day=176
 	f.welcome(farm,"나래")
 	check(f.children.size()==1,"sibling gap")
-	farm.day=65
+	farm.day=177
 	f.welcome(farm,"하늘")
 	check(f.children.size()==1,"names unique")
 	f.welcome(farm,"나래")
@@ -142,12 +145,12 @@ func children_and_help(farm:Farm)->void:
 	f.help_farm(farm,"rest")
 	check(farm.vitals.stamina==stamina+20 and farm.vitals.mana==mana+5,"older child joins rest")
 	reload_row(farm,"siblings")
-	farm.day=94
+	farm.day=225
 	f.welcome(farm,"마루")
 	check(f.children.size()==2 and f.helpers(farm)==2,"household limit")
 	# Watch both children help an extra row each on a fresh garden.
 	var garden:=Farm.new()
-	garden.day=94
+	garden.day=225
 	check(garden.family.restore(f.snapshot(),garden.day),"family checkpoint")
 	garden.add_item("carrot_seed",1)
 	for j in 5:
@@ -156,6 +159,35 @@ func children_and_help(farm:Farm)->void:
 	var line:=garden.family.help_farm(garden,"water")
 	check(garden.crop_states.count(Farm.CropState.WATERED)==5 and "하늘" in line and "나래" in line,"two children participate")
 	reload_row(garden,"all household work")
+
+func older_family(farm:Farm)->void:
+	# A pre-0.3.5 couple got engaged after 14 days, then had children
+	# 14 and 42 days after the wedding. Both must load with no new fields.
+	var old:=Farm.new()
+	old.day=94
+	var data:=farm.family.snapshot()
+	data.proposal_day=22
+	data.married_day=23
+	data.help_day=0
+	data.help_kind=""
+	data.children=[{"name":"하늘","born":37},{"name":"나래","born":65}]
+	data.bonds[data.spouse].date=23
+	var save:=old.snapshot()
+	save.family=data
+	check(old.restore(save) and old.family.helpers(old)==2, "older siblings preserved")
+	reload_row(old,"legacy family with two children")
+	data.children=[]
+	data.partner=data.spouse
+	data.spouse=-1
+	data.married_day=0
+	data.dates=3
+	data.bonds[data.partner].date=13
+	data.bonds[data.partner].dates=3
+	save.family=data
+	check(old.restore(save) and old.family.proposed==data.partner,"older engagement preserved")
+	old.family.wedding(old,data.partner)
+	check(old.family.spouse==data.partner,"older proposal may proceed")
+	reload_row(old,"legacy engagement to wedding")
 
 func partition()->void:
 	var farm:=Farm.new()
@@ -186,10 +218,10 @@ func corrupt(farm:Farm)->void:
 		damaged.family=bad
 		check(not farm.restore(damaged) and farm.snapshot()==before,"wrong shape")
 	for row in [["partner",1],["spouse",7],["spouse",0.5],["spouse",true],["dates",-1],["dates",999],["parted",8],
-		["proposal_day",10],["dating_day",10],["married_day",22],["help_day",120],["help_kind","xx"],
-		["children",[{"name":"마루","born":24}]],["children",[{"name":"A","born":37}]],
-		["children",[{"name":"마루","born":37},{"name":"마루","born":65}]],["children",[{"name":"마루","born":37},{"name":"나래","born":64}]],
-		["children",[{"name":"마루","born":37},{"name":"나래","born":65},{"name":"하늘","born":93}]]]:
+		["proposal_day",10],["dating_day",51],["married_day",22],["help_day",farm.day+1],["help_kind","xx"],
+		["children",[{"name":"마루","born":24}]],["children",[{"name":"A","born":93}]],
+		["children",[{"name":"마루","born":93},{"name":"마루","born":121}]],["children",[{"name":"마루","born":93},{"name":"나래","born":120}]],
+		["children",[{"name":"마루","born":93},{"name":"나래","born":121},{"name":"하늘","born":149}]]]:
 		var bad:=before.duplicate(true)
 		bad.family[row[0]]=row[1]
 		check(not farm.restore(bad) and farm.snapshot()==before,"invalid field "+str(row))
@@ -211,7 +243,7 @@ func conversation_only()->void:
 		if d<20: farm.sleep_until_morning()
 	f.confess(farm,4)
 	check(f.partner==4 and f.points(4)==40,"friendship grows with conversation alone")
-	for d in range(21,35):
+	for d in range(21,77):
 		farm.sleep_until_morning()
 		f.talk(farm,4)
 		f.date(farm,4)
@@ -220,16 +252,16 @@ func conversation_only()->void:
 	f.propose(farm,4)
 	farm.sleep_until_morning()
 	f.wedding(farm,4)
-	check(f.spouse==4 and f.married_day==35 and farm.coins==initial.coins and farm.snapshot().inventory==initial.inventory,"no gift or fee required")
-	farm.day=49
+	check(f.spouse==4 and f.married_day==77 and farm.coins==initial.coins and farm.snapshot().inventory==initial.inventory,"no gift or fee required")
+	farm.day=105
 	f.welcome(farm,"온유")
-	farm.day=63
+	farm.day=119
 	check("첫걸음" in f.talk(farm,4),"toddler family talk")
-	farm.day=77
+	farm.day=133
 	check("물뿌리개" in f.talk(farm,4),"older child family talk")
-	farm.day=147
+	farm.day=189
 	check("결혼기념일" in f.talk(farm,4),"anniversary")
-	farm.day=161
+	farm.day=217
 	check("생일" in f.talk(farm,4),"birthday")
 	reload_row(farm,"second year household")
 	var item:=farm.hillside_id()
@@ -239,7 +271,7 @@ func conversation_only()->void:
 	check(farm.snapshot()==before,"cannot lose family day when inventory stack is full")
 	farm.remove_item(item,1)
 	f.help_farm(farm,"forage")
-	check(farm.item_count(item)==Farm.MAX_ITEM_COUNT and f.help_day==161,"retry with room")
+	check(farm.item_count(item)==Farm.MAX_ITEM_COUNT and f.help_day==217,"retry with room")
 
 func _initialize()->void:
 	var farm:=Farm.new()
@@ -262,6 +294,7 @@ func _initialize()->void:
 			var food:Dictionary=Farm.CROPS.get(key,Farm.FOODS.get(key,Farm.Kitchen.RECIPES.get(key,{})))
 			check(food.get("label","표고버섯" if key=="shiitake" else "")==p.gifts[slot],"known gift "+key)
 		farm=marry(i)
+	older_family(farm)
 	children_and_help(farm)
 	var path:="user://family_life_%d_%d.json"%[OS.get_process_id(),Time.get_ticks_usec()]
 	check(Store.save_game(farm,Vector2(120,218),path)=="","save")

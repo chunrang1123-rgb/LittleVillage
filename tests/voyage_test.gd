@@ -75,7 +75,7 @@ func run()->void:
 	check(not water._active_pool(farm,"island").has("fish_star"),"rare needs premium bait too")
 	v.click(area,Vector2(128,192))
 	v.click(area,Vector2(128,192))
-	check(water.bait==3 and water.use_bait and farm.coins==520,"bait by click")
+	check(water.bait==3 and water.use_bait and farm.coins==685,"bait by click")
 	check(water._active_pool(farm,"island").has("fish_star"),"premium access")
 	tap(KEY_1)
 	tap(KEY_ENTER)

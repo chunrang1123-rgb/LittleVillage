@@ -82,7 +82,7 @@ func offer(farm,i:int)->Dictionary:
 	o.visits=_visits[i]
 	o.remaining=2-_worked.size() if farm.day==_last else 2
 	o.skill=Career.TITLES[Career.IDS.find(o.field)]
-	o.xp=int(farm.career.xp(o.field)<Career.MASTERY and farm.career.today(o.field,farm.day)<Career.DAILY)
+	o.xp=int(farm.career.daily_left(farm.day)>0 and farm.career.xp(o.field)<Career.MASTERY and farm.career.today(o.field,farm.day)<Career.DAILY)
 	var minute:int=farm.minute_of_day
 	var opens:=360
 	var closes:=1560

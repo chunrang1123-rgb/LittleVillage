@@ -160,7 +160,7 @@ func _finish()->void:
 		var before:int=_farm.vitals.stamina
 		_farm.vitals.recover(BONUS,0,0)
 		recovery=_farm.vitals.stamina-before
-		_farm.travel.leisure_day=_farm.day
+		if recovery>0:_farm.travel.leisure_day=_farm.day
 
 func _tone(index:int)->void:
 	if not _listen or DisplayServer.get_name()=="headless": return

@@ -8,6 +8,7 @@ const SKILLS:=["튼실한 수확","정성 어린 돌봄","목재 선별","광맥
 const JOBS:=["밭일 · 만식과 미경의 일손","먹이 주기 · 태경의 목장","표고와 산나물 · 순덕의 산","광맥 채굴 · 산지기의 광산","산과 광산의 전투에서 승리","물고기 잡기 · 잠수 후 귀환"]
 const THRESHOLDS:=[0,20,60,120,200]
 const DAILY:=2
+const DAY_TOTAL:=3
 const MASTERY:=200
 const STEP:=20
 var records:Dictionary={}
@@ -37,10 +38,15 @@ func rank(id:String)->int:
 func bonus(id:String)->int:
 	return maxi(0,rank(id)-2)
 
+func daily_left(day:int)->int:
+	var left:=DAY_TOTAL
+	for job in IDS:left-=today(job,day)
+	return maxi(0,left)
+
 func train(id:String,amount:int,day:int)->int:
 	if amount<=0 or day<1 or not records.has(id) or records[id][1]>day: return 0
 	var old:=today(id,day)
-	var earned:=mini(DAILY-old,mini(MASTERY-xp(id),amount))
+	var earned:=mini(DAILY-old,mini(MASTERY-xp(id),mini(amount,daily_left(day))))
 	if earned<=0: return 0
 	records[id]=[xp(id)+earned,day,old+earned]
 	return earned

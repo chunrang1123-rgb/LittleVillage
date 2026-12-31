@@ -154,7 +154,7 @@ func market() -> void:
 	var prices := s.stall_prices()
 	check(prices.shiitake==504 and prices.milk==324 and prices.egg==114 and prices.truffle==648,"fresh produce and livestock prices")
 	for id in prices:
-		check(prices[id]==roundi(s.sale_prices()[id]*1.20),"premium "+id)
+		check(prices[id]==roundi(s.sale_prices()[id]*(1.30 if id in ["wild_chive","mountain_garlic"] else 1.20)),"premium "+id)
 	prices.shiitake=1
 	check(s.stall_prices().shiitake==504 and s.sale_prices().shiitake==420,"quotes detached from both price lists")
 	before=s.snapshot()

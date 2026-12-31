@@ -237,7 +237,8 @@ func _info(f,id:String)->String:
 		return ("%d일 뒤 첫 수확   ·   "%State.CROPS[key].grow_days)+("지금 파종 가능" if f.can_plant(key) else "다른 계절에 파종")
 	if id=="new_grade":return "재료비 포함   ·   물조리개 %d칸"%(12 if f.tool_grade==1 else 24)
 	if id=="upgrade":return "목재 2  ·  철 2   ·   물조리개 12칸" if f.tool_grade==1 else "목재 4  ·  철 4  ·  구리 3   ·   24칸"
-	return "오일장 좌판에서 20% 더 받아요." if f.stall_prices().has(id) else "팔 만큼만 골라 주세요."
+	if f.stall_prices().has(id):return "오늘 좌판에서 개당 %d원"%f.stall_prices()[id]
+	return "팔 만큼만 골라 주세요."
 
 func draw(c)->void:
 	var f=c._farm

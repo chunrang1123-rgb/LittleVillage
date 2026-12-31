@@ -84,7 +84,7 @@ func apprenticeship()->void:
 
 func calendar_limits()->void:
 	var f:=Farm.new()
-	f.coins=300000
+	f.coins=1200000
 	# A player can take days off. Only work at this particular site counts.
 	for d in [1,6,18,25,43,79,93,112]:
 		f.day=d
@@ -119,7 +119,12 @@ func calendar_limits()->void:
 	check(f.snapshot()==before and not row(f,1).can_upgrade,"winter of year two stays at two")
 	f.sleep_until_morning()
 	for i in [1,2,3,5]:
-		check(f.day==225 and row(f,i).can_upgrade,"third spring opens remaining qualified sites")
+		var permit:int=[225,337,449,561][f.coop.owned()-2]
+		if permit>225:
+			f.day=permit-1
+			check(not row(f,i).can_upgrade,"no additional permit early")
+			f.sleep_until_morning()
+		check(f.day==permit and row(f,i).can_upgrade,"next spring opens one qualified site")
 		f.coop.upgrade(f,i)
 	f=saved(f)
 	for i in 6:
@@ -127,15 +132,15 @@ func calendar_limits()->void:
 
 func prepared()->Farm:
 	var f:=Farm.new()
-	f.day=225
-	f.coins=300000
+	f.day=561
+	f.coins=1200000
 	for repeat in 8:
 		for i in 6: f.coop.act(f,i)
 		if repeat!=7: f.sleep_until_morning()
 	for i in 6:
 		var r:=row(f,i)
 		var before:=f.coins
-		check(r.can_upgrade and r.price==PRICES[i],"can acquire "+r.title)
+		check(r.can_upgrade and r.price==PRICES[i]*[1,1,3,5,8,12][i],"can acquire "+r.title)
 		f.coins=r.price-1
 		var short:=f.snapshot()
 		f.coop.upgrade(f,i)
@@ -239,7 +244,7 @@ func ownership()->void:
 
 func seasons()->void:
 	var f:=prepared()
-	f.day=252
+	f.day=588
 	f.minute_of_day=119
 	f.add_item("potato",1)
 	f.coop.shop.hire(f,0)
@@ -247,7 +252,7 @@ func seasons()->void:
 	check(spring.ok,"staffed store takes spring potatoes")
 	f.tick(1)
 	var summer:=row(f,4)
-	check(f.day==253 and summer.ready and summer.payout==spring.net,"spring delivery retains value after 02:00 forced sleep")
+	check(f.day==589 and summer.ready and summer.payout==spring.net,"spring delivery retains value after 02:00 forced sleep")
 	f=saved(f)
 	var before:=f.coins
 	f.coop.act(f,4)
@@ -258,7 +263,7 @@ func seasons()->void:
 	check(full==f.snapshot(),"full stack retains seasonal harvest")
 	f.remove_item("corn",Farm.MAX_ITEM_COUNT)
 	for i in 4:
-		f.day=337+i*28
+		f.day=673+i*28
 		var fresh:=row(f,5)
 		check(fresh.item_id==["potato","corn","buckwheat","frostleaf"][i] and fresh.can_act,"seasonal harvest available")
 		f.coop.act(f,5)

@@ -115,10 +115,10 @@ func _say(text:String)->void:
 func _reward(c)->String:
 	var farm=c._farm
 	if farm.travel.sport_day==farm.day: return "오늘의 운동 보상은 이미 받았어요."
-	farm.travel.sport_day=farm.day
 	var prior:int=farm.vitals.stamina
 	farm.vitals.recover(RECOVERY,0,0)
 	var amount:int=farm.vitals.stamina-prior
+	if amount>0:farm.travel.sport_day=farm.day
 	return "기력 +%d"%amount if amount>0 else "기력이 가득해요."
 
 func interact(c)->bool:

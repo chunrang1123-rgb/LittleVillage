@@ -126,7 +126,12 @@ func peek_recommendation(day: int, inventory: Dictionary) -> String:
 	var current_cycle := season_cycle(day)
 	if current_cycle == _cycle and _recommended.size() >= MAX_RECOMMENDATIONS:
 		return ""
-	for id in recipe_ids(day):
+	# Start the next year where a fully stocked kitchen left off. A full
+	# pantry should also get to see the recipes at the end of the notebook.
+	var dishes := recipe_ids(day)
+	var start := (current_cycle / SEASONS.size()) * MAX_RECOMMENDATIONS
+	for offset in dishes.size():
+		var id := dishes[(start + offset) % dishes.size()]
 		if current_cycle == _cycle and _recommended.has(id):
 			continue
 		if can_prepare(id, day, inventory):

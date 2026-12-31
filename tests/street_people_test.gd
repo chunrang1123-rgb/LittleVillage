@@ -98,8 +98,8 @@ func walk(id:String) -> void:
 
 func after_purchase() -> void:
 	var f:=Farm.new()
-	f.coins=300000
-	f.day=225
+	f.coins=1200000
+	f.day=561
 	for d in f.coop.SHIFT_LIMIT:
 		for i in Street.WORKERS.size(): f.coop.act(f,i)
 		f.sleep_until_morning()

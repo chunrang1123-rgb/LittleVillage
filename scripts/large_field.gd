@@ -6,6 +6,9 @@ const SIZES:=[0,12,24,48]
 const ENERGY:=[0,12,9,6]
 const NAMES:=["","공동 경작","기계화 농장","기업농"]
 const DAYS:=7
+# Cooperative machinery is paid only at sowing. A village waterway reduces
+# irrigation equipment rental by ten percent per completed level.
+const RENT:=[0,0,800,2640]
 var crop:=""
 var start:=0
 var size_tier:=0
@@ -31,7 +34,9 @@ func info(farm)->Dictionary:
 	var size:int=SIZES[tier]
 	var care:=mini(2,visits+tier-1)
 	var yield_count:=int(size*(4+care)/6)
-	var fee:int=data.seed_price*size
+	var rental:int=RENT[tier]*(10-farm.council.levels[0])/10
+	var seeds:int=data.seed_price*size
+	var fee:int=seeds+rental
 	var use:int=farm.life.cost("farm",ENERGY[tier] if not planted() else (6 if ready(farm) else 4),farm.progress)
 	var action:="일괄 파종" if not planted() else ("가방에 수확" if ready(farm) else "밭 돌보기")
 	var why:=""
@@ -39,12 +44,12 @@ func info(farm)->Dictionary:
 	elif farm.day<=farm.DAYS_PER_YEAR: why="2년 차 봄부터 큰밭을 쓸 수 있어요."
 	elif not planted():
 		if farm.day+DAYS>farm.MAX_DAY: why="수확할 날이 부족해요."
-		elif farm.coins<fee: why="종자 구입비가 %d원 부족해요."%(fee-farm.coins)
+		elif farm.coins<fee: why="파종비가 %d원 부족해요."%(fee-farm.coins)
 	elif not ready(farm):
 		if care==2: why="충분히 돌봤어요. 수확할 때 다시 오세요."
 		elif farm.day<=last: why="오늘은 일을 마쳤어요. 내일 또 들러 주세요."
 	if why=="" and not farm.vitals.can_spend(use): why="기력이 %d 필요해요. 잠시 쉬고 오세요."%use
-	return {"tier":tier,"name":NAMES[tier],"size":size,"id":id,"label":data.label,"cost":fee,"energy":use,"care":care,
+	return {"tier":tier,"name":NAMES[tier],"size":size,"rent":rental,"seeds":seeds,"id":id,"label":data.label,"cost":fee,"energy":use,"care":care,
 		"remaining":maxi(0,start+DAYS-farm.day) if planted() else DAYS,"yield":yield_count,"action":action,"reason":why,
 		"delivery":roundi(data.price*yield_count*1.10),"price":data.price,"can_ship":ready(farm) and tier==3}
 
@@ -59,7 +64,7 @@ func act(farm,ship:=false)->String:
 		last=start
 		size_tier=r.tier
 		farm.coins-=r.cost
-		note="%s %d포기를 심었어요. 종자값 %d원"%[r.label,r.size,r.cost]
+		note="%s %d포기를 심었어요. 총 파종비 %d원"%[r.label,r.size,r.cost]
 	elif ready(farm):
 		if ship:
 			if farm.coins>farm.MAX_COINS-r.delivery: return "소지금 한도를 확인하세요."

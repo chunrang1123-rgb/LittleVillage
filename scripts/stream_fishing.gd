@@ -23,6 +23,7 @@ const SPOTS:={"creek":"계곡","reservoir":"저수지","coast":"방파제","boat
 const ROD_NAMES:=["기본","탄소","명인"]
 const UPGRADE:=[1800,5800]
 const SINCE:=[8,29]
+const BAIT_PRICE:=15 # Three premium casts, including lure coating.
 var rod_grade:=1
 var bait:=0
 var use_bait:=false
@@ -90,12 +91,12 @@ func upgrade(farm)->String:
 	return "%s 낚싯대로 교체했어요. 입질이 길고 귀한 고기가 더 자주 물어요."%ROD_NAMES[rod_grade-1]
 
 func buy_bait(farm)->String:
-	if farm.coins<180: return "고급 미끼 세 개에 180원이 필요해요."
+	if farm.coins<BAIT_PRICE: return "고급 미끼 세 개에 %d원이 필요해요."%BAIT_PRICE
 	if bait>96: return "고급 미끼는 99개까지 들 수 있어요."
-	farm.coins-=180
+	farm.coins-=BAIT_PRICE
 	bait+=3
 	use_bait=true
-	return "고급 미끼 3개 구매  ·  고급 미끼 사용 중"
+	return "고급 미끼 3개 구매  ·  −%d원  ·  고급 미끼 사용 중"%BAIT_PRICE
 
 func toggle_bait()->String:
 	if bait==0: return "고급 미끼가 없어 기본 미끼를 사용해요."
@@ -159,20 +160,38 @@ static func _roll(day: int, slot: int, salt: int, modulus: int) -> int:
 
 func _choose(pool: Array[String], day: int, slot: int, skill_success: bool, spirit_weight: int = 0, rig: String = "") -> String:
 	var weight_total := 0
+	var rare_total := 0
 	var weights: Array[int] = []
 	for id in pool:
 		var weight: int = FISH[id].weight
 		if id in PREFERRED.get(rig,[]):
 			weight *= 3
-		if FISH[id].rare:
-			weight *= 1+int(skill_success)+spirit_weight+(rod_grade-1+2*int(use_bait) if rig in RIG_NAMES else 0)
+		if FISH[id].rare:rare_total+=weight
 		weights.append(weight)
 		weight_total += weight
-	var roll := _roll(day,slot,2,weight_total)
+	var bonus:=1+int(skill_success)+spirit_weight
+	if rig in RIG_NAMES:
+		# Compare the same percentile to the changing rare threshold. Rolling
+		# modulo the upgraded weight could turn a rare bite into a common one.
+		# The within-tier species draw is independent of equipment quality.
+		bonus+=rod_grade-1
+		# On the island, premium bait already unlocks an exclusive species.
+		if use_bait:bonus+=2 if pool.has("fish_moonfin") else 4
+		var common:=weight_total-rare_total
+		var percentile:=(_roll(day,slot,2,65521)*48271)%65521
+		var rare:=percentile*(common+rare_total*bonus)<65521*rare_total*bonus
+		var pick:=_roll(day,slot,3,rare_total if rare else common)
+		for i in pool.size():
+			if FISH[pool[i]].rare!=rare:continue
+			if pick<weights[i]:return pool[i]
+			pick-=weights[i]
+	# Preserve the previous catch table for nets and pots already soaking.
+	var roll := _roll(day,slot,2,weight_total+rare_total*(bonus-1))
 	for i in range(pool.size()):
-		if roll < weights[i]:
+		var w:=weights[i]*(bonus if FISH[pool[i]].rare else 1)
+		if roll < w:
 			return pool[i]
-		roll -= weights[i]
+		roll -= w
 	return pool.back()
 
 # Rendering may inspect the deterministic successful slot while the farm

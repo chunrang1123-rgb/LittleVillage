@@ -91,7 +91,7 @@ func run()->void:
 	tap(KEY_4)
 	check(ui.page=="person" and kin.partner==-1,"too early")
 	tap(KEY_F2)
-	for day in range(2,23):
+	for day in range(2,65):
 		farm.day=day
 		area.avatar=area.heart_location(farm,0).pos
 		tap(KEY_F2)
@@ -119,14 +119,14 @@ func run()->void:
 			tap(KEY_5)
 			check(ui.page=="scene","shared outing")
 			tap(KEY_ENTER)
-		if day in [21,22]:
+		if day in [22,63,64]:
 			tap(KEY_4)
-			if day==21: check(ui.page=="person" and kin.proposed==-1,"wait two weeks")
+			if day<64: check(ui.page=="person" and kin.proposed==-1 and "56일" in ui.note,"wait two seasons")
 			else:
 				tap(KEY_Y)
 				check(ui.page=="scene" and kin.proposed==0 and kin.spouse==-1,"proposal")
 		tap(KEY_F2)
-	farm.day=23
+	farm.day=65
 	area.avatar=area.heart_location(farm,0).pos
 	tap(KEY_F2)
 	tap(KEY_4)
@@ -137,7 +137,7 @@ func run()->void:
 	check(kin.help_day==0,"no remote family work")
 	tap(KEY_F2)
 	area.close_region()
-	farm.day=37
+	farm.day=93
 	farm.minute_of_day=600
 	tap(KEY_F2)
 	check(ui.page=="home","household after marriage")
@@ -152,7 +152,7 @@ func run()->void:
 	tap(KEY_Y)
 	check(ui.page=="scene" and kin.children.size()==1 and kin.children[0].name==kin.CHILD_NAMES[0],"welcome")
 	tap(KEY_F2)
-	farm.day=65
+	farm.day=177
 	farm.minute_of_day=1090
 	tap(KEY_F2)
 	tap(KEY_4)
@@ -171,7 +171,7 @@ func run()->void:
 	tap(KEY_ESCAPE)
 	tap(KEY_ESCAPE)
 	tap(KEY_2)
-	check(ui.page=="scene" and kin.help_day==65 and kin.help_kind=="forage","forage")
+	check(ui.page=="scene" and kin.help_day==177 and kin.help_kind=="forage","forage")
 	tap(KEY_ENTER)
 	var saved:=farm.snapshot()
 	tap(KEY_2)

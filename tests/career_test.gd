@@ -43,9 +43,9 @@ func run()->void:
 		check(other.restore(JSON.parse_string(JSON.stringify(f.snapshot()))) and other.snapshot()==f.snapshot(),"carry dynamic caps across load")
 		check(other.vitals.max_health==50,"restore maximum HP")
 	var a=Farm.new()
-	for day in range(1,101):
+	for day in range(1,201):
 		var cast:Dictionary=a.fishing.attempt(a,true,1)
-		check(cast.caught and a.career.xp("water")==day*2,"fish mastery "+str(day))
+		check(cast.caught and a.career.xp("water")==mini(day*2,200),"fish mastery "+str(day))
 		check(a.train_class("water",2)==0,"daily water cap shared with dive")
 		a.mine.begin(a)
 		a.mine.pos=Vector2i(12,6)
@@ -53,15 +53,17 @@ func run()->void:
 		for step in 6:
 			if a.mine.fighting: a.mine.battle(a,"attack")
 		a.mine.end()
-		check(a.career.xp("hunt")==day*2,"actual dungeon win")
+		check(a.career.xp("hunt")>=day and a.career.xp("hunt")<=mini(200,day+maxi(0,day-100)),"actual dungeon win under shared cap")
 		a.sleep_until_morning()
 	check(a.career.bonus("hunt")==3 and a.career.bonus("water")==3,"dual classes")
 	var b=Farm.new()
-	for d in range(1,101):
+	for d in range(1,501):
 		b.day=d
+		var previous:int=b.career.total()
 		for id in b.career.IDS:
 			b.train_class(id,100000000)
 			b.train_class(id,1)
+		check(b.career.total()-previous<=3,"shared daily limit")
 	b.vitals.refill()
 	check(b.career.level()==61 and b.vitals.health==150 and b.vitals.stamina==280 and b.vitals.mana==160,"all six mastered")
 	check(b.mine.attack_power(b)==10 and b.mine.ore_yield(b)==5,"combat and mining bonuses")
@@ -70,7 +72,7 @@ func run()->void:
 	b.eat_food("milk")
 	check(b.vitals.health==150 and b.item_count("milk")==0,"food works above original max")
 	var baseline:=b.snapshot()
-	for bad in [[201,99,2],[11,0,0],[3,1,2],[200,100,1],[1,101,1],[-1,1,1],[20,12,3],[20,12,true],[1.1,1,1]]:
+	for bad in [[201,99,2],[11,0,0],[3,1,2],[200,100,1],[1,501,1],[-1,1,1],[20,12,3],[20,12,true],[1.1,1,1]]:
 		var changed=baseline.duplicate(true)
 		changed.career.hunt=bad
 		check(not b.restore(changed) and b.snapshot()==baseline,"transactional rejection")

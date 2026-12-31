@@ -47,10 +47,9 @@ func _school(r,n:int)->void:
 func romance(r)->void:
 	var f=r.farm
 	var kin=f.family
-	var start:int=f.day
 	r.verify(kin.spouse<0 and kin.partner<0,"이웃으로 시작")
 	r.area.open_region(f,"village")
-	for n in range(1,36):
+	for n in range(1,35):
 		if n>1:r.next_day()
 		await _school(r,n)
 		if n<=34 and kin.reason(f,0,"talk")=="":
@@ -72,14 +71,27 @@ func romance(r)->void:
 			await _scene(r,"date",32 if n==21 else 0)
 		if n==34:
 			r.verify(kin.points(0)>=80 and kin.stories(0)==2 and kin.dates(0)==3,"추억 두 편과 데이트 세 번")
-			await _confirm(r,KEY_4,"propose",37)
-			r.verify(kin.proposed==0 and kin.spouse==-1,"청혼")
-		if n==35:
-			await _confirm(r,KEY_4,"wedding",54)
-			r.verify(kin.spouse==0 and kin.married_day==start+34,"혼례")
+			r.verify(kin.reason(f,0,"propose")!="" and kin.proposed==-1,"두 계절 동안 교제")
 		_tap(r,KEY_F2)
 	await r.press(KEY_ESCAPE,6)
 	r.verify(not r.area.visible and not r.world.hearts.visible,"농장으로 돌아오기")
+
+func ceremony(r)->void:
+	var f=r.farm
+	var kin=f.family
+	r.area.open_region(f,"village")
+	await _school(r,34)
+	r.verify(f.day>=kin.dating_day+kin.COURTSHIP,"교제 56일")
+	await _confirm(r,KEY_4,"propose",37)
+	r.verify(kin.proposed==0 and kin.spouse==-1,"청혼")
+	_tap(r,KEY_F2)
+	r.next_day()
+	await _school(r,35)
+	await _confirm(r,KEY_4,"wedding",54)
+	r.verify(kin.spouse==0 and kin.married_day==f.day,"혼례")
+	_tap(r,KEY_F2)
+	await r.press(KEY_ESCAPE,6)
+	r.verify(not r.area.visible and not r.world.hearts.visible,"혼례 뒤 농장으로")
 
 func _album(r)->void:
 	r.place(r.world.START_POSITION)
@@ -115,7 +127,7 @@ func sibling(r)->void:
 func family_day(r)->void:
 	var f=r.farm
 	var kin=f.family
-	r.verify(kin.helpers(f)==2,"아이 둘이 자란 봄")
+	r.verify(kin.helpers(f)==2,"아이 둘이 자란 겨울")
 	await _album(r)
 	await r.press(KEY_5,12)
 	_tap(r,KEY_2)

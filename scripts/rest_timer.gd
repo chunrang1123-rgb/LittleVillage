@@ -10,7 +10,7 @@ static func take(farm,place:String)->String:
 		return "새벽 2시가 되어 집으로 돌아왔어요."
 	var gain:=Vector3i(4,1,2)
 	if place=="home":gain=Vector3i(home_stamina(farm.home_offer().rest_bonus),2,3)
-	elif place in ["bench","shelter"]:gain=Vector3i(6,1,2)
+	elif place in ["bench","shelter"]:gain=Vector3i(6+2*farm.council.levels[2],1,2)
 	var v=farm.vitals
 	var before:=Vector3i(v.stamina,v.health,v.mana)
 	farm.tick(float(MINUTES)/farm.GAME_MINUTES_PER_SECOND)

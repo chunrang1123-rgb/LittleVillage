@@ -36,4 +36,4 @@ func _draw()->void:
 	line(caption[1] if caption else TITLES[part],184,31,cream)
 	line(caption[2] if caption else LINES[part],220,14,Color.WHITE)
 	draw_rect(Rect2(0,325,640,35),Color("122736ed"))
-	line("LittleVillage    ·    0.3.4     /     게임 입력 재생     ·     반복 일과와 이동, 날짜를 줄여 담았습니다" if caption else "LittleVillage     ·     0.3.3      /      실제 게임 입력 재생     ·     날짜와 이동 구간을 줄여 담았습니다",347,11,cream)
+	line("LittleVillage    ·    %s     /     게임 입력 재생     ·     반복 일과와 이동, 날짜를 줄여 담았습니다"%ProjectSettings.get_setting("application/config/version") if caption else "LittleVillage     ·     0.3.3      /      실제 게임 입력 재생     ·     날짜와 이동 구간을 줄여 담았습니다",347,11,cream)

@@ -48,7 +48,7 @@ func run() -> void:
 			check(not trail.harvest(area).contains("+1") and farm.item_count(item) == old+1, "same-day lock")
 		check(fresh.restore(JSON.parse_string(JSON.stringify(trail.snapshot())),farm.day) and fresh.snapshot() == trail.snapshot(), "JSON round trip")
 		check(not fresh.harvest(area).contains("+1"), "lock retained on load")
-	check(farm.career.xp("forest") == 2 and farm.career.xp("mine") == 2,"forest and mine training capped")
+	check(farm.career.xp("forest") == 2 and farm.career.xp("mine") == 1 and farm.career.daily_left(farm.day) == 0,"forest and mine share the training cap")
 	var clean := trail.snapshot()
 	for invalid in [null,[],{"creek":[1,0,0,0]},{"range":[0,0,0,0,0,0,0,0]},{"range":[1,0,0]},{"range":[1,0,false,0,0,0,0,0]},{"range":[1,0,0,0,0,0,0,1]},{"backmountain":[2,0,0,0,0,0]},{"backmountain":[1.5,0,0,0,0,0]}]:
 		check(not trail.restore(invalid,1) and trail.snapshot()==clean, "invalid claim rejected atomically")

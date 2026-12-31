@@ -37,7 +37,7 @@ func click(box:Rect2,double:=false)->void:
 
 func run()->void:
 	var f:=Farm.new()
-	f.coins=300000
+	f.coins=1200000
 	root.add_child(view)
 	view.closed.connect(func(): closes+=1)
 	await process_frame
@@ -72,7 +72,7 @@ func run()->void:
 		f.sleep_until_morning()
 		for i in 6: f.coop.act(f,i)
 	f.sleep_until_morning()
-	f.day=225
+	f.day=561
 	for i in 6:
 		view.open_view(f,i)
 		key(KEY_SPACE)
@@ -95,7 +95,7 @@ func run()->void:
 		check(view.confirming and f.snapshot()==old,"double click suppressed")
 		if i%2: click(View.ACCEPT)
 		else: key(KEY_ENTER)
-		check(f.coop.stage(i)==1 and f.coins==old.coins-f.coop.SITES[i].price,"purchase exactly once")
+		check(f.coop.stage(i)==1 and f.coins==old.coins-f.coop.SITES[i].price*[1,1,3,5,8,12][i],"purchase exactly once")
 		view.close_view()
 	view.open_view(f,5)
 	old=f.snapshot()

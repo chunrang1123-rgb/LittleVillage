@@ -128,6 +128,11 @@ func _reset()->void:
 	_note=""
 	queue_redraw()
 
+func _participated()->bool:
+	# Timed games can end unattended. Even a completely off-beat keypress
+	# receives feedback, while an interrupted hold still records a target.
+	return site not in [3,4] or not _hit.is_empty() or not _note.is_empty()
+
 func _finish()->void:
 	if mode!="play": return
 	if _farm.day!=_day or _farm.minute_of_day!=_started or not _time_left():
@@ -136,11 +141,11 @@ func _finish()->void:
 		return
 	mode="done"
 	_farm.tick(COST/_farm.GAME_MINUTES_PER_SECOND)
-	if _farm.travel.leisure_day!=_farm.day:
+	if _farm.travel.leisure_day!=_farm.day and _participated():
 		var before:int=_farm.vitals.stamina
 		_farm.vitals.recover(BONUS,0,0)
 		recovery=_farm.vitals.stamina-before
-		_farm.travel.leisure_day=_farm.day
+		if recovery>0:_farm.travel.leisure_day=_farm.day
 	_play(7)
 	queue_redraw()
 
@@ -326,6 +331,8 @@ func _draw()->void:
 		_button(PLAY,"Enter  시작" if mode=="ready" else "Enter  돌아가기",GOLD,INK)
 	elif mode=="done":
 		var result:String=["달항아리 완성","앙코르 박수가 쏟아졌어요!","끝   ·   달을 주운 다람쥐","노래를 마쳤어요   %d / 12"%points,"두더지 잡기   %d / 10"%points,"마지막 장을 덮었어요."][site]
+		if not _participated() and _farm.travel.leisure_day!=_farm.day:
+			result="한 번이라도 시도하면 틀려도 기력을 회복할 수 있어요."
 		_box(Rect2(16,254,608,48),Color("192735f4"))
 		_text(result,24,284,592,16,GOLD)
 		_text("20분 경과    ·    기력 +%d"%recovery,15,340,245,14,CREAM,HORIZONTAL_ALIGNMENT_LEFT)

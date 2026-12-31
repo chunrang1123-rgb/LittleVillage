@@ -1,4 +1,5 @@
 extends RefCounted
+const TrailFood=preload("res://scripts/trail_food.gd")
 ## One display and one receipt per consignment. Staff share commission on
 ## completed sales. They are never paid twice, or while the counter is idle.
 const PEOPLE := [
@@ -15,7 +16,7 @@ var staff:Array[int]=[]
 var basket:Dictionary={}
 
 func category(farm,id:String)->int:
-	if id in FOREST: return 1
+	if id in FOREST or id in TrailFood.BASIC or id in TrailFood.RARE: return 1
 	if farm.CROPS.has(id): return 0
 	return 2 if NAMES.has(id) else -1
 
@@ -25,7 +26,7 @@ func goods(farm)->Array[Dictionary]:
 	for k in 3:
 		for id in prices:
 			if farm.item_count(id)<=0 or category(farm,id)!=k: continue
-			var label:String=farm.CROPS[id].label if farm.CROPS.has(id) else NAMES[id]
+			var label:String=farm.CROPS[id].label if farm.CROPS.has(id) else (TrailFood.ITEMS[id][0] if id in TrailFood.ITEMS else NAMES[id])
 			available.append({"id":id,"label":label,"qty":farm.item_count(id),"base":prices[id],"category":k,"bonus":k in staff})
 	return available
 
@@ -109,7 +110,7 @@ func restore(data:Variant,tier:int,timed:bool,items:Dictionary)->bool:
 		staff.append(int(raw))
 	var room:=2*staff.size()
 	for id in data.basket:
-		if not id is String or not (items.has(id) or NAMES.has(id)): return false
+		if not id is String or not (items.has(id) or NAMES.has(id) or id in TrailFood.BASIC or id in TrailFood.RARE): return false
 		if not _whole(data.basket[id],1,room): return false
 		basket[id]=int(data.basket[id])
 		room-=basket[id]

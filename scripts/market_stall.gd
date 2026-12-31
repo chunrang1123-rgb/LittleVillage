@@ -241,6 +241,7 @@ func _button(rect: Rect2, label: String, active:=false, disabled:=false) -> void
 	_text(label,rect.position.x,rect.get_center().y+4,rect.size.x,12,IVORY if active else (MUTED if disabled else INK),HORIZONTAL_ALIGNMENT_CENTER)
 
 func _goods_icon(id: String, rect: Rect2) -> void:
+	if id in Trade.State.TrailFood.ITEMS and Art.sprite(self,"wildfoods",Trade.State.TrailFood.frame(id),rect):return
 	if id in Trade.State.FRUIT_PRICES:
 		Trade.fruit(self,id,rect)
 		return
@@ -287,7 +288,7 @@ func _draw_order() -> void:
 	var id := selected_id()
 	var unit: int = _prices[id]
 	var base: int = _base[id]
-	_text(_name(id),334,183,135,14,PINE)
+	_text(_name(id)+(" · 제철" if id in _farm.mountain_goods() else ""),334,183,135,14,PINE)
 	_text("개당 %d원" % unit,475,183,130,12,OCHRE,HORIZONTAL_ALIGNMENT_RIGHT)
 	if pending:
 		_text("%d개를 %d원에 팔까요?" % [quantity,unit*quantity],333,214,272,14,INK,HORIZONTAL_ALIGNMENT_CENTER)
@@ -313,7 +314,7 @@ func _draw() -> void:
 	_card(Rect2(22,17,596,326),PAPER,Color("#c8945d"),9)
 	_card(Rect2(22,17,596,38),PINE,PINE,8)
 	_text("우리 집 좌판",36,43,136,19,IVORY)
-	_text("솔내 오일장   ·   장날 덤 20%",176,41,187,12,GOLD)
+	_text("솔내 오일장   ·   장날 덤 %d%%"%(20+3*_farm.council.levels[1]),176,41,187,12,GOLD)
 	_text("보유 %d원" % _farm.coins,356,41,169,12,IVORY,HORIZONTAL_ALIGNMENT_RIGHT)
 	_button(CLOSE,"닫기  Esc")
 	for i in range(28):
@@ -326,7 +327,7 @@ func _draw() -> void:
 	if _goods.is_empty():
 		Art.sprite(self,"market_life",1,Rect2(91,102,154,119))
 		_text("오늘은 쉬는 날이에요." if _prices.is_empty() else "팔 물건이 없어요.",33,251,275,14,INK,HORIZONTAL_ALIGNMENT_CENTER)
-		_text("닷새마다 솔내 오일장이 열려요." if _prices.is_empty() else "수확물이나 축산물을 가져오세요.",330,215,280,13,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+		_text("닷새마다 솔내 오일장이 열려요." if _prices.is_empty() else "제철 %s·%s도 받아요."%[_name(_farm.mountain_goods()[0]),_name(_farm.mountain_goods()[1])],330,215,280,13,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 	else:
 		_draw_goods()
 		_draw_order()
@@ -334,5 +335,7 @@ func _draw() -> void:
 	var msg := "↑↓ 물건   ·   ←→ 수량   ·   PgUp / PgDn 장 넘김   ·   End 전부   ·   Enter 판매 검토"
 	if pending: msg = "← 판매 확정    → 취소    Enter 선택    Esc 돌아가기"
 	elif not _notice.is_empty(): msg = _notice
-	elif _goods.is_empty(): msg = "Esc로 장터에 돌아가세요."
+	elif not _prices.is_empty() and (_goods.is_empty() or selected_id() in _farm.mountain_goods()):
+		msg="제철 산물  ·  %s, %s  ·  기본가의 10%% 추가    /    Esc 돌아가기"%[_name(_farm.mountain_goods()[0]),_name(_farm.mountain_goods()[1])]
+	elif _goods.is_empty():msg="Esc로 장터에 돌아가세요."
 	_text(msg,31,326,578,12,PINE,HORIZONTAL_ALIGNMENT_CENTER)
