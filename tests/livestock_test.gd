@@ -172,6 +172,7 @@ func test_migrations_and_validation() -> void:
 	var v3 := current.duplicate(true)
 	v3.erase("crop_care")
 	v3.erase("life")
+	v3.erase("career")
 	v3.erase("kitchen")
 	v3.erase("fishing")
 	v3.schema_version = 3
@@ -217,6 +218,7 @@ func test_migrations_and_validation() -> void:
 	check(migrated.restore(json_data), "v3 JSON migration")
 	var expected := current.duplicate(true)
 	expected.erase("life")
+	expected.erase("career")
 	expected.vitals = GameState.Vitals.new().snapshot()
 	expected.tilled.fill(true)
 	check(migrated.snapshot() == expected, "full v3 progress preserved during migration")
@@ -259,6 +261,7 @@ func test_migrations_and_validation() -> void:
 	bad = migrated.snapshot()
 	bad.erase("crop_care")
 	bad.erase("life")
+	bad.erase("career")
 	bad.erase("kitchen")
 	bad.erase("fishing")
 	bad.schema_version = 2

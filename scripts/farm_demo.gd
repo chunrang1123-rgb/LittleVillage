@@ -295,7 +295,7 @@ func _return_home_after_sleep() -> void:
 	walking = false
 	camera.position = player.round()
 	camera.reset_smoothing()
-	_notify("새벽 2시 · 자동 취침 후 집에서 오전 6시에 일어났습니다.")
+	_notify("몸살 기운이 있어요. 동쪽 마을의 솔내병원에서 진료받거나 하루 쉬세요." if state.civic.sick else "새벽 2시 · 자동 취침 후 집에서 오전 6시에 일어났습니다.")
 	_save_morning()
 	queue_redraw()
 
@@ -827,7 +827,7 @@ func _interact() -> void:
 		state.rider.dismount()
 		var previous_day: int = state.day
 		state.sleep_until_morning()
-		_notify("새로운 하루가 밝았습니다 · %s %d일" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()] if state.day > previous_day else "더 이상 날짜를 진행할 수 없습니다.")
+		_notify("몸살 기운이 있어요. 동쪽 마을의 솔내병원에서 진료받거나 하루 쉬세요." if state.civic.sick else "새로운 하루가 밝았습니다 · %s %d일" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()] if state.day > previous_day else "더 이상 날짜를 진행할 수 없습니다.")
 		if state.day > previous_day:
 			_save_morning()
 		return
@@ -1209,6 +1209,7 @@ func _make_hud() -> void:
 	regions = RegionMap.new()
 	root.add_child(regions)
 	regions.returned.connect(_return_region)
+	regions.wild_rescued.connect(func(): _notify("산지기가 도와줬어요. 체력이 1 남아 농장으로 돌아왔습니다."))
 	regions.mining_requested.connect(_region_mine)
 	regions.fishing_requested.connect(_open_angling)
 	regions.rest_requested.connect(_take_rest)
@@ -1380,7 +1381,7 @@ func _update_hud() -> void:
 		date_text += " · " + term_name
 	hud_clock.text = "%s  ·  %s  ·  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text().right(5)]
 	var sun := SeasonalLight.sun_times(state.day)
-	hud_tip.text = "일출 %s   일몰 %s     O 기술" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
+	hud_tip.text = ("몸살 · 솔내병원에서 진료 가능" if state.civic.sick else "Lv.%d   일출 %s   일몰 %s   O 성장" % [state.career.level(),SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)])
 	if state.life.active!="": hud_tip.text="O  "+str(GameState.LifeSkills.INFO[state.life.active].skill)+" 사용 중     G 지도"
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
@@ -1399,6 +1400,7 @@ func _update_hud() -> void:
 			hud_route.text = "%s  ·  %s쪽  %d걸음" % [pin_name+" · 대문" if _waypoint()!=pin else pin_name,direction_name,ceili(delta_pin.length() / 16.0)]
 	var values: Array = [state.vitals.stamina,state.vitals.health,state.vitals.mana]
 	for i in range(3):
+		hud_vital_bars[i].max_value = [state.vitals.max_stamina,state.vitals.max_health,state.vitals.max_mana][i]
 		hud_vital_bars[i].value = values[i]
 		hud_vital_labels[i].text = "%s  %d" % [["기력","체력","마나"][i],values[i]]
 	var id: String = state.guardians.active

@@ -46,6 +46,20 @@ const LifeSkills = preload("res://scripts/life_skills.gd")
 var life := LifeSkills.new()
 const Cooperative = preload("res://scripts/cooperative.gd")
 var coop := Cooperative.new()
+var wild_days:Array[int]=[0,0]
+var dive_day:=0
+const Career=preload("res://scripts/career.gd")
+var career:=Career.new()
+const Civic=preload("res://scripts/civic_service.gd")
+var civic:=Civic.new()
+const Goblin=preload("res://scripts/goblin_friend.gd")
+var goblin:=Goblin.new()
+
+func train_class(id:String,amount:=1)->int:
+	var old:=career.level()
+	var got:=career.train(id,amount,day)
+	if got>0 and old!=career.level(): vitals.apply_level(career.level())
+	return got
 
 func learn_lesson(id:String)->String:
 	return life.lesson(id)
@@ -254,11 +268,13 @@ func mushroom_action() -> String:
 		if not _exchange({"wood":2},{}): return "표고 원목을 만들려면 목재 2개가 필요합니다."
 		mushroom_day=day
 		life.record("forest")
+		train_class("forest")
 		return "표고 종균을 심었습니다. 사흘 뒤 수확하세요."
 	if day<mushroom_day+3: return "표고버섯 수확까지 %d일" % (mushroom_day+3-day)
 	if not _exchange({},{"shiitake":2}): return "가방에 표고버섯을 담을 자리가 부족합니다."
 	mushroom_day=0
 	life.record("forest")
+	train_class("forest")
 	return "표고버섯 2개를 수확했습니다."
 
 func toggle_auto_reap() -> String:
@@ -675,6 +691,7 @@ func _housing_feed_members(target: int, hungry: Array[int], individual: bool = f
 		_housing_set_member(target,index,CowState.PROCESSING,timer)
 	vitals.spend(cost)
 	life.record("ranch",count)
+	train_class("ranch",count)
 	if individual:
 		return "%s 먹이 주기 완료 · 사료 %d개 사용 · %s 생산 시작" % [Housing.NAMES[target],feed_count,HOUSING_PRODUCTS[target]]
 	return "%s %d마리 먹이 주기 완료 · 사료 %d개 사용" % [Housing.NAMES[target],count,feed_count]
@@ -690,7 +707,7 @@ func _housing_collect_members(target: int, ready: Array[int], individual: bool =
 	var cost := _housing_stamina("collect",count)
 	if not vitals.can_spend(cost):
 		return "기력 %d가 필요합니다." % cost
-	var product_count := count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch")+guardians.ranch_yield())
+	var product_count := count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch") + career.bonus("ranch")+guardians.ranch_yield())
 	var manure_count := count*int(spec.manure)
 	var product: String = spec.product
 	if not _exchange({},{product:product_count,MANURE_ID:manure_count}):
@@ -700,6 +717,7 @@ func _housing_collect_members(target: int, ready: Array[int], individual: bool =
 	vitals.spend(cost)
 	progress.record("ranch",count)
 	life.record("ranch",count)
+	train_class("ranch",count)
 	var note := guardians.record("jujak",day)
 	if individual:
 		return _guardian_note("%s %d개 · 분뇨 %d개 수집" % [HOUSING_PRODUCTS[target],product_count,manure_count],note)
@@ -738,7 +756,7 @@ func _animal_action(target: int, bonus: int = 0) -> String:
 			return "%s is resting." % spec.name
 		CowState.READY:
 			var product: String = spec.product
-			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus + progress.yield_bonus("ranch") + guardians.ranch_yield()
+			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus + progress.yield_bonus("ranch") + career.bonus("ranch") + guardians.ranch_yield()
 			var manure_count: int = spec.manure
 			if not _exchange({}, {product: quantity, MANURE_ID: manure_count}):
 				return "%s or manure inventory is full." % spec.label.capitalize()
@@ -900,7 +918,7 @@ func action_hint(target: int) -> String:
 			CropState.PLANTED: return "E  %s 물 주기" % label + fertilizer_hint
 			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
 			CropState.RIPE:
-				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + crop_bonus(plot) + guardians.farming_yield()]
+				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + crop_bonus(plot) + guardians.farming_yield()]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
 				if not special.is_empty():
 					harvest_hint += " + 특수 작물"
@@ -924,7 +942,8 @@ func fertilize_plot(index: int) -> String:
 	fertilized[index] = true
 	vitals.spend(cost)
 	life.record("farm")
-	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + guardians.farming_yield()]
+	train_class("farm")
+	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + career.bonus("farm") + guardians.farming_yield()]
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
@@ -1077,6 +1096,7 @@ func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
 	if snapshot() != before:
 		vitals.spend(stamina_cost, mana_cost)
 		life.record(practice)
+		train_class(practice)
 	return result
 
 func _apply_action(target: int, bonus: int) -> String:
@@ -1114,7 +1134,7 @@ func _apply_action(target: int, bonus: int) -> String:
 			CowState.PROCESSING:
 				return "Cow is resting."
 			CowState.READY:
-				var milk_count := (2 if barn_upgraded else 1) + bonus + progress.yield_bonus("ranch") + guardians.ranch_yield()
+				var milk_count := (2 if barn_upgraded else 1) + bonus + progress.yield_bonus("ranch") + career.bonus("ranch") + guardians.ranch_yield()
 				if not _exchange({}, {MILK_ID: milk_count, MANURE_ID: 1}):
 					return "Milk or manure inventory is full."
 				cow_state = CowState.HUNGRY
@@ -1134,7 +1154,7 @@ func _apply_action(target: int, bonus: int) -> String:
 			TreeState.GROWING:
 				return "Tree is growing."
 			TreeState.MATURE:
-				var wood_count := 2 + bonus + item_count("saw") + progress.yield_bonus("forest")
+				var wood_count := 2 + bonus + item_count("saw") + progress.yield_bonus("forest") + career.bonus("forest")
 				if not _exchange({}, {WOOD_ID: wood_count, SAPLING_ID: 1}):
 					return "Wood or sapling inventory is full."
 				tree_states[index] = TreeState.EMPTY
@@ -1187,7 +1207,7 @@ func _apply_action(target: int, bonus: int) -> String:
 			var id: String = crop_ids[plot]
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
-			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + care_bonus + guardians.farming_yield()
+			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var harvest := {id: yield_count}
 			if not special.is_empty():
@@ -1262,7 +1282,7 @@ func _complete_sleep(forced: bool) -> bool:
 	snowman_stage = 0
 	minute_of_day = WAKE_MINUTE
 	_clock_fraction = 0.0
-	vitals.refill()
+	civic.new_day(self)
 	if forced:
 		auto_sleep_serial += 1
 	_rain_on_day_change(previous_day)
@@ -1303,13 +1323,14 @@ func tick(delta: float) -> void:
 					day += skip_days
 					auto_sleep_serial += skip_days
 					remaining -= float(skip_days) * ACTIVE_MINUTES
-					vitals.refill()
+					civic.new_day(self)
 		else:
 			break
 
 func sleep_until_morning() -> String:
 	if not _complete_sleep(false):
 		return "더 이상 날짜를 진행할 수 없습니다."
+	if civic.sick: return "몸살 기운이 있어요. 마을 남쪽 솔내병원에서 진료받거나 하루 쉬세요."
 	return "아침까지 휴식 완료 · %s %d일 · %s" % [season_name(), season_day(), weather_name()]
 
 func home_offer() -> Dictionary:
@@ -1343,9 +1364,9 @@ func upgrade_home() -> String:
 	return "%s 완공 · 집에서 쉴 때 스태미너 %d 추가 회복" % [upgraded.label, upgraded.rest_bonus]
 
 func rest_at_home() -> String:
-	tick(60.0 / GAME_MINUTES_PER_SECOND)
 	var stamina := 20 + int(HOME_STAGES.get(home_level, HOME_STAGES[1]).rest_bonus)
 	vitals.recover(stamina, 2, 4)
+	tick(60.0 / GAME_MINUTES_PER_SECOND)
 	return "집에서 한 시간 휴식 · 스태미너 +%d, 체력 +2, 마나 +4 (최대치 적용)" % stamina
 
 func rest_outside() -> String:
@@ -1382,7 +1403,7 @@ func eat_food(id: String) -> String:
 	var food: Dictionary = catalog[id]
 	if item_count(id) < 1:
 		return "보유한 음식이 없습니다."
-	if (food.stamina <= 0 or vitals.stamina >= Vitals.MAX_STAMINA) and (food.health <= 0 or vitals.health >= Vitals.MAX_HEALTH) and (food.mana <= 0 or vitals.mana >= Vitals.MAX_MANA):
+	if (food.stamina <= 0 or vitals.stamina >= vitals.max_stamina) and (food.health <= 0 or vitals.health >= vitals.max_health) and (food.mana <= 0 or vitals.mana >= vitals.max_mana):
 		return "현재 회복할 능력치가 없습니다."
 	if not remove_item(id, 1):
 		return "보유한 음식이 없습니다."
@@ -1409,6 +1430,7 @@ func gather_hillside() -> String:
 	if not add_item(id,1): return "가방에 빈자리가 부족해요."
 	vitals.spend(cost)
 	life.record("explore")
+	train_class("forest",2)
 	_hillside_day=day
 	return "%s 한 아름을 바구니에 담았다.  ·  %s +1" % [HILLSIDE_NAMES[id],HILLSIDE_NAMES[id]]
 
@@ -1432,6 +1454,7 @@ func collect_seed(site: int) -> String:
 		return "씨앗을 더 보관할 수 없습니다."
 	vitals.spend(cost)
 	life.record("explore")
+	train_class("forest",2)
 	if _forage_day != day:
 		_forage_day = day
 		_forage_claimed.clear()
@@ -1475,8 +1498,13 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if not goblin.empty(): data["goblin"]=goblin.snapshot()
+	if not civic.empty(): data["civic"]=civic.snapshot()
+	if career.total()>0: data["career"]=career.snapshot()
+	if dive_day>0: data["dive_day"]=dive_day
 	if not life.empty(): data["life"]=life.snapshot()
 	if not coop.empty(): data["coop"]=coop.snapshot()
+	if wild_days[0]>0 or wild_days[1]>0: data["wild_days"]=wild_days.duplicate()
 	if _hillside_day==day: data["hillside_picked"]=true
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
@@ -1590,7 +1618,15 @@ func restore(data: Dictionary) -> bool:
 	var saved_timers: Array = data["crop_timers"]
 	var vitals_schema := _whole_in_range(data.get("schema_version"), VITALS_SCHEMA_VERSION, SCHEMA_VERSION)
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
+	var next_goblin:=Goblin.new()
+	if data.has("goblin") and (not current_schema or not next_goblin.restore(data.goblin,int(data.day))): return false
+	var next_civic:=Civic.new()
+	if data.has("civic") and (not current_schema or not next_civic.restore(data.civic,int(data.day))): return false
+	var next_career:=Career.new()
+	if data.has("career") and (not current_schema or not next_career.restore(data.career,int(data.day))): return false
+	if not _whole_in_range(data.get("dive_day",0),0,int(data.day)): return false
 	var next_vitals := Vitals.new()
+	next_vitals.apply_level(next_career.level())
 	if data.get("auto_reap",false) and (int(data.get("tool_grade",1))!=3 or not next_inventory.has("irrigator")): return false
 	var next_tilled: Array[bool] = []
 	var next_forage_day := 0
@@ -1630,9 +1666,15 @@ func restore(data: Dictionary) -> bool:
 			return false
 	elif data.has("progress"):
 		return false
+	var next_wild:Array[int]=[0,0]
+	if data.has("wild_days"):
+		if not current_schema or not data.wild_days is Array or data.wild_days.size()!=2: return false
+		for i in 2:
+			if not _whole_in_range(data.wild_days[i],0,int(data.day)): return false
+			next_wild[i]=int(data.wild_days[i])
 	var next_coop := Cooperative.new()
 	if data.has("coop"):
-		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_coop.restore(data.coop,int(data.day)):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_coop.restore(data.coop,int(data.day),CROPS):
 			return false
 	var next_life := LifeSkills.new()
 	if data.has("life"):
@@ -1900,6 +1942,11 @@ func restore(data: Dictionary) -> bool:
 	progress = next_progress
 	life = next_life
 	coop = next_coop
+	wild_days=next_wild
+	dive_day=int(data.get("dive_day",0))
+	goblin=next_goblin
+	civic=next_civic
+	career=next_career
 	vitals = next_vitals
 	mine.bind_vitals(vitals)
 	tilled = next_tilled

@@ -30,6 +30,9 @@ const ILLUSTRATIONS := {
 	"explore":["implements",13,"village_life",12,12]
 }
 
+const FLIP:=Rect2(355,22,158,27)
+var career_page:=false
+var focus_class:=0
 var selected := 0
 var _farm
 var _rows: Array[Dictionary]=[]
@@ -48,6 +51,8 @@ func _ready() -> void:
 
 func open_view(farm) -> void:
 	_farm=farm
+	career_page=false
+	focus_class=0
 	_rows=_farm.life.rows(farm)
 	if _rows.is_empty(): return
 	selected=0
@@ -88,6 +93,20 @@ func _row_box(i: int) -> Rect2:
 	return Rect2(34,68+i*58,205,53)
 
 func _press(key: int) -> void:
+	if key==KEY_TAB:
+		career_page=not career_page
+		queue_redraw()
+		return
+	if career_page:
+		match key:
+			KEY_O,KEY_ESCAPE: close_view()
+			KEY_DOWN,KEY_S: focus_class=posmod(focus_class+1,6)
+			KEY_UP,KEY_W: focus_class=posmod(focus_class-1,6)
+			_:
+				if key>=KEY_1 and key<=KEY_6: focus_class=key-KEY_1
+				elif key>=KEY_KP_1 and key<=KEY_KP_6: focus_class=key-KEY_KP_1
+		queue_redraw()
+		return
 	match key:
 		KEY_O,KEY_ESCAPE: close_view()
 		KEY_UP,KEY_W: _select(posmod(selected-1,_rows.size()))
@@ -110,6 +129,18 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if not event.pressed or event.double_click: return
 		var p: Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
+		if FLIP.has_point(p) and event.button_index==MOUSE_BUTTON_LEFT:
+			_press(KEY_TAB)
+			return
+		if career_page:
+			if event.button_index==MOUSE_BUTTON_LEFT:
+				if CLOSE.has_point(p): close_view()
+				for i in 6:
+					if _track(i).has_point(p): focus_class=i
+			elif event.button_index==MOUSE_BUTTON_WHEEL_UP: _press(KEY_UP)
+			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN: _press(KEY_DOWN)
+			queue_redraw()
+			return
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP: _select(maxi(0,selected-1))
 			MOUSE_BUTTON_WHEEL_DOWN: _select(mini(_rows.size()-1,selected+1))
@@ -196,12 +227,58 @@ func _draw() -> void:
 	_box(Rect2(18,12,604,336),PAPER,RIM,12)
 	_box(Rect2(23,17,594,38),PINE,JADE,8)
 	draw_rect(Rect2(36,26,3,19),GOLD)
-	_text("생활 기술",49,42,127,17,CREAM)
-	_text("한 번에 한 가지만  ·  전환 비용 없음",170,41,332,12,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	_text("성장 수첩" if career_page else "생활 기술",49,42,120,17,CREAM)
+	_text("캐릭터 Lv. %d"%_farm.career.level(),168,41,168,14,GOLD)
+	_box(FLIP,GOLD if not career_page else MINT,RIM)
+	_text("Tab    생활 기술" if career_page else "Tab    성장 · 전문 분야",355,41,158,12,PINE,HORIZONTAL_ALIGNMENT_CENTER)
 	_box(CLOSE,GOLD if CLOSE.has_point(_hover) else CREAM,RIM)
 	_text("닫기  O",CLOSE.position.x,40,CLOSE.size.x,12,PINE,HORIZONTAL_ALIGNMENT_CENTER)
+	if career_page:
+		_growth()
+		return
 	for i in range(_rows.size()): _row(i)
 	_detail(_rows[selected])
 	draw_line(Vector2(34,306),Vector2(604,306),RIM,1.0)
 	var line:="↑↓ 또는 1~4   선택      ·      Enter   사용 / 해제      ·      O 또는 Esc   닫기"
 	_text(line if _notice.is_empty() else _notice,34,330,570,12,MUTED if _notice.is_empty() else JADE,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _track(i:int)->Rect2:
+	return Rect2(34,67+39*i,238,36)
+
+func _growth()->void:
+	var c=_farm.career
+	var v=_farm.vitals
+	for i in 6:
+		var box:=_track(i)
+		var pos:float=box.position.y
+		var chosen:=focus_class==i
+		var id:String=c.IDS[i]
+		_box(box,PINE if chosen else CREAM,JADE if chosen else RIM)
+		Art.sprite(self,c.ART[i][0],c.ART[i][1],Rect2(41,pos+4,30,28))
+		var mastered:bool=c.xp(id)==c.MASTERY
+		_text("%d  %s"%[i+1,c.TITLES[i]],78,pos+17,94,12,CREAM if chosen else PINE)
+		_text(("달인 " if mastered else "%d단계   "%c.rank(id))+"%d/200"%c.xp(id),151,pos+17,110,11,GOLD if chosen else OCHRE,HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_rect(Rect2(77,pos+24,183,5),Color("#53736a") if chosen else RIM)
+		draw_rect(Rect2(77,pos+24,183.0*c.xp(id)/c.MASTERY,5),GOLD if chosen else JADE)
+	var total:int=c.total()
+	_box(Rect2(283,67,321,84),CREAM,RIM)
+	_text("Lv. %d"%c.level(),297,91,92,17,PINE)
+	_text("최고 레벨" if total==1200 else "다음 레벨까지  경험 %d"%(20-total%20),365,91,225,12,OCHRE,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_rect(Rect2(298,102,291,6),RIM)
+	draw_rect(Rect2(298,102,291*(1.0 if total==1200 else (total%20)/20.0),6),JADE)
+	for i in 3:
+		_text(["체력","기력","마나"][i]+"  %d"%[v.max_health,v.max_stamina,v.max_mana][i],298+98*i,134,94,13,[Color("#ab4638"),JADE,Color("#446ca5")][i])
+	var id:String=c.IDS[focus_class]
+	var extra:int=c.bonus(id)
+	var mastered:bool=c.xp(id)==c.MASTERY
+	_box(Rect2(283,158,321,139),CREAM,RIM)
+	_text(c.MASTERS[focus_class] if mastered else c.SKILLS[focus_class],297,182,156,16,PINE)
+	_text("오늘  +%d / 2"%c.today(id,_farm.day),455,181,133,12,OCHRE,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(c.JOBS[focus_class],297,207,292,12,MUTED)
+	var effects:=["작물 수확량","축산물 생산량","벌목 시 목재","광맥당 광물","전투 공격력"]
+	var effect:="입질 여유 +%.1f초   ·   잠수 산소 +%d초"%[extra*0.1,extra*2]
+	if focus_class<5: effect=effects[focus_class]+"   +%d"%extra
+	_box(Rect2(296,219,295,31),MINT,JADE)
+	_text(effect,300,239,287,13,PINE,HORIZONTAL_ALIGNMENT_CENTER)
+	_text("경험 60 · 120 · 200에서 전문 효과가 올라요.",297,276,294,11,MUTED)
+	_text("↑↓ 또는 1~6   분야 선택     ·     매일 한 분야당 최대 2씩, 100일이면 달인",34,329,572,12,MUTED,HORIZONTAL_ALIGNMENT_CENTER)

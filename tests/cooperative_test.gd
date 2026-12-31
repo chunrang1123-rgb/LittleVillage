@@ -1,5 +1,6 @@
 extends SceneTree
 const Farm = preload("res://scripts/game_state.gd")
+const PRICES := [18000,21000,22500,27000,24000,21000]
 var checks:=0
 var failures:=0
 func check(ok:bool,note:String)->void:
@@ -10,6 +11,7 @@ func check(ok:bool,note:String)->void:
 
 func _initialize()->void:
 	apprenticeship()
+	calendar_limits()
 	ownership()
 	seasons()
 	records()
@@ -34,8 +36,10 @@ func apprenticeship()->void:
 		f.coop.upgrade(f,index)
 	check(initial==f.snapshot(),"invalid index cannot change world")
 	var first:=[220,240,260,300,180,240]
+	var old_prices:=[1200,1400,1500,1800,1600,1400]
 	for i in 6:
 		var r:=row(f,i)
+		check(r.price==PRICES[i] and r.price>=5*old_prices[i],"new acquisition price "+r.title)
 		check(r.title!="" and r.stage==0 and r.shifts==0 and r.tasks.size()==2,"unowned and tasks")
 		check(not r.can_upgrade and r.can_act and r.wage==first[i],"owner grants a shift first")
 		var before:=f.snapshot()
@@ -78,16 +82,65 @@ func apprenticeship()->void:
 	f.coop.act(f,2)
 	check(row(f,2).shifts==3,"extra shifts allowed while saving money")
 
+func calendar_limits()->void:
+	var f:=Farm.new()
+	f.coins=300000
+	# A player can take days off. Only work at this particular site counts.
+	for d in [1,6,18,25,43,79,93,112]:
+		f.day=d
+		f.vitals.refill()
+		for i in 6:
+			if i!=5 or d!=112: f.coop.act(f,i)
+	check(row(f,4).shifts==8 and row(f,5).shifts==7,"nonconsecutive apprenticeships are local to each site")
+	var before:=f.snapshot()
+	for i in 6:
+		check(not row(f,i).can_upgrade,"year one ownership is locked even with money")
+		f.coop.upgrade(f,i)
+	check(before==f.snapshot(),"failed year one purchase leaves earnings intact")
+	f.sleep_until_morning()
+	f=saved(f)
+	check(f.day==113 and row(f,4).can_upgrade and not row(f,5).can_upgrade,"first permit requires eight shifts and second spring")
+	f.coop.act(f,5)
+	check(row(f,5).can_upgrade,"eighth shift unlocks its site")
+	f.coop.upgrade(f,4)
+	check(row(f,4).stage==1 and not row(f,0).can_upgrade,"shop can be first purchase and uses one permit")
+	f.day=168
+	before=f.snapshot()
+	f.coop.upgrade(f,0)
+	check(f.snapshot()==before and not row(f,0).can_upgrade,"before year two autumn only one site")
+	f.sleep_until_morning()
+	check(f.day==169 and row(f,0).can_upgrade,"second permit opens at autumn")
+	f.coop.upgrade(f,0)
+	check(row(f,0).stage==1 and not row(f,1).can_upgrade,"two sites owned")
+	f=saved(f)
+	f.day=224
+	before=f.snapshot()
+	f.coop.upgrade(f,1)
+	check(f.snapshot()==before and not row(f,1).can_upgrade,"winter of year two stays at two")
+	f.sleep_until_morning()
+	for i in [1,2,3,5]:
+		check(f.day==225 and row(f,i).can_upgrade,"third spring opens remaining qualified sites")
+		f.coop.upgrade(f,i)
+	f=saved(f)
+	for i in 6:
+		check(f.coop.stage(i)==1,"all six permits persist")
+
 func prepared()->Farm:
 	var f:=Farm.new()
-	f.coins=30000
-	for repeat in 2:
+	f.day=225
+	f.coins=300000
+	for repeat in 8:
 		for i in 6: f.coop.act(f,i)
-		if repeat==0: f.sleep_until_morning()
+		if repeat!=7: f.sleep_until_morning()
 	for i in 6:
 		var r:=row(f,i)
 		var before:=f.coins
-		check(r.can_upgrade and r.price>=1200 and r.price<=1800,"can acquire "+r.title)
+		check(r.can_upgrade and r.price==PRICES[i],"can acquire "+r.title)
+		f.coins=r.price-1
+		var short:=f.snapshot()
+		f.coop.upgrade(f,i)
+		check(not row(f,i).can_upgrade and f.snapshot()==short,"one coin short preserves savings and shifts")
+		f.coins=before
 		f.coop.upgrade(f,i)
 		check(f.coins==before-r.price and row(f,i).stage==1,"deed cost "+r.title)
 	return f
@@ -95,12 +148,12 @@ func prepared()->Farm:
 func ownership()->void:
 	var f:=prepared()
 	var initial:=f.snapshot()
-	for i in 5:
+	for i in 4:
 		check(not row(f,i).can_act,"ingredients missing")
 		f.coop.act(f,i)
 		f.coop.upgrade(f,i)
 	check(f.snapshot()==initial,"no cost or timers without inputs")
-	for i in 5:
+	for i in 4:
 		var r:=row(f,i)
 		f.add_item(r.item_id,r.amount)
 		check(row(f,i).can_act,"enough ingredients")
@@ -113,6 +166,9 @@ func ownership()->void:
 		f.coop.act(f,i)
 		f.coop.upgrade(f,i)
 		check(f.snapshot()==once,"no second queue and no in-process upgrade")
+	f.coop.shop.hire(f,0)
+	f.add_item("potato",1)
+	check(f.coop.shop.list_goods(f,{"potato":1}).ok,"stock a staffed store alongside other industry")
 	f.tick(59.75)
 	f=saved(f)
 	for i in 5:
@@ -124,7 +180,7 @@ func ownership()->void:
 	var locked:=f.snapshot()
 	f.coop.act(f,0)
 	check(f.snapshot()==locked and not row(f,0).can_act,"sell safely at currency cap")
-	f.coins=30000
+	f.coins=300000
 	f=saved(f)
 	for i in 5:
 		var cash:=f.coins
@@ -140,15 +196,18 @@ func ownership()->void:
 	for i in 6:
 		check(row(f,i).can_upgrade,"first sale or harvest unlocks tier 2")
 		f.coop.upgrade(f,i)
-		check(row(f,i).stage==2 and row(f,i).amount==(6 if i==2 else 3),"stage 2 larger batches")
+		check(row(f,i).stage==2 and (i==4 or row(f,i).amount==(6 if i==2 else 3)),"stage 2 larger batches")
+	f.coop.shop.hire(f,1)
+	check(f.coop.shop.staff.size()==2,"shop grows to two counters")
 	check(not row(f,5).can_act,"no second harvest from new land upgrade")
 	for round_no in 2:
 		f.sleep_until_morning()
 		f.coop.act(f,5)
-		for i in 5:
+		for i in 4:
 			var r:=row(f,i)
 			f.add_item(r.item_id,r.amount)
 			f.coop.act(f,i)
+		check(f.coop.shop.list_goods(f,{"potato":3}).ok,"stage two uses daily harvest directly")
 		f.tick(90.0)
 		for i in 5: f.coop.act(f,i)
 	f=saved(f)
@@ -180,29 +239,31 @@ func ownership()->void:
 
 func seasons()->void:
 	var f:=prepared()
-	f.day=28
+	f.day=252
 	f.minute_of_day=119
 	f.add_item("potato",1)
-	var spring:=row(f,4)
-	f.coop.act(f,4)
+	f.coop.shop.hire(f,0)
+	var spring:Dictionary=f.coop.shop.list_goods(f,{"potato":1})
+	check(spring.ok,"staffed store takes spring potatoes")
 	f.tick(1)
 	var summer:=row(f,4)
-	check(f.day==29 and summer.ready and summer.item_id=="potato" and summer.payout==spring.payout,"spring delivery retains value after 02:00 forced sleep")
+	check(f.day==253 and summer.ready and summer.payout==spring.net,"spring delivery retains value after 02:00 forced sleep")
 	f=saved(f)
+	var before:=f.coins
 	f.coop.act(f,4)
-	check(row(f,4).item_id=="corn","new crop after collecting spring sale")
+	check(f.coins==before+spring.net and row(f,5).item_id=="corn","summer harvest after collecting spring sale")
 	f.add_item("corn",Farm.MAX_ITEM_COUNT)
 	var full:=f.snapshot()
 	f.coop.act(f,5)
 	check(full==f.snapshot(),"full stack retains seasonal harvest")
 	f.remove_item("corn",Farm.MAX_ITEM_COUNT)
 	for i in 4:
-		f.day=113+i*28
+		f.day=337+i*28
 		var fresh:=row(f,5)
-		check(fresh.item_id==row(f,4).item_id and fresh.can_act,"seasonal supply matches store")
+		check(fresh.item_id==["potato","corn","buckwheat","frostleaf"][i] and fresh.can_act,"seasonal harvest available")
 		f.coop.act(f,5)
-		f.coop.act(f,4)
-		check(row(f,4).processing,"land supplies store")
+		var listing:Dictionary=f.coop.shop.list_goods(f,{fresh.item_id:1})
+		check(listing.ok and row(f,4).processing and f.item_count(fresh.item_id)==0,"land supplies store")
 		f.sleep_until_morning()
 		f.coop.act(f,4)
 		check(row(f,4).batches==2+i,"seasonal payment")
@@ -220,7 +281,7 @@ func records()->void:
 		var data:=before.duplicate(true)
 		data.coop=bad
 		check(not victim.restore(data) and victim.snapshot()==safe,"reject malformed group")
-	for change in [["stage",4],["stage",1.25],["stage",false],["stage",0],["stage",2],["timer",-0.5],["timer",61.0],["timer",INF],["timer",NAN],["timer",null],["season",-1],["season",4],["last",0],["last",f.day+1],["shifts",0],["shifts",3],["harvest",1],["batches",-1]]:
+	for change in [["stage",4],["stage",1.25],["stage",false],["stage",0],["stage",2],["timer",-0.5],["timer",61.0],["timer",INF],["timer",NAN],["timer",null],["season",-1],["season",4],["last",0],["last",f.day+1],["shifts",0],["shifts",f.day+1],["harvest",1],["batches",-1]]:
 		var data:=before.duplicate(true)
 		data.coop.field[change[0]]=change[1]
 		check(not victim.restore(data) and victim.snapshot()==safe,"reject "+str(change))

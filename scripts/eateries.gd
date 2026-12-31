@@ -61,7 +61,7 @@ static func is_open(idx:int, farm)->bool:
 
 static func _gain(farm,dish:Dictionary)->Vector3i:
 	var v=farm.vitals
-	return dish.gain.min(Vector3i(v.MAX_STAMINA-v.stamina,v.MAX_HEALTH-v.health,v.MAX_MANA-v.mana))
+	return dish.gain.min(Vector3i(v.max_stamina-v.stamina,v.max_health-v.health,v.max_mana-v.mana))
 
 static func preview(idx:int, meal:int, farm)->Dictionary:
 	var quote:={"ok":false,"message":"주문할 음식을 골라 주세요.","gain":Vector3i.ZERO}

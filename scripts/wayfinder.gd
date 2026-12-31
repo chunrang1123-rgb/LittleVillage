@@ -2,6 +2,7 @@ extends Control
 ## A paper map that marks real, walkable approaches. It never moves the player.
 const D=preload("res://scripts/district.gd")
 const Food=preload("res://scripts/eateries.gd")
+const Service=preload("res://scripts/civic_service.gd")
 const PAPER=Color("#fbefd7")
 const INK=Color("#1d3e33")
 const TEAL=Color("#295d47")
@@ -9,9 +10,13 @@ const GOLD=Color("#ffdc87")
 const RUST=Color("#ad5128")
 const FRAME=Rect2(34,70,358,229)
 const EXIT=Rect2(532,22,76,30)
+const STREETS=Rect2(174,22,90,28)
+const SERVICES=Rect2(268,22,99,28)
+const PURPOSES:=["묘목 지원","주간 소포","씨앗 할인","산불 예방 교육","순찰 돕기","상처 · 몸살 치료"]
 signal closed
 var selected:=0
 var entries:Array=[]
+var civic:=false
 var grid:AStarGrid2D
 var grid_id:=""
 var route:=PackedVector2Array()
@@ -28,23 +33,34 @@ func _ready()->void:
 
 func reset()->void:
 	hide()
+	civic=false
 	goal=""
 	route.clear()
 	_area=null
 
 func open_view(area)->void:
 	_area=area
-	_entries()
 	_bounds=D.limits(area.id)
 	_pos=area.avatar
+	_page(area.id=="village" and goal in D.OFFICES)
+	show()
+
+func _page(public_map:bool)->void:
+	civic=public_map and _area.id=="village"
+	_entries()
 	selected=0
 	for i in entries.size():
 		if entries[i][0]==goal: selected=i
-	show()
+	if civic: _prepare()
 	queue_redraw()
 
 func _entries()->void:
 	entries=[]
+	if civic:
+		for i in D.PUBLIC.size():
+			var lot:Array=D.VILLAS[D.PUBLIC[i]]
+			entries.append([D.OFFICES[i],D.entrance(Vector2(lot[1],lot[2])),PURPOSES[i]])
+		return
 	if _area.id=="village":
 		for i in D.DINERS.size():
 			var info:Dictionary=Food.PLACES[i]
@@ -56,7 +72,7 @@ func _entries()->void:
 		var data:Array=_area._farm.coop.rows(_area._farm)
 		for i in data.size():
 			var item:Dictionary=data[i]
-			entries.append([item.title if item.stage==0 else item.description,D.entrance(D.SITES[i]),("일손 %d/2" % mini(item.shifts,2)) if item.stage==0 else "운영 %d단계" % item.stage])
+			entries.append([item.title if item.stage==0 else item.description,D.entrance(D.SITES[i]),("일손 %d/8" % mini(item.shifts,8)) if item.stage==0 else "운영 %d단계" % item.stage])
 	for gate in _area.GATES[_area.id]:
 		entries.append([gate[2]+" 가는 길",gate[1],"길목"])
 
@@ -125,6 +141,8 @@ func _input(e:InputEvent)->void:
 		match k:
 			KEY_M,KEY_ESCAPE: close_view()
 			KEY_X: cancel_pin();close_view()
+			KEY_TAB:
+				if _area.id=="village": _page(not civic)
 			KEY_UP,KEY_W: selected=posmod(selected-1,entries.size())
 			KEY_DOWN,KEY_S: selected=posmod(selected+1,entries.size())
 			KEY_ENTER,KEY_KP_ENTER: _guide()
@@ -136,6 +154,9 @@ func _input(e:InputEvent)->void:
 		if not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT or e.double_click: return
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
 		if EXIT.has_point(p): close_view();return
+		if _area.id=="village" and (STREETS.has_point(p) or SERVICES.has_point(p)):
+			if SERVICES.has_point(p)!=civic: _page(not civic)
+			return
 		for i in entries.size():
 			if _button(i).has_point(p) or _project(entries[i][1]).distance_to(p)<8:
 				selected=i
@@ -143,6 +164,7 @@ func _input(e:InputEvent)->void:
 				return
 
 func _button(i:int)->Rect2:
+	if civic: return Rect2(403,70+i*30,202,27)
 	return Rect2(403,65+i*20,202,19)
 
 func _project(p:Vector2)->Vector2:
@@ -151,13 +173,30 @@ func _project(p:Vector2)->Vector2:
 func _label(txt:String,p:Vector2,w:int,sz:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT)->void:
 	draw_string(_area._font,p,txt,align,w,sz,tint)
 
+func _tab(box:Rect2,title:String,active:bool)->void:
+	draw_rect(box,PAPER if active else TEAL)
+	if active: draw_rect(Rect2(box.position,Vector2(box.size.x,3)),GOLD)
+	_label(title,box.position+Vector2(0,19),int(box.size.x),12,INK if active else PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _preview()->void:
+	# The map preview never touches the active walking route until confirmed.
+	var points:=grid.get_point_path(_walkable(_pos),_walkable(entries[selected][1]))
+	if points.size()<2: return
+	for i in points.size(): points[i]=_project(points[i])
+	draw_polyline(points,INK,4)
+	draw_polyline(points,GOLD,2)
+
 func _draw()->void:
 	if not visible or _area==null:return
 	draw_rect(Rect2(0,0,640,360),Color("#182a24a8"))
 	draw_rect(Rect2(18,12,604,336),PAPER)
 	draw_rect(Rect2(18,12,604,47),INK)
 	var town:bool=_area.id=="village"
-	_label("솔내마을 골목 지도" if town else "서쪽 일터 지도",Vector2(35,42),233,17,GOLD)
+	_label("솔내마을 지도" if town else "서쪽 일터 지도",Vector2(35,42),135,17,GOLD)
+	if town:
+		_tab(STREETS,"골목과 장터",not civic)
+		_tab(SERVICES,"공공시설",civic)
+		_label("Tab 전환",Vector2(374,41),54,11,GOLD)
 	_label("●  내 위치",Vector2(434,42),90,11,Color("#8ff2de"))
 	_label("닫기  M",Vector2(534,42),73,12,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(FRAME,Color("#bfd096"))
@@ -180,20 +219,34 @@ func _draw()->void:
 		var p:=_project(Vector2(house[1],house[2]))
 		draw_rect(Rect2(p-Vector2(9,6),Vector2(18,10)),Color("#8b6f53"))
 		draw_rect(Rect2(p-Vector2(11,9),Vector2(22,7)),Color("#546a61"))
+	if civic: _preview()
+	var me:=_project(_pos)
+	var overlaps:=false
 	for i in entries.size():
 		var b:=_button(i)
 		var p:=_project(entries[i][1])
 		var on:=selected==i
+		if p.distance_to(me)<11:
+			overlaps=true
+			draw_circle(p,13,Color.WHITE)
+			draw_circle(p,12,Color("#078d98"))
 		draw_circle(p,10 if on else 7.7,RUST if on else TEAL)
 		_label(str(i+1),p+Vector2(-11,4),22,11,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 		draw_rect(b,TEAL if on else Color("#f1e3c8"))
-		_label(str(i+1),b.position+Vector2(3,14),18,11,GOLD if on else RUST,HORIZONTAL_ALIGNMENT_CENTER)
-		_label(entries[i][0],b.position+Vector2(25,14),95,11,PAPER if on else INK)
-		_label(entries[i][2],b.position+Vector2(115,14),81,10,GOLD if on else TEAL,HORIZONTAL_ALIGNMENT_RIGHT)
-	var me:=_project(_pos)
-	draw_circle(me,5,Color.WHITE)
-	draw_circle(me,3.8,Color("#078d98"))
-	_label("↑↓  장소 선택     Enter 또는 클릭  길 안내     X  안내 끄기",Vector2(34,331),575,12,INK)
+		var baseline:=b.position+Vector2(0,18 if civic else 14)
+		_label(str(i+1),baseline+Vector2(3,0),18,11,GOLD if on else RUST,HORIZONTAL_ALIGNMENT_CENTER)
+		_label(entries[i][0],baseline+Vector2(25,0),95,13 if civic else 11,PAPER if on else INK)
+		_label(entries[i][2],baseline+Vector2(115,0),81,11 if civic else 10,GOLD if on else TEAL,HORIZONTAL_ALIGNMENT_RIGHT)
+	if not overlaps:
+		draw_circle(me,5,Color.WHITE)
+		draw_circle(me,3.8,Color("#078d98"))
+	_label("1~6 또는 ↑↓  선택     Enter 또는 클릭  길 안내     X  안내 끄기" if civic else "↑↓  장소 선택     Enter 또는 클릭  길 안내     X  안내 끄기",Vector2(34,331),575,12,INK)
+	if civic:
+		var opened:=Service.is_open(_area._farm,selected)
+		_label(("운영 중" if opened else "닫힘") + "  ·  " + Service.HOURS[selected],Vector2(410,270),195,11,TEAL if opened else RUST)
+		_label("노란 길을 따라 입구에서  E",Vector2(410,291),195,12,INK)
 	if not town:
-		_label("이틀 일손을 도우면 인수할 수 있어요.",Vector2(406,268),202,11,TEAL)
-		_label("한 곳에서 하루 한 번 일할 수 있어요.",Vector2(406,288),202,11,INK)
+		var c=_area._farm.coop
+		var next:String=("%s부터 · 견습 8일" % c.milestone()) if c.owned()<6 else "일터 여섯 곳 모두 운영 중"
+		_label(next,Vector2(406,268),202,11,TEAL)
+		_label("한 곳에 하루 한 번 · 인수는 선택",Vector2(406,288),202,11,INK)

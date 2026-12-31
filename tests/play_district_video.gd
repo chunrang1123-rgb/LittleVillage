@@ -95,6 +95,12 @@ func run()->void:
 		await tap(KEY_ESCAPE)
 	s.sleep_until_morning()
 	s.minute_of_day=619
+	# Revisit this shoot after the first-year apprenticeship added in 0.2.6.
+	for i in 6:
+		s.coop.act(s,0)
+		s.sleep_until_morning()
+	s.day=113
+	s.coins=20000
 	s.add_item("carrot",4)
 	s.add_item("wood",3)
 	visit(D.entrance(D.SITES[0]))

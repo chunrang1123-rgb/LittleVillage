@@ -37,7 +37,7 @@ func click(box:Rect2,double:=false)->void:
 
 func run()->void:
 	var f:=Farm.new()
-	f.coins=30000
+	f.coins=300000
 	root.add_child(view)
 	view.closed.connect(func(): closes+=1)
 	await process_frame
@@ -68,7 +68,11 @@ func run()->void:
 		check(old==f.snapshot(),"can't repeat shift today")
 		click(View.CLOSE)
 	check(closes==12,"close by mouse or keyboard")
+	for _weekday in 6:
+		f.sleep_until_morning()
+		for i in 6: f.coop.act(f,i)
 	f.sleep_until_morning()
+	f.day=225
 	for i in 6:
 		view.open_view(f,i)
 		key(KEY_SPACE)
@@ -102,7 +106,12 @@ func run()->void:
 	view.close_view()
 	view.open_view(f,4)
 	key(KEY_SPACE)
-	check(view._row.processing and f.item_count("potato")==0,"one press to process")
+	check(view.shop_view.visible and view.shop_view.staffing,"staff screen before first sale")
+	key(KEY_ENTER)
+	key(KEY_TAB)
+	key(KEY_RIGHT)
+	key(KEY_ENTER)
+	check(view._row.processing and f.item_count("potato")==0 and not view.shop_view.visible,"list produce with staff")
 	view.close_view()
 	f.rest_outside()
 	view.open_view(f,4)

@@ -95,6 +95,7 @@ func test_forage_and_migration() -> void:
 	var old := s.snapshot()
 	old.erase("crop_care")
 	old.erase("life")
+	old.erase("career")
 	old.erase("kitchen")
 	old.erase("fishing")
 	old.schema_version = 6
@@ -126,6 +127,7 @@ func test_v7_calendar_migration() -> void:
 	var prior := source.snapshot()
 	prior.erase("crop_care")
 	prior.erase("life")
+	prior.erase("career")
 	prior.erase("kitchen")
 	prior.erase("fishing")
 	prior.schema_version = 7

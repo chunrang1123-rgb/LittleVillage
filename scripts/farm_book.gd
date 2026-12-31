@@ -650,9 +650,9 @@ func _vitals_card() -> void:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 14)
 	panel.add_child(columns)
-	_vital_bar(columns, "기력", _state.vitals.stamina, Vitals.MAX_STAMINA, JADE)
-	_vital_bar(columns, "체력", _state.vitals.health, Vitals.MAX_HEALTH, RED_CLAY)
-	_vital_bar(columns, "마나", _state.vitals.mana, Vitals.MAX_MANA, WATER_BLUE)
+	_vital_bar(columns, "기력", _state.vitals.stamina, _state.vitals.max_stamina, JADE)
+	_vital_bar(columns, "체력", _state.vitals.health, _state.vitals.max_health, RED_CLAY)
+	_vital_bar(columns, "마나", _state.vitals.mana, _state.vitals.max_mana, WATER_BLUE)
 
 func _vital_bar(parent: HBoxContainer, caption: String, current: int, maximum: int, color: Color) -> void:
 	var col := VBoxContainer.new()
@@ -751,7 +751,7 @@ func _inventory() -> void:
 	_inventory_group("계곡 어종", GameState.StreamFishing.FISH.keys())
 
 func _food_helpful(food: Dictionary) -> bool:
-	return (int(food.stamina) > 0 and _state.vitals.stamina < Vitals.MAX_STAMINA) or (int(food.health) > 0 and _state.vitals.health < Vitals.MAX_HEALTH) or (int(food.mana) > 0 and _state.vitals.mana < Vitals.MAX_MANA)
+	return (int(food.stamina) > 0 and _state.vitals.stamina < _state.vitals.max_stamina) or (int(food.health) > 0 and _state.vitals.health < _state.vitals.max_health) or (int(food.mana) > 0 and _state.vitals.mana < _state.vitals.max_mana)
 
 func _eat_food(id: String, generation: int) -> void:
 	# Reject an old detached button after a refresh, close or page switch.

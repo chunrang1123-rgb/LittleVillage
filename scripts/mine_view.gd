@@ -11,7 +11,6 @@ const PINK := Color("#ff9583")
 const BLUE := Color("#9db8ef")
 const Minhwa = preload("res://scripts/minhwa_art.gd")
 const RuralActor = preload("res://scripts/rural_actor.gd")
-const Vitals = preload("res://scripts/player_vitals.gd")
 const Mine = preload("res://scripts/expedition.gd")
 const HERO := [
 	".....kkkkkk.....",
@@ -96,7 +95,12 @@ func _gem_palette(color: Color) -> Dictionary:
 
 signal returned
 const SIZE := 24
-const ORIGIN := Vector2i(42,39)
+const ORIGIN := Vector2i(18,39)
+const WINDOW := Vector2i(17,9)
+var _away:=false
+var _pulse:=0.0
+var _bolt:=false
+var _hit_at:=Vector2.ZERO
 const ToolbeltView = preload("res://scripts/toolbelt_view.gd")
 const FLOORS := ["붉은 암반", "푸른 심층", "수정 동굴"]
 const ROCK := [Color("#855849"), Color("#526782"), Color("#675584")]
@@ -124,6 +128,9 @@ var _visual_floor := -1
 var _hero_walking := false
 var _swing := 0.0
 var _enemy_flash := 0.0
+var _heavy_fx := 0.0
+var _cut_wave := false
+const AURA := [Color("#d8aaff"),Color("#85ecfb"),Color("#ffb365")]
 
 func set_toolbelt(toolbelt, path: String = ToolbeltView.Belt.DEFAULT_PATH) -> void:
 	_belt = toolbelt
@@ -153,7 +160,15 @@ func _impact(center: Vector2, tint: Color, label: String, delay := 0.0) -> void:
 func _cell_center() -> Vector2:
 	return Vector2(ORIGIN + _mine.pos * SIZE) + Vector2.ONE * (SIZE / 2.0)
 
+func _camera()->Vector2:
+	var actor:=_hero_visual
+	if _visual_floor!=_mine.floor_index or actor.distance_to(_cell_center())>SIZE*1.9: actor=_cell_center()
+	return (actor-Vector2(ORIGIN)-Vector2(WINDOW*SIZE)*0.5).round().clamp(Vector2.ZERO,Vector2((Vector2i(Mine.WIDTH,Mine.HEIGHT)-WINDOW)*SIZE))
+
 func _reset_fx() -> void:
+	_heavy_fx=0.0
+	_cut_wave=false
+	_pulse=0.0
 	_impacts.clear()
 	_hero_flash = 0.0
 	_swing = 0.0
@@ -165,6 +180,9 @@ func _draw_impacts() -> void:
 		if t < 0.0:
 			continue
 		var center: Vector2 = hit.center
+		if not _mine.fighting:
+			center-=_camera()
+			if not Rect2(16,39,414,216).has_point(center): continue
 		var shade: Color = hit.color
 		var alpha := clampf((0.68 - t) / 0.26, 0.0, 1.0)
 		shade.a = alpha
@@ -181,7 +199,7 @@ func _draw_impacts() -> void:
 				var px := 3 if t < 0.17 else 2
 				draw_rect(Rect2(chip,Vector2.ONE * px), Color(shade.lightened((i%3)*0.18),1.0 - t / 0.4))
 		var baseline := maxi(48, roundi(center.y - 10.0 - 28.0 * t))
-		var left := roundi(center.x) - 56
+		var left := clampi(roundi(center.x) - 56,18,313)
 		_text(hit.label,left+1,baseline+1,112,13,Color(INK,alpha),HORIZONTAL_ALIGNMENT_CENTER)
 		_text(hit.label,left,baseline,112,13,shade,HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -279,12 +297,26 @@ func _input(event: InputEvent) -> void:
 		_quick_food()
 	elif key == KEY_E:
 		_act()
+	elif key in [KEY_SPACE,KEY_Q]:
+		_strike(key==KEY_Q)
 	elif key == KEY_R and _belt != null:
 		_use_tool()
 	elif DIRECTIONS.has(key):
 		_held_key = key
 		_wait = 0.29
 		_move(DIRECTIONS[key])
+
+func _strike(skill:bool)->void:
+	var hit:Dictionary=_mine.strike(_farm,skill)
+	if not hit.is_empty():
+		_bolt=skill
+		_pulse=0.31
+		_hit_at=Vector2(ORIGIN+hit.pos*SIZE)+Vector2.ONE*12
+		if hit.pos!=_mine.pos: _hero_face=Vector2(hit.pos-_mine.pos).normalized()
+		_impact(_hit_at,BLUE if skill else GOLD,"−%d"%hit.damage)
+		if hit.killed:
+			_impact(_hit_at,MINT,MATERIALS[hit.drop][1]+" +1",0.20)
+	queue_redraw()
 
 func _move(direction: Vector2i) -> void:
 	var before: int = _mine.hp
@@ -306,7 +338,7 @@ func _quick_food() -> void:
 			continue
 		var food: Dictionary = _farm.food_catalog()[id]
 		var v = _farm.vitals
-		if (v.stamina < Vitals.MAX_STAMINA and int(food.stamina) > 0) or (v.health < Vitals.MAX_HEALTH and int(food.health) > 0) or (v.mana < Vitals.MAX_MANA and int(food.mana) > 0):
+		if (v.stamina < v.max_stamina and int(food.stamina) > 0) or (v.health < v.max_health and int(food.health) > 0) or (v.mana < v.max_mana and int(food.mana) > 0):
 			_mine.message = _farm.eat_food(id)
 			queue_redraw()
 			return
@@ -342,18 +374,21 @@ func _fight(action: String) -> void:
 	var enemy_hp: int = _mine.enemy_hp
 	var hp: int = _mine.hp
 	var turn: int = _mine.turn
+	var heavy: bool = _mine.heavy_attack()
 	var heal_amount := 0
 	var prior_prism: int = _farm.item_count("prism")
 	if action == "heal":
 		var food: String = _mine.healing_food(_farm)
 		if not food.is_empty():
-			heal_amount = mini(Vitals.MAX_HEALTH - hp, int(_farm.food_catalog()[food].health))
+			heal_amount = mini(_farm.vitals.max_health - hp, int(_farm.food_catalog()[food].health))
 	_mine.battle(_farm, action)
 	if not _mine.fighting:
 		_reset_fx()
 		if _farm.item_count("prism") > prior_prism and not _mine.exited:
 			_impact(_cell_center(),MINT,"무지개 결정 +%d" % (_farm.item_count("prism")-prior_prism))
 	elif _mine.turn != turn:
+		_heavy_fx = 0.54 if heavy else 0.0
+		_cut_wave = heavy and action == "skill" and _mine.floor_index == 1
 		var recovered := 0
 		if action == "heal":
 			recovered = heal_amount
@@ -380,26 +415,40 @@ func _after_action() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_held_key = 0
+		_away=true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_away=false
 
 func _process(delta: float) -> void:
-	if not visible:
+	if not visible or _away or _editing():
 		return
+	_pulse=maxf(0.0,_pulse-delta)
+	var before:int=_mine.hp
+	_mine.advance_field(delta)
+	if _mine.exited:
+		_leave()
+		return
+	if before>_mine.hp:
+		_hero_flash=0.24
+		_impact(_cell_center(),PINK,"체력 −%d"%(before-_mine.hp))
 	if not _impacts.is_empty():
 		for i in range(_impacts.size() - 1,-1,-1):
 			_impacts[i].age += delta
 			if _impacts[i].age >= 0.68:
 				_impacts.remove_at(i)
-		_enemy_flash = maxf(0.0, _enemy_flash - delta)
+	_enemy_flash = maxf(0.0, _enemy_flash - delta)
+	_hero_flash = maxf(0.0, _hero_flash - delta)
+	_heavy_fx = maxf(0.0, _heavy_fx - delta)
 	_swing = maxf(0.0,_swing-delta)
 	if not _mine.fighting:
 		var goal := _cell_center()
+		if _visual_floor != _mine.floor_index: _reset_fx()
 		if _visual_floor != _mine.floor_index or _hero_visual.distance_to(goal)>float(SIZE)*1.9:
 			_hero_visual = goal
 			_visual_floor = _mine.floor_index
 		_hero_walking = _hero_visual.distance_to(goal)>0.3
 		_hero_visual = _hero_visual.move_toward(goal,maxf(0.0,delta)*190.0)
 		if _hero_walking: queue_redraw()
-		_hero_flash = maxf(0.0, _hero_flash - delta)
 		queue_redraw()
 	_phase = fmod(_phase + delta, 30.0)
 	var frame := floori(_phase * 6)
@@ -416,21 +465,27 @@ func _draw() -> void:
 	if not visible or _mine == null:
 		return
 	_box(0,0,640,360, INK)
+	if not _mine.fighting:
+		_dungeon()
+		# Overscan lets the camera glide in sub-tile steps while keeping
+		# the toolbelt, header and map independent from the world transform.
+		_box(0,0,640,39,INK)
+		_box(0,39,18,216,INK)
+		_box(426,39,214,216,INK)
+		_box(0,255,640,105,INK)
 	_box(0,0,640,34, PANEL)
 	_box(0,33,640,1, RULE)
 	_ore(["C","I","Q"][_mine.floor_index],Rect2(13,5,23,23))
 	_text("지하 %d층 · %s" % [_mine.floor_index + 1, FLOORS[_mine.floor_index]],40,14,185,12,TEXT)
 	_text(_farm.time_text(),40,28,185,11,FAINT)
-	_text("기력 %d / %d" % [_farm.vitals.stamina,Vitals.MAX_STAMINA],239,14,123,10,GOLD)
-	_bar(239,20,122,8,_farm.vitals.stamina,Vitals.MAX_STAMINA,GOLD)
-	_text("체력 %d / %d" % [_farm.vitals.health,Vitals.MAX_HEALTH],372,14,122,10,PINK)
-	_bar(372,20,122,8,_farm.vitals.health,Vitals.MAX_HEALTH,PINK)
-	_text("마나 %d / %d" % [_farm.vitals.mana,Vitals.MAX_MANA],505,14,122,10,BLUE)
-	_bar(505,20,122,8,_farm.vitals.mana,Vitals.MAX_MANA,BLUE)
+	_text("기력 %d / %d" % [_farm.vitals.stamina,_farm.vitals.max_stamina],239,14,123,10,GOLD)
+	_bar(239,20,122,8,_farm.vitals.stamina,_farm.vitals.max_stamina,GOLD)
+	_text("체력 %d / %d" % [_farm.vitals.health,_farm.vitals.max_health],372,14,122,10,PINK)
+	_bar(372,20,122,8,_farm.vitals.health,_farm.vitals.max_health,PINK)
+	_text("마나 %d / %d" % [_farm.vitals.mana,_farm.vitals.max_mana],505,14,122,10,BLUE)
+	_bar(505,20,122,8,_farm.vitals.mana,_farm.vitals.max_mana,BLUE)
 	if _mine.fighting:
 		_arena()
-	else:
-		_dungeon()
 	_sidebar()
 	_draw_impacts()
 	_box(12,302,616,49,PANEL)
@@ -446,28 +501,30 @@ func _bar(x: int, y: int, w: int, h: int, current: int, maximum: int, tint: Colo
 
 func _hint() -> String:
 	if _mine.fighting:
-		return "다음 행동 %s · 1~5 또는 클릭 · 기술 마나 8 · Esc 후퇴" % _mine.intent()
+		return "%s    ·    1~5 또는 클릭    ·    Esc 후퇴" % _mine.advice(_farm)
 	var tile: String = _mine.tile(_mine.pos)
+	if _mine.field_zone(_mine.pos):
+		return "Space  근접 공격   ·   Q  정령 강타 (-8)   ·   이동으로 회피   ·   E  작업   ·   Esc 귀환"
 	if ORE.has(tile):
 		return "E %s 채굴 · R 도구 사용 · H 음식 · Esc 귀환" % MATERIALS[tile][1]
 	match tile:
 		"S": return "E   농장 귀환" if _mine.floor_index == 0 else "E   위층으로 이동     ·     Esc   농장 귀환"
 		"D": return "E   아래층으로 이동     ·     Esc   농장 귀환"
-		"G": return "E   수호자에게 도전   ·   전투는 선택입니다. 이동해서 지나갈 수 있어요."
+		"G": return "E   %s에게 도전   ·   턴제 전투는 선택입니다. 걸어서 지나갈 수 있어요." % _mine.enemy_name()
 		"T": return "함정 발판 · 다시 밟으면 체력 4 감소 · 돌아가는 길이 있습니다."
 	return "WASD   이동   ·   E   작업   ·   R / 지도 클릭   도구 사용   ·   Tab   전환   ·   B   편집"
 
 func _sidebar() -> void:
 	_box(442,42,186,252 if _mine.fighting else 213,PANEL)
 	_box(442,42,186,2,RULE)
-	_text("광물 · 탐험 Lv.%d" % _farm.progress.level("explore"),454,64,153,14,TEXT)
-	var y := 85
-	for symbol in MATERIALS:
-		var item: Array = MATERIALS[symbol]
-		_ore(symbol,Rect2(451,y-17,23,19))
-		_text(item[1],478,y,63,12,ORE[symbol])
-		_text(str(_farm.item_count(item[0])),539,y,76,12,TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
-		y += 22
+	if not _mine.fighting:
+		_map_panel()
+		return
+	var index:int=_mine.floor_index
+	_text("갱도 설화  ·  %d장" % (index+1),454,63,162,12,AURA[index])
+	_text(Mine.HEAVY[index],454,85,162,15,TEXT)
+	for j in 3:
+		_text(Mine.NOTES[index][j],454,108+j*19,162,12,FAINT)
 	_box(454,162,162,1,RULE)
 	if _mine.fighting:
 		_text("회복 물품",454,184,158,13,MINT)
@@ -475,29 +532,61 @@ func _sidebar() -> void:
 		_text("우유 +16 / 당근 +10",454,225,161,11,FAINT)
 		_text("우유 > 당근 > 다른 음식",454,242,161,11,FAINT)
 		_text("방어 시 피해 8 감소",454,265,161,11,GOLD)
-		_text("기술: 마나 8 · 피해 +4",454,282,161,11,BLUE)
+		_text("기술  마나 8 · 피해 +4",454,282,161,11,BLUE)
+
+func _map_panel()->void:
+	const MAP:=Vector2i(457,69)
+	_text("갱도 지도",453,60,79,13,GOLD)
+	_text("탐험 Lv.%d"%_farm.progress.level("explore"),525,60,91,11,FAINT,HORIZONTAL_ALIGNMENT_RIGHT)
+	_box(MAP.x-1,MAP.y-1,Mine.WIDTH*5+2,Mine.HEIGHT*5+2,INK)
+	for y in Mine.HEIGHT:
+		for x in Mine.WIDTH:
+			var point:=Vector2i(x,y)
+			var tile:String=_mine.tile(point)
+			if tile=="#": continue
+			var pixel:=MAP+point*5
+			var tint:Color=ORE.get(tile,Color("#465955"))
+			if tile=="G": tint=PINK
+			if tile=="S" or tile=="D": tint=MINT
+			if tile=="T": tint=GOLD
+			_box(pixel.x,pixel.y,5,5,tint)
+	for m in _mine.mobs:
+		if m.hp>0:
+			var pixel:Vector2i=MAP+m.pos*5
+			_box(pixel.x,pixel.y,5,5,Color("#ff776c"))
+	draw_rect(Rect2(Vector2(MAP)+_camera()*5.0/SIZE,Vector2(WINDOW*5)),Color(TEXT,0.52),false,1)
+	var here:Vector2i=MAP+_mine.pos*5
+	_box(here.x-1,here.y-1,7,7,INK)
+	_box(here.x,here.y,5,5,TEXT if _glint%6<3 else GOLD)
+	_text("● 나",453,168,37,10,TEXT)
+	_text("● 계단",496,168,49,10,MINT)
+	_text("● 적",550,168,35,10,PINK)
+	_text("● 덫",583,168,35,10,GOLD)
+	for i in 4:
+		var sym:String=["C","I","Q","P"][i]
+		var x:=452+i%2*84
+		var y:=174+floori(i/2.0)*21
+		_ore(sym,Rect2(x,y,20,18))
+		_text(str(_farm.item_count(MATERIALS[sym][0])),x+22,y+14,55,12,ORE[sym])
+	_box(454,219,162,1,RULE)
+	if _mine.field_zone(_mine.pos):
+		_text("Space 휘두르기   Q 강타",454,235,161,11,TEXT)
+		_box(454,242,161,5,INK)
+		_box(454,242,roundi(161*(1.0-_mine.cooldown/Mine.STRIKE_DELAY)),5,MINT if _mine.cooldown<=0 else GOLD)
 	else:
-		_text("E   채굴 · 계단 · 전투",454,180,161,11,TEXT)
-		_text("R 도구 사용 · H 음식",454,197,161,11,MINT)
-		_text("1~0   선택   Tab   전환   B   편집",454,214,163,11,FAINT)
-		_text("주황 발판: 함정 피해 4",454,231,161,11,PINK)
-		_text("Esc   농장 귀환",454,248,161,11,GOLD)
+		_text("동쪽 · 남쪽 갱도에서 실시간 전투",453,234,165,10,GOLD)
+		_text("H 음식   B 편집   Esc 귀환",453,248,165,10,MINT)
 
 func _dungeon() -> void:
 	var stone: Color = ROCK[_mine.floor_index]
 	var track := stone.darkened(0.54)
 	var edge := stone.darkened(0.28)
 	var deep := stone.darkened(0.66)
-	# Leave a clear bottom strip for the two-row quick tool selector.
-	_box(12,39,420,216,PANEL)
-	for margin in [12,402]:
-		for i in range(9):
-			_box(margin+2,40+i*SIZE,26,22,stone.darkened(0.42))
-			_box(margin+2,40+i*SIZE,26,2,edge)
-			if i % 3 == 1:
-				_sprite(GEM,margin+7,43+i*SIZE,2,_gem_palette(stone.lightened(0.12)))
-	for row in range(9):
-		for col in range(15):
+	var origin:=_camera()
+	var first:=Vector2i((origin/SIZE).floor())
+	draw_set_transform(-origin)
+	for row in range(first.y,mini(Mine.HEIGHT,first.y+WINDOW.y+1)):
+		for col in range(first.x,mini(Mine.WIDTH,first.x+WINDOW.x+1)):
 			var p := Vector2i(col,row)
 			var left := ORIGIN.x + col * SIZE
 			var top := ORIGIN.y + row * SIZE
@@ -525,6 +614,8 @@ func _dungeon() -> void:
 				_box(left,top,3,SIZE,deep)
 			_box(left+seed_value%16+2,top+seed_value%15+6,4,2,edge)
 			_box(left+seed_value%13+9,top+seed_value%19+4,2,1,edge)
+			if (p.x in [10,19] and p.y>=9) or (p.y==3 and p.x>=14 and p.x<=19):
+				_track(left,top,p.y==3)
 			if _mine.pos == p:
 				_box(left,top,24,24,Color("#90593426"))
 				draw_rect(Rect2(left+1,top+1,22,22),Color(GOLD,0.85),false,1)
@@ -534,12 +625,21 @@ func _dungeon() -> void:
 				_ore(tile,Rect2(left+1,top+1,22,22))
 				if (_glint + seed_value) % 12 <= 2:
 					_spark(left+20,top+6,TEXT)
+			elif tile in ["L","A","R"]:
+				if tile!="R":
+					var warm:Color=GOLD if tile=="L" else ORE[["C","I","Q"][_mine.floor_index]]
+					for radius in [32,23,15]:
+						draw_circle(Vector2(left+12,top+12),radius,Color(warm,0.08+0.02*sin(_phase*5)))
+				Minhwa.sprite(self,"mine_props",{"L":11,"A":15,"R":14}[tile],Rect2(left+2,top,21,23))
 			elif tile == "G":
 				_box(left+2,top+20,20,3,deep)
-				if not Minhwa.sprite(self,"mine_props",4+_mine.floor_index,Rect2(left+1,top+1,22,22)):
+				var aura:Color=AURA[_mine.floor_index]
+				draw_circle(Vector2(left+12,top+12),12,Color(aura,0.26+0.08*sin(_phase*4)))
+				if not Minhwa.sprite(self,"legends",_mine.floor_index,Rect2(left-1,top-2,26,25)):
 					_sprite(FOE,left+4,top+5+((_glint>>2)%2),1,_gem_palette(PINK))
-				_box(left+13,top+1,2,3,PINK)
-				_box(left+13,top+5,2,1,PINK)
+				_box(left+19,top,4,8,INK)
+				_box(left+20,top+1,2,3,aura)
+				_box(left+20,top+5,2,2,aura)
 			elif tile == "T":
 				_box(left+2,top+2,20,20,Color("#674638"))
 				draw_rect(Rect2(left+2,top+2,20,20),GOLD,false,1)
@@ -559,14 +659,55 @@ func _dungeon() -> void:
 					_box(left+11-i*2,top+y,2+i*4,2,tint)
 				_box(left+11,top+9,2,6,tint)
 
+	for m in _mine.mobs:
+		if m.hp>0: _roamer(m)
 	# Keep selected grid cell authoritative, interpolate only the painted sprite on short steps.
 	var pos := _hero_visual
 	if pos.distance_to(_cell_center())>float(SIZE)*1.9 or _visual_floor!=_mine.floor_index: pos=_cell_center()
 	var feet := pos+Vector2(0,10)
 	draw_circle(feet,6,Color(INK,0.40))
 	var frame := RuralActor.sprite_frame(_hero_face,_hero_walking,_phase*17)
-	if not Minhwa.sprite(self,"characters",frame,Rect2(feet-Vector2(13,25),Vector2(26,25)),Color.WHITE,true,_hero_face.x==0 and frame%4==2):
+	if not Minhwa.sprite(self,"characters",frame,Rect2(feet-Vector2(13,25),Vector2(26,25)),PINK if _hero_flash>0.05 else Color.WHITE,true,_hero_face.x==0 and frame%4==2):
 		_sprite(HERO,roundi(feet.x)-8,roundi(feet.y)-17,1,HERO_COLORS)
+
+	if _pulse>0:
+		var t:=1.0-_pulse/0.31
+		var angle:=(_hit_at-pos).angle()
+		var shade:=Color(BLUE if _bolt else GOLD,1.0-t)
+		if _bolt:
+			draw_line(pos,_hit_at,shade,3.0)
+			draw_circle(_hit_at,roundi(6+22*t),shade,false,2)
+		else:
+			draw_arc(pos,20+6*t,angle-1.5+t,angle+0.8+t,10,shade,3)
+	draw_set_transform(Vector2.ZERO)
+
+func _track(x:int,y:int,across:bool)->void:
+	for k in [4,16]:
+		if across: _box(x+k,y+2,4,20,Color("#624634"))
+		else: _box(x+2,y+k,20,4,Color("#624634"))
+	for k in [6,16]:
+		if across: _box(x,y+k,24,2,Color("#887b6d"))
+		else: _box(x+k,y,2,24,Color("#887b6d"))
+
+func _roamer(m:Dictionary)->void:
+	var at:=Vector2(m.pos).lerp(Vector2(m.prev),m.travel/0.26)
+	var p:Vector2=Vector2(ORIGIN)+(at*SIZE).round()
+	var hot:bool=m.charge>0
+	if hot:
+		var aimed:=Vector2(ORIGIN+m.aim*SIZE)
+		var danger:=Color("#ff533f")
+		draw_rect(Rect2(aimed,Vector2.ONE*SIZE),Color(danger,0.28+0.19*sin(_phase*20)))
+		draw_rect(Rect2(aimed,Vector2.ONE*SIZE),danger,false,2)
+		draw_arc(aimed+Vector2(12,12),14,-PI/2,TAU*(1.0-m.charge/Mine.WARNING_TIME)-PI/2,20,TEXT,2)
+		_box(int(p.x)+11,int(p.y)-9,3,6,GOLD)
+		_box(int(p.x)+11,int(p.y)-2,3,2,GOLD)
+	draw_circle(p+Vector2(12,18),8,Color(INK,0.55))
+	var hop:=roundi(1.5*sin(_phase*5+m.index)+4*sin(m.travel/0.26*PI))
+	var tint:=PINK if m.flash>0 else Color.WHITE
+	if not Minhwa.sprite(self,"mine_props",(8 if hot else 4)+_mine.floor_index,Rect2(p+Vector2(-1,-2-hop),Vector2(26,25)),tint,true,m.pos.x<_mine.pos.x):
+		_sprite(FOE,roundi(p.x)+4,roundi(p.y)+4-hop,1,_gem_palette(PINK))
+	_box(roundi(p.x)+1,roundi(p.y)+20,22,4,INK)
+	_box(roundi(p.x)+2,roundi(p.y)+21,roundi(20.0*m.hp/m.max),2,PINK)
 
 func _spark(x: int, y: int, tint: Color) -> void:
 	_box(x-2,y,5,1,tint)
@@ -581,8 +722,8 @@ func _arena() -> void:
 	_box(12,42,420,252,PANEL)
 	_box(12,42,420,2,accent)
 	_text("탐험가",24,65,123,13,TEXT)
-	_text("%d / 30" % _mine.hp,106,65,63,11,MINT,HORIZONTAL_ALIGNMENT_RIGHT)
-	_bar(24,74,145,7,_mine.hp,30,MINT)
+	_text("%d / %d" % [_mine.hp,_mine.health_cap()],106,65,63,11,MINT,HORIZONTAL_ALIGNMENT_RIGHT)
+	_bar(24,74,145,7,_mine.hp,_mine.health_cap(),MINT)
 	_text("%d 턴" % _mine.turn,174,74,96,14,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	_text(_mine.enemy_name(),273,65,97,13,TEXT)
 	_text("%d / %d" % [_mine.enemy_hp,_mine.enemy_max()],368,65,52,11,PINK,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -615,14 +756,20 @@ func _arena() -> void:
 		_sprite(HERO,80,130,4,HERO_COLORS)
 	if not Minhwa.sprite(self,"mine_props",7,Rect2(117+hit_lunge,131,46,45),hero_tint,true,true):
 		draw_line(Vector2(132+hit_lunge,178),Vector2(163+hit_lunge,145),Color("#c59556"),4,true)
-	var foe_box := Rect2(273+roundi(_enemy_flash*55),104+sin(_phase*2.3)*1.2,119,97)
-	var alert: bool = "강타" in _mine.intent() or _enemy_flash>0.0
+	var lunge:=sin(_heavy_fx/0.54*PI)*22.0 if _mine.floor_index==2 else 0.0
+	var foe_box := Rect2(259+roundi(_enemy_flash*55)-lunge,96+sin(_phase*2.3)*1.2,147,105)
+	if _mine.stumbled: foe_box=Rect2(252,116,147,85)
+	if _mine.heavy_attack(): _warning()
 	var foe_tint := Color.WHITE.lerp(PINK,0.5) if _enemy_flash>0 else Color.WHITE
-	if not Minhwa.sprite(self,"mine_props",(8 if alert else 4)+_mine.floor_index,foe_box,foe_tint):
+	if not Minhwa.sprite(self,"legends",_mine.floor_index,foe_box,foe_tint):
 		_sprite(FOE,294 + roundi(40 * _enemy_flash),112 + ((_glint>>1)%3),5,_gem_palette(accent.lerp(TEXT, _enemy_flash * 5.0)))
 
-	_text("공격력 %d%s" % [_mine.attack_power(_farm), " · 강화됨" if _mine.empowered else ""],24,231,175,12,GOLD if _mine.empowered else TEXT)
-	_text("상대 예고    %s" % _mine.intent(),199,231,219,12,PINK,HORIZONTAL_ALIGNMENT_RIGHT)
+	if _heavy_fx>0: _blow()
+	if _mine.heavy_attack():
+		_box(167,218,257,24,Color("#5a383a"))
+		_box(167,218,3,24,PINK)
+	_text("공격력 %d%s" % [_mine.attack_power(_farm), " · 강화됨" if _mine.empowered else ""],24,234,140,12,GOLD if _mine.empowered else TEXT)
+	_text("상대 예고    %s" % _mine.intent(),176,234,241,12,PINK if _mine.heavy_attack() else MINT if _mine.stumbled else TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in range(ACTIONS.size()):
 		var box := _button_rect(i)
 		var hover := box.has_point(_pointer)
@@ -633,3 +780,50 @@ func _arena() -> void:
 		draw_rect(Rect2(box.position,Vector2(box.size.x,2)),Color(action_color,0.4 if disabled else 0.95))
 		draw_rect(box,GOLD if hover and not disabled else RULE,false,1)
 		_text(BUTTONS[i],int(box.position.x),273,76,12,Color(FAINT,0.7) if disabled else action_color,HORIZONTAL_ALIGNMENT_CENTER)
+
+# Turn intent persists until input. The short counter animation is purely
+# visual and follows the attack that was just resolved, not the next intent.
+func _warning()->void:
+	var tint:Color=AURA[_mine.floor_index]
+	for j in 3:
+		var u:=fposmod(_phase*0.8+j/3.0,1.0)
+		var shade:=Color(tint,0.65*(1.0-u))
+		match _mine.floor_index:
+			0:
+				draw_circle(Vector2(332,150),38+u*19,Color("#241131",0.28),false,4)
+				draw_arc(Vector2(332,150),37+u*19,_phase+j*2,_phase+j*2+1.6,24,shade,2)
+			1:
+				var center:=Vector2(332,190)
+				for k in range(16):
+					var a:=k*PI/8.0
+					var point:=center+Vector2((47+23*u)*cos(a),(5+8*u)*sin(a))
+					draw_circle(point,1.8,shade)
+			2:
+				var q:=Vector2(260+j*10,117+u*7)
+				draw_line(q,q+Vector2(-18,31),shade,3)
+
+func _blow()->void:
+	var u:=clampf((0.54-_heavy_fx)/0.48,0.0,1.0)
+	var shade:=Color(AURA[_mine.floor_index],sin(u*PI))
+	match _mine.floor_index:
+		0:
+			for j in 5:
+				var at:=Vector2(278-160*u,149)+Vector2.from_angle(u*5+j*TAU/5.0)*20
+				draw_circle(at,14,Color("#2b173a",shade.a*0.68))
+				draw_arc(at,13,j+u*3,j+u*3+2.3,10,shade,2)
+		1:
+			for j in 3:
+				var x:=284-u*(72 if _cut_wave else 166)+j*9
+				var off:=24.0*u if _cut_wave else 0.0
+				for direction in [-1,1]:
+					var center:=Vector2(x,153+direction*off)
+					draw_arc(center,23+j*3,PI,PI+direction*1.5,14,shade,3)
+			if _cut_wave: draw_line(Vector2(194,179),Vector2(230,113),Color(TEXT,shade.a),3)
+		2:
+			for j in 3:
+				var from:=Vector2(160+j*13,109+j*4)
+				var to:=from+Vector2(-79,76)
+				var a:=from.lerp(to,maxf(0.0,2*u-1.0))
+				var b:=from.lerp(to,minf(1.0,2*u))
+				draw_line(a,b,shade,5)
+				draw_line(a,b,Color(TEXT,shade.a),1.5)

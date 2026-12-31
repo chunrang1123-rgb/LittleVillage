@@ -122,6 +122,7 @@ func attempt(farm, skill_success: bool = false, outcome: int = 0) -> Dictionary:
 		_discovered.append(item)
 	_missed_only = _discovered.is_empty()
 	var message := "%s 1마리 낚았습니다!" % FISH[item].label if caught else "물고기가 미끼를 놓고 달아났습니다."
+	if caught and farm.has_method("train_class"): farm.train_class("water",2)
 	if caught and pet != null:
 		var note: String = pet.record("cheongryong",day)
 		if not note.is_empty():

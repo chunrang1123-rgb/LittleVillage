@@ -67,6 +67,8 @@ func test_routes_and_mining() -> void:
 	for direction in [Vector2i.UP, Vector2i.LEFT, Vector2i(1,1), Vector2i(2,0), Vector2i.ZERO]:
 		m.move(direction)
 		check(m.pos == Vector2i(1,1), "wall, diagonal and teleport rejection")
+	# Pack enough trail food for the expanded mining route.
+	farm.add_item("rice_ball",12)
 	var nodes := 0
 	for level in range(3):
 		check(m.floor_index == level, "floor transition")

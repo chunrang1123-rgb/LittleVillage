@@ -36,6 +36,10 @@ const TIPS:=[
 	["모판에 흙부터 고르게 펴자.","모종은 아주 살짝 눌러 줘.","시든 잎부터 떼어 내면 돼.","싱싱한 채소를 맨 앞줄에 놔."],
 	["큰 돌은 밭둑에 쌓아 두자.","물이 잘 빠지게 돋워 봐.","물길을 열어 줄래?","잘 익은 것부터 담아 보렴."]
 ]
+const SWITCH:=Rect2(56,213,200,26)
+var shop_view:=preload("res://scripts/shop_view.gd").new()
+var large:=false
+var field_confirm:=""
 var index:=0
 var step:=0
 var confirming:=false
@@ -49,6 +53,8 @@ var _font:=SystemFont.new()
 var _skins:={}
 
 func _ready()->void:
+	add_child(shop_view)
+	shop_view.closed.connect(_shop_done)
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_STOP
@@ -60,6 +66,8 @@ func open_view(farm,slot:int)->void:
 	if farm==null or slot<0 or slot>=PORTRAITS.size(): return
 	_farm=farm
 	index=slot
+	large=false
+	field_confirm=""
 	_row=farm.coop.rows(farm)[index]
 	step=0
 	confirming=false
@@ -73,6 +81,9 @@ func open_view(farm,slot:int)->void:
 func close_view()->void:
 	if not visible: return
 	hide()
+	shop_view.close_view()
+	field_confirm=""
+	large=false
 	confirming=false
 	step=0
 	_farm=null
@@ -107,6 +118,9 @@ func _action()->void:
 		step=0
 		_notice=_row.reason
 		return
+	if index==4 and _row.stage>0 and not _row.ready:
+		shop_view.open_view(_farm)
+		return
 	_pulse=0.54
 	if (_row.stage==0 or _row.id=="land") and step==0:
 		step=1
@@ -139,15 +153,57 @@ func _cancel()->void:
 	_notice="취소했어요. 비용은 들지 않았습니다."
 	queue_redraw()
 
+func _shop_done()->void:
+	if _farm==null or not visible: return
+	_row=_farm.coop.rows(_farm)[index]
+	_notice="직원에게 판매를 맡겼어요. 창을 닫으면 시간이 흘러요." if shop_view.listed else ""
+	queue_redraw()
+
+func _toggle()->void:
+	if index!=5 or _row.stage==0 or confirming or step>0 or field_confirm!="": return
+	large=not large
+	_notice=""
+	queue_redraw()
+
+func _bulk_action(ship:bool,confirm:bool)->void:
+	var field=_farm.coop.field
+	var info:Dictionary=field.info(_farm)
+	if field_confirm!="":
+		if confirm:
+			_notice=field.act(_farm,field_confirm=="ship")
+			field_confirm=""
+	elif info.reason!="": _notice=info.reason
+	elif ship:
+		if info.can_ship: field_confirm="ship"
+	elif not field.planted(): field_confirm="plant"
+	else: _notice=field.act(_farm)
+	queue_redraw()
+
+func _back()->void:
+	if field_confirm!="": field_confirm=""
+	elif large: _toggle()
+	elif confirming: _cancel()
+	else: close_view()
+	queue_redraw()
+
 func _input(event:InputEvent)->void:
-	if not is_visible_in_tree() or _farm==null: return
+	if not is_visible_in_tree() or _farm==null or shop_view.visible: return
 	if event is InputEventKey:
 		get_viewport().set_input_as_handled()
 		if not event.pressed or event.echo: return
-		match event.physical_keycode if event.physical_keycode else event.keycode:
-			KEY_ESCAPE:
-				if confirming: _cancel()
-				else: close_view()
+		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
+		if large:
+			match k:
+				KEY_ESCAPE: _back()
+				KEY_TAB: _toggle()
+				KEY_SPACE: _bulk_action(false,false)
+				KEY_F: _bulk_action(true,false)
+				KEY_ENTER,KEY_KP_ENTER:
+					if field_confirm!="": _bulk_action(false,true)
+			return
+		match k:
+			KEY_TAB: _toggle()
+			KEY_ESCAPE: _back()
 			KEY_SPACE: _action()
 			KEY_U: _offer()
 			KEY_ENTER,KEY_KP_ENTER: _accept()
@@ -157,9 +213,14 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		if not event.pressed or event.double_click or event.button_index!=MOUSE_BUTTON_LEFT: return
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
-		if CLOSE.has_point(p):
-			if confirming: _cancel()
-			else: close_view()
+		if CLOSE.has_point(p): _back()
+		elif SWITCH.has_point(p): _toggle()
+		elif large:
+			if field_confirm!="":
+				if ACCEPT.has_point(p): _bulk_action(false,true)
+				elif CANCEL.has_point(p): _back()
+			elif ACTION.has_point(p): _bulk_action(false,false)
+			elif UPGRADE.has_point(p): _bulk_action(true,false)
 		elif confirming:
 			if ACCEPT.has_point(p): _accept()
 			elif CANCEL.has_point(p): _cancel()
@@ -218,7 +279,9 @@ func _scene()->void:
 		note=_row.next_title+" 운영 예정"
 	elif _row.stage==0:
 		note=TIPS[index][int(_row.shifts%2)*2+step] if not _row.worked else "오늘도 고마워. 푹 쉬어!"
-	_text(note,49,232,212,12,INK,HORIZONTAL_ALIGNMENT_CENTER)
+	if index==5 and _row.stage>0 and not confirming:
+		_button(SWITCH,"Tab   큰밭 · 대량 재배",GREEN,step==0)
+	else: _text(note,49,232,212,12,INK,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _detail()->void:
 	_box(Rect2(270,77,319,77),IVORY,RIM)
@@ -243,7 +306,10 @@ func _detail()->void:
 	_text(label,282,181,170,13,BROWN)
 	_text("운영 %d단계" % _row.stage if _row.stage>0 else "견습 %d일" % _row.shifts,441,181,135,11,MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(_row.cost,282,202,296,12,INK)
-	_text(_row.preview if _row.stage<3 else "설비를 모두 갖췄어요.",282,220,296,11,MUTED)
+	var preview:String=_row.preview if _row.stage<3 else "설비를 모두 갖췄어요."
+	if _row.stage==0:
+		preview="%s부터 · 잔금 %d원 부족"%[_farm.coop.milestone(),maxi(0,_row.price-_farm.coins)] if _farm.coins<_row.price else "%s부터 · 인수 자금 마련 완료"%_farm.coop.milestone()
+	_text(preview,282,220,296,11,MUTED)
 	var action:String=_tasks()[step] if two_step and _row.can_act else _row.action
 	_button(ACTION,"Space    "+action,GREEN,_row.can_act)
 	_button(UPGRADE,"U    "+_row.upgrade,BROWN,_row.can_upgrade and step==0)
@@ -265,14 +331,68 @@ func _draw()->void:
 	_box(Rect2(40,26,560,42),INK,GREEN,9)
 	draw_rect(Rect2(53,38,3,18),GOLD)
 	_text(_row.title if _row.stage==0 else OWNED[index]+"  ·  "+_row.description,67,54,174,17,IVORY)
-	_text("%d일째   ·   기력 %d   ·   %d원" % [_farm.day,_farm.vitals.stamina,_farm.coins],237,52,256,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	var year:=int((_farm.day-1)/112)+1
+	_text("%d년 %s %d일   ·   기력 %d   ·   %s" % [year,["봄","여름","가을","겨울"][_farm._season_index()],_farm.season_day(),_farm.vitals.stamina,shop_view._won(_farm.coins)],237,52,256,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	_box(CLOSE,IVORY,RIM)
-	_text("Esc   취소" if confirming else "Esc   닫기",507,52,84,12,INK,HORIZONTAL_ALIGNMENT_CENTER)
+	_text("Esc  취소" if confirming or field_confirm!="" else ("Esc  이전" if large else "Esc  닫기"),507,52,84,12,INK,HORIZONTAL_ALIGNMENT_CENTER)
+	if large:
+		_draw_field()
+		return
 	_scene()
 	if confirming: _confirm()
 	else: _detail()
 	draw_line(Vector2(51,294),Vector2(589,294),RIM)
-	var hint:="이틀 일하면 인수할 수 있어요. 일손을 도우면 %s 기술이 늘어요." % _farm.Progress.SKILL_NAMES[_row.field]
+	var hint:="같은 곳에서 8일 일하면 인수 자격이 생겨요. %s 기술도 늘어요." % _farm.Progress.SKILL_NAMES[_row.field]
 	if _row.stage>0: hint=_row.recipe if index==5 else "다른 곳에 다녀와도 작업은 계속돼요. 완성되면 판매하세요."
-	elif _row.shifts>=2: hint="여기서 계속 품삯을 받거나, 인수해서 직접 운영할 수 있어요."
+	elif _row.shifts>=8: hint=_row.upgrade_reason if not _row.can_upgrade else "직접 운영하거나, 계속 품삯을 받고 일할 수 있어요."
+	if _row.stage>0 and index==4: hint="판매를 마치면 직원 급여를 제외한 금액을 정산하세요." if _row.ready or _row.processing else "Space로 직원 채용과 가게 진열을 관리하세요."
+	if _row.stage>0 and index==5: hint="Space는 매일 수확 · Tab은 7일 단위 큰밭 농사"
 	_text(_notice if not _notice.is_empty() else hint,47,319,546,12,GREEN if not _notice.is_empty() else MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _draw_field()->void:
+	var f=_farm.coop.field
+	var r:Dictionary=f.info(_farm)
+	var line:String="파종 전" if not f.planted() else ("수확할 때예요" if f.ready(_farm) else "수확까지 %d일"%r.remaining)
+	_box(Rect2(51,77,206,131),Color("#cedbb2"),RIM)
+	_text("큰밭  ·  "+r.name,62,100,181,15,GREEN)
+	for y in 3:
+		_box(Rect2(60,108+31*y,188,26),Color("#99613c"),Color("#74472e"),5)
+		for x in 6:
+			var at:=Vector2(77+x*30,121+y*31)
+			if f.planted() and f.ready(_farm):
+				var frame:int={"potato":0,"corn":1,"buckwheat":2,"frostleaf":7}[r.id]
+				Art.sprite(self,"crops",frame,Rect2(at-Vector2(12,13),Vector2(25,25)))
+			else:
+				draw_circle(at+Vector2(0,3),4,Color("#67402f"))
+				if f.planted():
+					var size:float=2+(7-r.remaining)*0.6
+					draw_rect(Rect2(at-Vector2(0,4),Vector2(2,8)),GREEN)
+					draw_circle(at+Vector2(-3,-2),size,Color("#619842"))
+					draw_circle(at+Vector2(4,-5),size,Color("#a3d752"))
+	_button(SWITCH,"Tab   텃밭으로 돌아가기",GREEN,field_confirm=="")
+	var title:="%s  %d포기"%[r.label,r.size]
+	if field_confirm!="":
+		var sale:bool=field_confirm=="ship"
+		_box(Rect2(270,77,319,162),IVORY,RIM)
+		_text("기업농 일괄 납품" if sale else "큰밭 종자 구입과 파종",282,102,287,15)
+		_text("%s %d개 → %s"%[r.label,r["yield"],shop_view._won(r.delivery)] if sale else title+"  ·  "+shop_view._won(r.cost),282,131,290,14,BROWN)
+		_text("수확과 동시에 판매합니다." if sale else "종자값을 내고 7일간 재배해요.",282,156,290,12)
+		_text("작업 기력 %d"%r.energy,282,181,290,12,MUTED)
+		_button(ACCEPT,"Enter   확정",BROWN)
+		_button(CANCEL,"Esc   취소",GREEN)
+	else:
+		_box(Rect2(270,77,319,156),IVORY,RIM)
+		_text(title,282,100,145,15,GREEN)
+		_text(line,425,99,150,12,BROWN,HORIZONTAL_ALIGNMENT_RIGHT)
+		_text("종자값 %s   ·   재배 7일   ·   이번 작업 기력 %d"%[shop_view._won(r.cost),r.energy],282,124,295,12)
+		_text("돌봄 %d/2   ·   예상 수확 %d개   ·   누적 %d번"%[r.care,r["yield"],f.cycles],282,147,295,12)
+		for i in 7:
+			_box(Rect2(283+i*42,159,38,8),CLOVER if i<7-r.remaining else LOCK,RIM,3)
+		_text("1단계  12포기     2단계  24포기     3단계  48포기",282,193,295,11,MUTED)
+		_text("3년 차 · 땅 확장과 큰밭 수확 1회 / 2회로 발전",282,216,295,11,MUTED)
+		_button(ACTION,"Space    "+r.action,GREEN,r.reason=="")
+		_button(UPGRADE,"F   납품 "+shop_view._won(r.delivery) if r.can_ship else "기업농부터 일괄 납품",BROWN,r.can_ship and r.reason=="")
+	var note:String=r.reason if r.reason!="" else "다른 날 두 번 돌보면 수확량이 늘어요. 기계화하면 돌봄도 자동화돼요."
+	if r.tier==3: note="아침마다 자동으로 관리해요. 수확하면 가방에 담거나 기본가의 110%로 납품해요."
+	if _notice!="": note=_notice
+	_text(note,49,318,541,12,GREEN,HORIZONTAL_ALIGNMENT_CENTER)

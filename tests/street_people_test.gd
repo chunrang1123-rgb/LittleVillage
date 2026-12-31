@@ -98,11 +98,12 @@ func walk(id:String) -> void:
 
 func after_purchase() -> void:
 	var f:=Farm.new()
-	f.coins=25000
-	for i in Street.WORKERS.size(): f.coop.act(f,i)
-	f.sleep_until_morning()
+	f.coins=300000
+	f.day=225
+	for d in f.coop.SHIFT_LIMIT:
+		for i in Street.WORKERS.size(): f.coop.act(f,i)
+		f.sleep_until_morning()
 	f.minute_of_day=600
-	for i in Street.WORKERS.size(): f.coop.act(f,i)
 	var before:=Street.people("westfield",f)
 	for i in Street.WORKERS.size(): f.coop.upgrade(f,i)
 	var after:=Street.people("westfield",f)
@@ -110,3 +111,57 @@ func after_purchase() -> void:
 	for i in mini(before.size(),after.size()):
 		check(before[i].name!=after[i].name,"new role at acquired site")
 		check(before[i].id==after[i].id and before[i].pos==after[i].pos,"same person after purchase, no jump")
+	check(after[4].name=="지원자 은실" and after[4].label=="일자리 문의","new owner must hire before anyone sells")
+	var shop=f.coop.shop
+	f.add_item("wood",9)
+	f.add_item("iron",2)
+	f.add_item("carrot",4)
+	shop.hire(f,1)
+	var first:=Street.people("westfield",f)
+	check(first.size()==6 and first[4].name.ends_with("다래"),"hired candidate replaces applicant")
+	shop.hire(f,1)
+	check(Street.people("westfield",f)==after,"ending shift restores applicant")
+	shop.hire(f,0)
+	for batch in 3:
+		var result:Dictionary=shop.list_goods(f,{"carrot":1})
+		check(result.ok,"worker lists real sale")
+		var seen_sale:=false
+		for minute in 12:
+			for p in Street.people("westfield",f):
+				if p.id=="helper_4" and p.label in ["채소 고르기","손님 맞이"]: seen_sale=true
+			f.tick(1.0)
+		check(seen_sale,"active seller")
+		f.tick(result.minutes-12)
+		var seen_receipt:=false
+		for minute in 5:
+			for p in Street.people("westfield",f):
+				if p.id=="helper_4" and p.label=="정산 기다리기": seen_receipt=true
+			f.tick(1.0)
+		check(seen_receipt,"receipt dialogue")
+		f.coop.act(f,4)
+		if batch!=1:
+			f.coop.upgrade(f,4)
+			shop.hire(f,shop.staff.size())
+	check(shop.staff.size()==3,"all three on staff")
+	f.minute_of_day=600
+	var before_draw:=f.snapshot()
+	var team:=Street.people("westfield",f)
+	check(team.size()==8,"three staff and five other workers")
+	for i in 3:
+		var data:Dictionary=shop.PEOPLE[i]
+		var person:Dictionary=team[4+i]
+		check(person.name.ends_with(data.name) and person.sheet==data.sheet and person.frame==data.frame,"portrait and hire match")
+	check(before_draw==f.snapshot(),"world display never awards money or consumes goods")
+	var restored:=Farm.new()
+	check(restored.restore(JSON.parse_string(JSON.stringify(before_draw))) and Street.people("westfield",restored)==team,"world restores staff at the same place")
+	for m in range(360,1440,2):
+		f.minute_of_day=m
+		var staff:=Street.people("westfield",f)
+		for i in staff.size():
+			var person:Dictionary=staff[i]
+			if not person.id.begins_with("clerk_") and person.id!="helper_4": continue
+			check(m>=412 and m<Street.Sun.sun_times(f.day).y-36,"daily staffing window")
+			check(not Map.blocked("westfield",person.pos),"clear work path")
+			check(person.pos.distance_to(Map.entrance(Map.SITES[4]))>=40,"leave the entry clear")
+			for j in i:
+				check(person.pos.distance_to(staff[j].pos)>38,"no shared staff workspace")

@@ -58,6 +58,7 @@ func _run() -> void:
 	var old: Dictionary = before.duplicate(true)
 	old.erase("crop_care")
 	old.erase("life")
+	old.erase("career")
 	old.erase("kitchen")
 	old.erase("fishing")
 	old.schema_version = 8
