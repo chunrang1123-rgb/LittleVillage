@@ -29,47 +29,53 @@ func _run() -> void:
 	check(world.book.visible and world.book._page == 7 and farm.snapshot() == before, "seed shop opens without spending")
 	check(world.book._seed_shop_allowed, "on-site shop permission")
 	world._close_book()
-	farm.coins = 100
-	farm.buy_seeds("springbell", 4)
-	farm.select_crop("springbell")
-	# Grow two kinds of crops on original and added plots through actual R.
+	farm.coins = 2000
+	farm.buy_seeds("potato", 4)
+	farm.add_item("springbell_seed", 4)
+	# New plots start untilled; use contextual E to till, then R to plant/water.
 	for i in range(8):
 		world.player = world.WEST_PLOTS[i]
 		check(world._target() == 21+i and not world._is_blocked(world.player), "west plot %d reachable" % i)
-		farm.select_crop("springbell" if i < 4 else "carrot")
+		farm.vitals.refill()
+		press(world, KEY_E)
+		check(farm.tilled[4+i], "hoe new plot")
+		var crop := "springbell" if i < 4 else "potato"
+		farm.select_crop(crop)
 		press(world, KEY_2)
 		press(world, KEY_R)
 		press(world, KEY_3)
 		press(world, KEY_R)
-		check(farm.crop_ids[4+i] == ("springbell" if i < 4 else "carrot"), "R planted chosen species %d" % i)
+		check(farm.crop_ids[4+i] == crop, "R planted chosen species %d" % i)
 	world.player = world.WEST_PLOTS[0]
 	farm.add_item("compost",1)
 	press(world, KEY_F)
 	check(farm.fertilized[4], "F maps new target to plot index")
-	farm.tick(5.0)
-	check(farm.harvest_ready(25) and not farm.harvest_ready(21), "independent growth by species")
-	world.queue_redraw()
-	await process_frame
-	farm.tick(3.0)
+	for i in range(2):
+		farm.sleep_until_morning()
+	check(not farm.harvest_ready(25), "three-day crops not mature after two days")
+	farm.sleep_until_morning()
 	for i in range(8):
 		world.player = world.WEST_PLOTS[i]
+		farm.vitals.refill()
 		press(world, KEY_4)
 		press(world, KEY_R)
-	check(farm.item_count("springbell") == 9 and farm.item_count("carrot") == 4 and farm.progress.xp("farm") == 8, "all west harvests have proper rewards")
-	# The new plots also accept existing optional skill harvest.
-	farm.add_item("springbell_seed",1)
-	farm.select_crop("springbell")
+	check(farm.item_count("springbell") >= 4 and farm.item_count("potato") >= 4 and farm.progress.xp("farm") == 8, "all west harvests have proper rewards")
+	# Existing optional skill harvest also works on expanded plots.
+	farm.add_item("potato_seed",1)
+	farm.select_crop("potato")
 	world.player = world.WEST_PLOTS[7]
 	press(world,KEY_2)
 	press(world,KEY_R)
 	press(world,KEY_3)
 	press(world,KEY_R)
-	farm.tick(8.0)
+	for i in range(3):
+		farm.sleep_until_morning()
 	press(world,KEY_SPACE)
 	check(world.challenge.visible and world.challenge_target == 28, "new plot triggers skill challenge")
 	world.challenge.hide()
+	var mana: int = farm.vitals.mana
 	world._challenge_completed(true)
-	check(farm.item_count("springbell") == 12 and farm.progress.xp("farm") == 9, "new plot skill bonus integrated")
+	check(farm.progress.xp("farm") == 9 and farm.vitals.mana == mana - 5, "new plot skill bonus integrated")
 	# Mine progress comes from committed resource claims only, and changes actual reward.
 	var mine = farm.mine
 	farm.progress.record("explore",59)

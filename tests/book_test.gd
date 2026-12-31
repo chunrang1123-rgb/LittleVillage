@@ -21,7 +21,7 @@ func _run() -> void:
 	book.save_requested.connect(func(): signal_count += 1)
 	book.load_requested.connect(func(): signal_count += 1)
 	book.quit_requested.connect(func(): quit_count += 1)
-	for page in range(7):
+	for page in range(8):
 		book.open_book(state, page)
 		await process_frame
 		await process_frame
@@ -49,7 +49,7 @@ func _run() -> void:
 	var before := state.coins
 	if submit:
 		submit.pressed.emit()
-		check(state.order_completed(0) and state.coins == before + 75, "UI button completed order exactly once")
+		check(state.order_completed(0) and state.coins == before + int(State.ORDERS[0].reward), "UI button completed order exactly once")
 		check(state.item_count("carrot") == 0 and state.item_count("egg") == 0 and not last_message.is_empty(), "UI transaction inputs and notice")
 	# Disabled completed action must not award coins again.
 	book.open_book(state, 3)
@@ -89,7 +89,7 @@ func _run() -> void:
 	check(sale != null, "selective market available at crate")
 	if sale:
 		sale.pressed.emit()
-	check(state.coins == sale_before + 16 and state.carrots == 2 and state.item_count("wood") == 4, "one carrot sold, reserved materials retained")
+	check(state.coins == sale_before + int(State.CROPS["carrot"].price) and state.carrots == 2 and state.item_count("wood") == 4, "one carrot sold, reserved materials retained")
 	book.open_book(state, 5)
 	await process_frame
 	var bulk := _find_enabled_button(book.get("_content"), "전량 판매 (다시 확인)")
@@ -101,7 +101,7 @@ func _run() -> void:
 		bulk.pressed.emit()
 		check(state.carrots == 0 and state.item_count("wood") == 0, "explicit second press sells rest")
 	if failures == 0:
-		print("BOOK TEST PASS: seven tabs, Korean font/layout metrics, order UI transaction, menu, close signals and guarded selective/bulk sale.")
+		print("BOOK TEST PASS: eight tabs, Korean font/layout metrics, order UI transaction, menu, close signals and guarded selective/bulk sale.")
 		quit(0)
 	else:
 		quit(1)

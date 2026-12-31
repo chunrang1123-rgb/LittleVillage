@@ -21,7 +21,7 @@ func check(condition: bool, description: String) -> void:
 
 func test_linked_loop() -> void:
 	var s := GameState.new()
-	check(s.seeds == 4 and s.coins == 16 and s.item_count("sapling") == 2, "initial stocks")
+	check(s.seeds == 4 and s.coins == GameState.START_COINS and s.item_count("sapling") == 2, "initial stocks")
 	check(s.action_hint(8).contains("sapling") and s.action_hint(7).contains("feed"), "industry target hints")
 	s.perform_action(8)
 	s.perform_action(9)
@@ -30,7 +30,8 @@ func test_linked_loop() -> void:
 	s.perform_action(0)
 	s.perform_action(0)
 	s.tick(5.0)
-	check(s.tree_states == [1, 1] and s.crop_states[0] == GameState.CropState.RIPE, "independent tree/crop timers")
+	check(s.tree_states == [1, 1] and s.crop_states[0] == GameState.CropState.WATERED and s.crop_timers[0] == GameState.GROW_SECONDS-5.0, "independent tree/crop timers")
+	s.tick(GameState.GROW_SECONDS)
 	s.perform_action(0)
 	check(s.carrots == 1, "first carrot")
 	s.perform_action(6)
@@ -63,7 +64,7 @@ func test_linked_loop() -> void:
 	s.perform_action(1)
 	s.perform_action(8)
 	s.perform_action(7)
-	s.tick(5.0)
+	s.tick(GameState.GROW_SECONDS)
 	s.perform_action(1)
 	check(s.carrots == 2 and not s.fertilized[1], "fertilized crop doubles yield and resets flag")
 	s.tick(5.0)
@@ -71,10 +72,13 @@ func test_linked_loop() -> void:
 	s.perform_action(7)
 	check(s.item_count("wood") == 2 and s.item_count("milk") == 4 and s.item_count("manure") == 1, "second linked production loop")
 	check(s.item_count("sapling") == 2 and s.cow_state == 0, "renewed tree stock and cow ready for next feeding")
+	var sale_amount := 0
+	for id in s.sale_prices():
+		sale_amount += s.item_count(id) * s.sale_prices()[id]
 	var before_coins := s.coins
 	s.perform_action(5)
 	s.perform_action(5)
-	check(s.coins == before_coins + 2 * 16 + 4 * 20 + 2 * 10, "single combined sale at provisional prices")
+	check(s.coins == before_coins + sale_amount, "single combined sale at provisional prices")
 	check(s.carrots == 0 and s.item_count("milk") == 0 and s.item_count("wood") == 0, "only outputs sold")
 	check(s.item_count("sapling") == 2 and s.item_count("manure") == 1 and s.seeds == 2, "inputs excluded from sale")
 
@@ -123,7 +127,7 @@ func test_capacity_guards() -> void:
 	s.perform_action(0)
 	s.fertilize_plot(0)
 	s.perform_action(0)
-	s.tick(5.0)
+	s.tick(GameState.GROW_SECONDS)
 	s.remove_item("carrot", 1)
 	s.add_item("carrot", GameState.MAX_ITEM_COUNT - 1)
 	before = s.snapshot()
@@ -157,8 +161,11 @@ func test_migration_and_validation() -> void:
 	legacy.erase("selected_crop")
 	legacy.erase("progress")
 	legacy.erase("seasonal_claims")
+	legacy.erase("vitals")
+	legacy.erase("tilled")
+	legacy.erase("forage_claims")
 	legacy.crop_states = legacy.crop_states.slice(0, 4)
-	legacy.crop_timers = legacy.crop_timers.slice(0, 4)
+	legacy.crop_timers = [3.0,0.0,0.0,0.0]
 	legacy.industry.fertilized = legacy.industry.fertilized.slice(0, 4)
 	legacy.erase("mine")
 	legacy.erase("completed_orders")
@@ -168,7 +175,7 @@ func test_migration_and_validation() -> void:
 	migrated.perform_action(8)
 	check(migrated.restore(legacy), "restore unversioned legacy save")
 	check(migrated.item_count("sapling") == 2 and migrated.seeds == 3 and migrated.tree_states == [0, 0], "migration grants exactly two saplings and defaults industry")
-	check(migrated.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(migrated.crop_timers[0], 3.0), "legacy farm progress preserved")
+	check(migrated.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(migrated.crop_timers[0], GameState.GROW_SECONDS * 0.6), "legacy farm progress preserved")
 	check(migrated.restore(legacy) and migrated.item_count("sapling") == 2, "reloading same legacy does not accumulate")
 	migrated.perform_action(8)
 	migrated.add_item("feed", 1)

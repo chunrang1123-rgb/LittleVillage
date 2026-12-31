@@ -3,6 +3,7 @@ extends SceneTree
 ## progression display, and tab geometry. Does not touch any user's save.
 const State = preload("res://scripts/game_state.gd")
 const Book = preload("res://scripts/farm_book.gd")
+const Vitals = preload("res://scripts/player_vitals.gd")
 var failures := 0
 var toast := ""
 
@@ -17,7 +18,7 @@ func _run() -> void:
 	var book := Book.new()
 	host.add_child(book)
 	book.toast_requested.connect(func(message): toast = message)
-	state.coins = 100
+	state.coins = 1200
 	book.open_book(state, 7)
 	await process_frame
 	await process_frame
@@ -25,7 +26,7 @@ func _run() -> void:
 	check(book.get("_tab_buttons").size() == 8, "eight tabs")
 	_check_tab_geometry(book)
 	_check_width(book)
-	var spring_card := _card(content, "봄종나물")
+	var spring_card := _card(content, "냉이")
 	check(spring_card != null, "spring crop card shown")
 	check(_button(content, "구매") == null, "remote catalog cannot purchase")
 	if spring_card:
@@ -33,50 +34,110 @@ func _run() -> void:
 		check(choose != null, "remote crop selection exists")
 		if choose:
 			choose.pressed.emit()
-	check(state.selected_crop == "springbell" and state.coins == 100, "remote crop selection doesn't charge")
+	check(state.selected_crop == "springbell" and state.coins == 1200, "remote crop selection doesn't charge")
 	check(not toast.is_empty(), "selection emits feedback")
-	var out_of_season := _card(content, "꿀콩")
+	var out_of_season := _card(content, "풋콩")
 	check(out_of_season != null and _contains(out_of_season, "파종 불가"), "out-of-season seed clearly marked")
 	book.set_seed_shop_allowed(true)
 	await process_frame
 	await process_frame
 	_check_width(book)
-	spring_card = _card(content, "봄종나물")
-	var buy := _button(spring_card, "구매")
-	var amount := _spin(spring_card)
-	check(buy != null and amount != null, "on-site purchase controls")
+	spring_card = _card(content, "냉이")
+	check(_button(spring_card, "구매") == null and _spin(spring_card) == null and _contains(spring_card, "채집 전용"), "wild seed has no shop purchase controls")
+	check(_card(content, "감자") != null and _card(content, "찰옥수수") != null and _card(content, "메밀") != null, "Gangwon specialty seed cards shown")
+	check(_contains(spring_card, "기본 3일") and _contains(spring_card, "380원/개"), "wild crop's day and premium price shown")
+	var rare_card := _card(content, "산더덕")
+	check(_button(rare_card, "구매") == null and _spin(rare_card) == null and _contains(rare_card, "희귀 채집 전용"), "rare seed unavailable in shop")
+	check(_contains(rare_card, "기본 5일") and _contains(rare_card, "750원/개") and _contains(rare_card, "1·4·7일"), "rare crop's day, price and seed window shown")
+	var shop_card := _card(content, "당근")
+	var buy := _button(shop_card, "구매")
+	var amount := _spin(shop_card)
+	var stock_before := state.item_count("carrot_seed")
+	var seed_cost: int = int(State.CROPS["carrot"].seed_price)
+	check(buy != null and amount != null and _contains(shop_card, "상점 씨앗"), "on-site purchase controls for store seed")
+	check(_contains(shop_card, "기본 3일") and _contains(shop_card, "300원/개"), "basic crop price and real in-game days")
 	if amount and buy:
 		amount.value = 2
 		buy.pressed.emit()
-	check(state.item_count("springbell_seed") == 2 and state.coins == 76, "actual connected UI buys the exact amount")
-	spring_card = _card(content, "봄종나물")
-	var stale_buy := _button(spring_card, "구매")
+	check(state.item_count("carrot_seed") == stock_before + 2 and state.coins == 1200 - 2 * seed_cost, "actual UI buys exact amount")
+	shop_card = _card(content, "당근")
+	var stale_buy := _button(shop_card, "구매")
 	book.set_seed_shop_allowed(false)
 	if stale_buy:
 		stale_buy.pressed.emit()
-	check(state.item_count("springbell_seed") == 2 and state.coins == 76, "stale purchase callback guarded after departure")
+	check(state.item_count("carrot_seed") == stock_before + 2 and state.coins == 1200 - 2 * seed_cost, "stale purchase callback guarded after departure")
+	state.add_item("springbell_seed", 2)
 	book.open_book(state, 1)
 	await process_frame
 	await process_frame
 	_check_width(book)
-	check(_contains(content, "봄종나물 씨앗  ×2"), "inventory shows crop seed label/count")
+	check(_contains(content, "냉이 씨앗  ×2"), "inventory shows Korean seed label/count")
+	# Food card calls real state transaction. Full stats disable consumption.
+	var ration_card := _card(content, State.FOODS["rice_ball"].label)
+	check(_button(ration_card, "먹기") == null and _contains(ration_card, "회복 불필요"), "food disabled when all recoverable stats are full")
+	var rations := state.item_count("rice_ball")
+	state.vitals.spend(25, 5)
+	state.vitals.damage(5)
+	book.refresh()
+	await process_frame
+	await process_frame
+	_check_width(book)
+	ration_card = _card(content, State.FOODS["rice_ball"].label)
+	var eat := _button(ration_card, "먹기")
+	check(eat != null, "depleted stats enable food use")
+	var old_stamina: int = state.vitals.stamina
+	var old_health: int = state.vitals.health
+	var old_mana: int = state.vitals.mana
+	if eat:
+		eat.pressed.emit()
+		check(state.item_count("rice_ball") == rations - 1, "eating via actual UI consumes one ration")
+		check(state.vitals.stamina == mini(Vitals.MAX_STAMINA, old_stamina + int(State.FOODS["rice_ball"].stamina)), "food applies stamina gain with cap")
+		check(state.vitals.health == mini(Vitals.MAX_HEALTH, old_health + int(State.FOODS["rice_ball"].health)), "food applies health gain with cap")
+		check(state.vitals.mana == mini(Vitals.MAX_MANA, old_mana + int(State.FOODS["rice_ball"].mana)), "food applies mana gain with cap")
+		eat.pressed.emit()
+		check(state.item_count("rice_ball") == rations - 1, "detached old food button cannot double-consume")
+	state.add_item("silkie_egg", 2)
+	state.add_item("pheasant_egg", 1)
+	book.open_book(state, 1)
+	await process_frame
+	await process_frame
+	check(_contains(content, "가금류 생산물") and _contains(content, "오골계 알  ×2") and _contains(content, "꿩 알  ×1"), "new poultry products appear with Korean counts")
+	book.open_book(state, 2)
+	await process_frame
+	await process_frame
+	_check_width(book)
+	check(_contains(content, "가금류 · 토종닭, 오리, 오골계, 꿩"), "four poultry species grouped")
+	check(_card(content, "오골계") != null and _contains(_card(content, "오골계"), "필요 목재 2"), "silkie pen cost displayed")
+	check(_card(content, "꿩") != null and _contains(_card(content, "꿩"), "필요 목재 4"), "pheasant pen cost displayed")
 	state.add_item("springbell", 3)
 	book.set_market_allowed(true)
 	book.open_book(state, 5)
 	await process_frame
 	await process_frame
-	var sale := _button(_card(content, "봄종나물"), "판매")
-	check(sale != null, "new produce can be sold via actual market UI")
+	var sale := _button(_card(content, "냉이"), "판매")
+	check(sale != null, "Korean wild produce can be sold via actual market UI")
+	var sale_before := state.coins
 	if sale:
 		sale.pressed.emit()
-	check(state.item_count("springbell") == 2 and state.coins == 88, "market price/quantity correct")
+	check(state.item_count("springbell") == 2 and state.coins == sale_before + int(State.CROPS["springbell"].price), "market price/quantity correct")
+	var egg_sale := _button(_card(content, "오골계 알"), "판매")
+	check(egg_sale != null and _card(content, "꿩 알") != null, "new poultry products sellable")
+	var egg_sale_before := state.coins
+	if egg_sale:
+		egg_sale.pressed.emit()
+	check(state.item_count("silkie_egg") == 1 and state.coins == egg_sale_before + int(state.sale_prices()["silkie_egg"]), "new poultry product actual sale")
 	state.progress.record("farm", 60)
 	state.progress.record("explore", 120)
 	book.open_book(state, 0)
 	await process_frame
 	await process_frame
 	_check_width(book)
+	check(_contains(content, "10종 가축") and _contains(content, "2 / 10"), "overview shows ten livestock species and correct starter ownership")
 	check(_contains(content, "농업  Lv.3"), "farm mastery reflected")
+	check(_contains(content, "기력  %d / %d" % [state.vitals.stamina, Vitals.MAX_STAMINA]), "stamina shown")
+	check(_contains(content, "체력  %d / %d" % [state.vitals.health, Vitals.MAX_HEALTH]), "health shown")
+	check(_contains(content, "마나  %d / %d" % [state.vitals.mana, Vitals.MAX_MANA]), "mana shown")
+	check(_contains(content, "06:00 기상") and _contains(content, "04:00 자동 취침"), "daily rhythm shown")
 	check(_contains(content, "탐험  Lv.4"), "explore mastery reflected")
 	check(_contains(content, "광물 +1 · 기본 공격력 +2"), "explore bonuses displayed")
 	check(_contains(content, "추가 수확 +1 · 준비 시간 85%"), "farm bonuses displayed")
@@ -121,7 +182,7 @@ func _run() -> void:
 	check(_contains(content, "이번 계절 주문 · 여름"), "seasonal orders rotate on new season")
 
 	if failures == 0:
-		print("FARM BOOK CROP TEST PASS: eight tabs, guarded catalog/purchase/sale transactions, crop labels, seasonal order transactions, mastery and layout.")
+		print("FARM BOOK CROP TEST PASS: eight tabs, guarded catalog/purchase/sale and food transactions, Korean crop labels, poultry groups and sales, vitals, seasonal orders, mastery and layout.")
 		quit(0)
 	else:
 		quit(1)

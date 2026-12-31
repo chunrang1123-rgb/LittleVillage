@@ -6,12 +6,14 @@ var failures := 0
 func _initialize() -> void:
 	var s := GameState.new()
 	for cycle in range(5):
+		s.sleep_until_morning()
 		s.perform_action(8)
 		s.perform_action(9)
 		s.tick(10.0)
 		s.perform_action(8)
 		s.perform_action(9)
 	check(s.item_count("wood") == 20, "renewable forestry yields all facility materials")
+	s.sleep_until_morning()
 	for target in range(12, 19):
 		if not s.animal_owned(target):
 			s.perform_action(target)
@@ -20,20 +22,23 @@ func _initialize() -> void:
 	s.perform_action(11)
 	check(s.compost_built and s.barn_upgraded and s.item_count("wood") == 0, "all facilities built exclusively from harvested wood")
 	# Four starting seeds, then purchase a fifth using the starting money.
+	s.sleep_until_morning()
 	for i in range(4):
 		s.perform_action(i)
-		s.perform_action(i)
-	s.tick(5.0)
+		if s.crop_states[i] == GameState.CropState.PLANTED:
+			s.perform_action(i)
+	s.tick(GameState.GROW_SECONDS)
 	for i in range(4):
 		s.perform_action(i)
 		s.perform_action(6)
 	s.perform_action(4)
 	s.perform_action(0)
 	s.perform_action(0)
-	s.tick(5.0)
+	s.tick(GameState.GROW_SECONDS)
 	s.perform_action(0)
 	s.perform_action(6)
-	check(s.item_count("feed") == 10 and s.coins == 8, "feed all 8 species within starter budget")
+	check(s.item_count("feed") == 10 and s.coins == GameState.START_COINS-GameState.SEED_PRICE, "feed all 8 species within starter budget")
+	s.sleep_until_morning()
 	s.perform_action(7)
 	for target in range(12, 19):
 		s.perform_action(target)
@@ -53,7 +58,7 @@ func _initialize() -> void:
 	s.perform_action(0)
 	s.fertilize_plot(0)
 	s.perform_action(0)
-	s.tick(5.0)
+	s.tick(GameState.GROW_SECONDS)
 	s.perform_action(0)
 	check(s.carrots == 2, "continued renewable farm production")
 	if failures == 0:

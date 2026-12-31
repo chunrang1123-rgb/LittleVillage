@@ -98,11 +98,18 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		check(farm.mine.fighting,"deeper floor guardian %d" % floor_no)
+		if floor_no == 1:
+			var mana_before: int = farm.vitals.mana
+			var enemy_before: int = farm.mine.enemy_hp
+			key(KEY_5)
+			check(farm.vitals.mana == mana_before - 8 and farm.mine.enemy_hp == enemy_before - 11,"skill command spends mana and deals damage")
 		key(KEY_4)
 	key(KEY_ESCAPE)
 	key(KEY_ESCAPE)
 	check(not view.visible and exits == 1 and farm.mine.exited,"one return signal")
+	var wounded: int = farm.vitals.health
 	view.open_mine(farm)
+	check(farm.mine.hp == wounded,"reentry retains wounds")
 	key(KEY_E)
 	check(not view.visible and exits == 2,"return from entrance")
 	view.open_mine(farm)
@@ -117,6 +124,7 @@ func _run() -> void:
 	key(KEY_1)
 	check(not view.visible and exits == 3 and farm.item_count("copper") == 2,"defeat exits with haul")
 	check(view.overflow.is_empty(),"all text fits " + str(view.overflow))
+	check(not view.open_mine(farm) and not view.visible,"zero HP denies entry")
 	if errors.is_empty():
 		print("MINE VIEW TEST PASS: three floors, Korean text bounds, repeat movement, mining, combat options, retreat, victory, safe defeat and exit.")
 		quit(0)

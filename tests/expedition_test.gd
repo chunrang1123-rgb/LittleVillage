@@ -28,7 +28,7 @@ func walk(mine, goal: Vector2i) -> void:
 		cursor += 1
 		for step in DIRECTIONS:
 			var next: Vector2i = current + step
-			if not previous.has(next) and mine.tile(next) != "#":
+			if not previous.has(next) and mine.tile(next) != "#" and (mine.tile(next) != "T" or next == goal):
 				previous[next] = current
 				queue.append(next)
 	if not previous.has(goal):
@@ -76,7 +76,7 @@ func test_routes_and_mining() -> void:
 			for x in range(Mine.WIDTH):
 				var p := Vector2i(x, y)
 				var symbol: String = m.tile(p)
-				if symbol == "#":
+				if symbol in ["#","T"]:
 					continue
 				walk(m, p)
 				check(not m.fighting and not m.exited, "walking never triggers a fight or exit")
@@ -84,10 +84,13 @@ func test_routes_and_mining() -> void:
 					continue
 				var id: String = Mine.ORE[symbol]
 				var before := farm.item_count(id)
+				if farm.vitals.stamina < Mine.MINING_STAMINA:
+					farm.eat_food("rice_ball")
+				var stamina_before := farm.vitals.stamina
 				m.act(farm)
 				nodes += 1
 				m.act(farm)
-				check(m.tile(p) == "." and farm.item_count(id) == before + 2, "claim twice yields exactly two ore")
+				check(m.tile(p) == "." and farm.item_count(id) == before + 2 and farm.vitals.stamina == stamina_before - 6, "claim twice yields exactly two ore and spends stamina once")
 		if level < 2:
 			walk(m, find_tile(m, "D"))
 			m.act(farm)
@@ -105,7 +108,11 @@ func test_routes_and_mining() -> void:
 func test_battle() -> void:
 	var farm := State.new()
 	var m = farm.mine
+	farm.remove_item("rice_ball", farm.item_count("rice_ball"))
 	for level in range(3):
+		# Prepare a healthy test participant between separate battle scenarios,
+		# not via a free heal on mine entry.
+		farm.vitals.recover(0,30,0)
 		enter(farm, level)
 		var guardian := find_tile(m, "G")
 		walk(m, guardian)
@@ -122,7 +129,10 @@ func test_battle() -> void:
 		check(m.empowered, "counterattack prepared")
 		m.battle(farm, "flee")
 		check(not m.fighting and not m.empowered and m.tile(guardian) == "G" and farm.item_count("prism") == level, "retreat grants no drops")
+		var wounded: int = farm.vitals.health
 		enter(farm, level)
+		check(m.hp == wounded, "wounds persist after leaving and reentering")
+		farm.vitals.recover(0,30,0)
 		walk(m, guardian)
 		m.act(farm)
 		for i in range(12):

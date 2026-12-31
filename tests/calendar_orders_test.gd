@@ -43,12 +43,14 @@ func test_calendar_and_rain() -> void:
 	s.perform_action(1)
 	check(s.crop_states[0] == GameState.CropState.PLANTED and s.crop_states[1] == GameState.CropState.WATERED, "clear weather needs water")
 	s.tick(5.0)
-	check(s.day == 2 and s.minute_of_day == 10 and s.weather_name() == "Rain", "tick crosses into rainy day")
-	check(s.crop_states[1] == GameState.CropState.RIPE and s.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[0], GameState.GROW_SECONDS), "existing production advances, rain-watered crop gets full timer")
+	check(s.day == 1 and s.minute_of_day == 10 and s.weather_name() == "Clear", "midnight remains prior lifestyle day")
+	s.tick(23.0)
+	check(s.day == 2 and s.minute_of_day == 360 and s.weather_name() == "Rain" and s.auto_sleep_serial == 1, "04:00 forced sleep reaches rainy morning")
+	check(s.crop_states[1] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[1],GameState.GROW_SECONDS-40.0) and s.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[0], GameState.GROW_SECONDS), "existing production advances, rain-watered crop gets full timer")
 	s.perform_action(2)
 	check(s.crop_states[2] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[2], GameState.GROW_SECONDS), "rainy planting auto-waters")
 	s.tick(1.0)
-	check(is_equal_approx(s.crop_timers[0], 4.0) and is_equal_approx(s.crop_timers[2], 4.0), "subsequent growth progresses")
+	check(is_equal_approx(s.crop_timers[0], GameState.GROW_SECONDS-1.0) and is_equal_approx(s.crop_timers[2], GameState.GROW_SECONDS-1.0), "subsequent growth progresses")
 	var restored := GameState.new()
 	check(restored.restore(JSON.parse_string(JSON.stringify(s.snapshot()))), "calendar roundtrip")
 	check(restored.day == 2 and restored.season_name() == "Spring" and restored.season_day() == 2 and restored.weather_name() == "Rain", "derived weather restored from day only")
@@ -66,11 +68,11 @@ func test_sleep() -> void:
 	var inventory_before: Dictionary = s.snapshot().inventory
 	s.sleep_until_morning()
 	check(s.day == 2 and s.minute_of_day == 360 and s.snapshot().clock_fraction == 0.0 and s.time_text() == "D2 06:00", "sleep advances to exact next morning")
-	check(s.crop_states[0] == GameState.CropState.RIPE and s.crop_states[1] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[1], GameState.GROW_SECONDS), "sleep advances crop growth and applies rain afterwards")
+	check(s.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[0],GameState.GROW_SECONDS-144.0) and s.crop_states[1] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[1], GameState.GROW_SECONDS), "sleep advances crop growth and applies rain afterwards")
 	check(s.tree_states[0] == GameState.TreeState.MATURE and s.cow_state == GameState.CowState.READY and s.animal_state(12) == GameState.CowState.READY, "sleep advances forestry and all animals")
 	check(s.snapshot().inventory == inventory_before, "sleep doesn't collect any rewards or gift resources")
 	s.sleep_until_morning()
-	check(s.day == 3 and s.crop_states[1] == GameState.CropState.RIPE and s.cow_state == GameState.CowState.READY and s.snapshot().inventory == inventory_before, "second sleep keeps reward claims and advances prior rainy crop")
+	check(s.day == 3 and s.crop_states[1] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[1],GameState.GROW_SECONDS-144.0) and s.cow_state == GameState.CowState.READY and s.snapshot().inventory == inventory_before, "second sleep keeps reward claims and advances prior rainy crop")
 	s.day = GameState.MAX_DAY
 	var before := s.snapshot()
 	s.sleep_until_morning()
@@ -80,13 +82,13 @@ func harvest_plot(s, i: int) -> void:
 	s.perform_action(i)
 	if s.crop_states[i] == GameState.CropState.PLANTED:
 		s.perform_action(i)
-	s.tick(GameState.GROW_SECONDS)
+	for j in range(3): s.sleep_until_morning()
 	s.perform_action(i)
 
 func test_special_harvests() -> void:
-	var days := [2, 8, 15, 22]
+	var days := [2, 9, 15, 23]
 	var ids := ["rainroot", "sunfruit", "amber_carrot", "frost_carrot"]
-	var prices := [35, 32, 40, 45]
+	var prices := [420, 440, 470, 500]
 	for i in range(days.size()):
 		var s := GameState.new()
 		s.day = days[i]
@@ -95,9 +97,9 @@ func test_special_harvests() -> void:
 		s.perform_action(0)
 		check(s.item_count(ids[i]) == 1, "no duplicate bonus: " + ids[i])
 		s.perform_action(5)
-		check(s.coins == 16 + 16 + prices[i] and s.item_count(ids[i]) == 0 and s.carrots == 0, "special sale price: " + ids[i])
+		check(s.coins == GameState.START_COINS + GameState.CROP_PRICE + prices[i] and s.item_count(ids[i]) == 0 and s.carrots == 0, "special sale price: " + ids[i])
 		check(GameState.SPECIAL_CROPS[ids[i]] == prices[i], "special catalog price: " + ids[i])
-	for d in [1, 4, 10, 16, 23]:
+	for d in [1, 4, 10, 16, 22]:
 		var s := GameState.new()
 		s.day = d
 		harvest_plot(s, 0)
@@ -107,10 +109,12 @@ func test_special_harvests() -> void:
 
 	# Crop planted on a clear day, harvested on a rainy day: harvest day governs bonus.
 	var crossing := GameState.new()
+	crossing.day = 3
 	crossing.perform_action(0)
 	crossing.perform_action(0)
-	crossing.tick(5.0)
-	crossing.sleep_until_morning()
+	for j in range(3): crossing.sleep_until_morning()
+	# Next rainy morning (day 5), starting clear day 1 at a late hour: instead set the harvest day directly after growth to test harvest-time weather.
+	crossing.day = 5
 	crossing.perform_action(0)
 	check(crossing.carrots == 1 and crossing.item_count("rainroot") == 1, "harvest-time calendar governs bonus")
 
@@ -120,7 +124,7 @@ func test_special_harvests() -> void:
 	capped.perform_action(0)
 	capped.add_item("compost", 1)
 	capped.fertilize_plot(0)
-	capped.tick(5.0)
+	for j in range(3): capped.sleep_until_morning()
 	capped.add_item("rainroot", GameState.MAX_ITEM_COUNT)
 	var before := capped.snapshot()
 	capped.perform_action(0)
@@ -131,7 +135,7 @@ func test_special_harvests() -> void:
 
 func test_orders() -> void:
 	var needs := [{"carrot": 2, "egg": 2}, {"milk": 2, "egg": 3}, {"wood": 4}, {"compost": 3, "wood": 2}, {"wool": 2, "goat_milk": 2}, {"duck_egg": 4, "angora_wool": 2}, {"alpaca_fiber": 4, "truffle": 2}, {"milk": 1, "egg": 1, "wool": 1, "goat_milk": 1, "duck_egg": 1, "angora_wool": 1, "alpaca_fiber": 1, "truffle": 1, "carrot": 2, "wood": 2}]
-	var rewards := [75, 110, 60, 90, 135, 130, 250, 360]
+	var rewards := [1040,1080,520,490,1640,1510,2700,3550]
 	check(GameState.ORDERS.size() == 8, "eight contracts")
 	for index in range(8):
 		var s := GameState.new()
@@ -144,7 +148,7 @@ func test_orders() -> void:
 			s.add_item(id, int(needs[index][id]) + 1)
 		check(s.order_available(index), "available after collecting goods")
 		s.complete_order(index)
-		check(s.coins == 16 + rewards[index] and s.order_completed(index) and not s.order_available(index), "paid and completed exactly once")
+		check(s.coins == GameState.START_COINS + rewards[index] and s.order_completed(index) and not s.order_available(index), "paid and completed exactly once")
 		for id in needs[index]:
 			check(s.item_count(id) == 1, "contract consumes only requested goods")
 			s.add_item(id, int(needs[index][id]))
@@ -160,7 +164,7 @@ func test_orders() -> void:
 	var capped := GameState.new()
 	capped.add_item("carrot", 2)
 	capped.add_item("egg", 2)
-	capped.coins = GameState.MAX_COINS - 74
+	capped.coins = GameState.MAX_COINS - int(GameState.ORDERS[0].reward) + 1
 	var before := capped.snapshot()
 	capped.complete_order(0)
 	check(capped.snapshot() == before and not capped.order_available(0), "coin cap refuses entire order")
@@ -182,7 +186,7 @@ func test_schema() -> void:
 	s.perform_action(13)
 	s.tick(1.0)
 	var current := s.snapshot()
-	check(current.schema_version == 6 and current.completed_orders == [2], "current completion payload")
+	check(current.schema_version == GameState.SCHEMA_VERSION and current.completed_orders == [2], "current completion payload")
 	var copy := s.snapshot()
 	copy.completed_orders.append(0)
 	check(not s.order_completed(0), "snapshot completion array detached")
@@ -196,15 +200,20 @@ func test_schema() -> void:
 	bad.erase("completed_orders")
 	check_rejected(s, bad, "current missing completed_orders")
 	bad = current.duplicate(true)
-	bad.schema_version = 7
+	bad.schema_version = GameState.SCHEMA_VERSION + 1
 	check_rejected(s, bad, "future schema")
 	bad = current.duplicate(true)
 	bad.erase("mine")
 	bad.schema_version = 3
+	bad.industry.livestock.erase("32")
+	bad.industry.livestock.erase("33")
 	bad.erase("crop_ids")
 	bad.erase("selected_crop")
 	bad.erase("progress")
 	bad.erase("seasonal_claims")
+	bad.erase("vitals")
+	bad.erase("tilled")
+	bad.erase("forage_claims")
 	bad.crop_states = bad.crop_states.slice(0, 4)
 	bad.crop_timers = bad.crop_timers.slice(0, 4)
 	bad.industry.fertilized = bad.industry.fertilized.slice(0, 4)

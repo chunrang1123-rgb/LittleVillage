@@ -10,20 +10,29 @@ signal toast_requested(message: String)
 
 const GameState = preload("res://scripts/game_state.gd")
 const HomesteadProgress = preload("res://scripts/homestead_progress.gd")
-const CREAM := Color("#f8e8bd")
-const MUTED := Color("#c4d0b0")
-const GOLD := Color("#efca7f")
-const DARK := Color("#22382d")
+# Warm paper, charcoal roof tile, jade lacquer, and red clay accents.
+const CREAM := Color("#f7e8ca")
+const MUTED := Color("#ccd5c6")
+const GOLD := Color("#f0cc85")
+const DARK := Color("#293b42")
+const PANEL := Color("#344c50")
+const EDGE := Color("#68877f")
+const JADE := Color("#a0ca8d")
+const RED_CLAY := Color("#df8c7b")
+const WATER_BLUE := Color("#8fbddd")
+const Vitals = preload("res://scripts/player_vitals.gd")
 const ITEMS := {
 	"copper":"구리", "iron":"철", "quartz":"석영", "prism":"무지개 결정",
 	"carrot_seed": "당근 씨앗", "carrot": "당근", "feed": "사료", "milk": "우유",
 	"egg": "달걀", "wool": "양털", "goat_milk": "염소 우유", "duck_egg": "오리알",
+	"silkie_egg": "오골계 알", "pheasant_egg": "꿩 알",
 	"angora_wool": "앙고라 털", "alpaca_fiber": "알파카 섬유", "truffle": "송로버섯",
 	"manure": "분뇨", "compost": "퇴비", "sapling": "묘목", "wood": "목재",
-	"rainroot": "빗물 뿌리", "sunfruit": "햇살 열매", "amber_carrot": "호박빛 당근",
-	"frost_carrot": "서리 당근"
+	"rainroot": "빗물 당근", "sunfruit": "햇살 당근", "amber_carrot": "황금 당근",
+	"frost_carrot": "서리 당근", "rice_ball": "보리주먹밥"
 }
-const ANIMALS := {7:"젖소",12:"닭",13:"양",14:"염소",15:"오리",16:"앙고라토끼",17:"알파카",18:"돼지"}
+const ANIMALS := {7:"젖소",12:"토종닭",13:"양",14:"흑염소",15:"오리",16:"앙고라토끼",17:"알파카",18:"흑돼지",32:"오골계",33:"꿩"}
+const POULTRY := [12, 15, 32, 33]
 const ORDER_NAMES := ["마을 채소 꾸러미", "정겨운 아침 식탁", "목재 배달", "마을 텃밭 지원", "초원의 장터", "호숫가 장터", "산자락 장터", "우리 마을 축제"]
 const WEATHER := {"Clear":"맑음","Rain":"비","Wind":"바람","Snow":"눈","Cloudy":"흐림"}
 const SEASONS := {"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}
@@ -42,6 +51,7 @@ var _scroll: ScrollContainer
 var _tab_buttons: Array[Button] = []
 var _summary: Label
 var _notice: Label
+var _page_generation := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -54,16 +64,25 @@ func _ready() -> void:
 	t.default_font_size = 12
 	theme = t
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.09, 0.07, 0.82)
+	dim.color = Color(0.04, 0.08, 0.11, 0.82)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	var frame := Panel.new()
 	frame.position = Vector2(18, 12)
 	frame.size = Vector2(604, 336)
-	frame.add_theme_stylebox_override("panel", _style(DARK, Color("#a3b084"), 8))
+	frame.add_theme_stylebox_override("panel", _style(DARK, Color("#bea87a"), 5))
 	add_child(frame)
-	_place_label(frame, Vector2(16, 10), Vector2(430, 27), "LittleVillage  |  농장 수첩", 20, CREAM)
+	# A narrow original roof-beam treatment, with local material colours.
+	# Ignore mouse input so the trim never obstructs navigation.
+	for i in range(4):
+		var trim := ColorRect.new()
+		trim.color = [Color("#be7357"), Color("#e5be74"), Color("#6eab91"), Color("#536a7c")][i]
+		trim.position = Vector2(8 + i * 147.0, 2)
+		trim.size = Vector2(147, 4)
+		trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(trim)
+	_place_label(frame, Vector2(16, 10), Vector2(430, 27), "LittleVillage  |  산골마을 농사 수첩", 20, CREAM)
 	_summary = _place_label(frame, Vector2(17, 40), Vector2(500, 20), "", 11, MUTED)
 	var close := _button("닫기  [J / Esc]", Vector2(116, 28))
 	close.position = Vector2(470, 12)
@@ -114,10 +133,10 @@ func _button(caption: String, minimum: Vector2) -> Button:
 	b.add_theme_color_override("font_pressed_color", Color("#21352a"))
 	b.add_theme_color_override("font_hover_color", CREAM)
 	b.add_theme_color_override("font_disabled_color", Color("#7e9a83"))
-	b.add_theme_stylebox_override("normal", _style(Color("#314c3e"), Color("#5f8069"), 5))
-	b.add_theme_stylebox_override("hover", _style(Color("#46664e"), Color("#dfc382"), 5))
+	b.add_theme_stylebox_override("normal", _style(Color("#39575a"), EDGE, 5))
+	b.add_theme_stylebox_override("hover", _style(Color("#4d716d"), GOLD, 5))
 	b.add_theme_stylebox_override("pressed", _style(Color("#d8ba76"), GOLD, 5))
-	b.add_theme_stylebox_override("disabled", _style(Color("#263e33"), Color("#4d6356"), 5))
+	b.add_theme_stylebox_override("disabled", _style(Color("#304346"), Color("#536b6b"), 5))
 	b.add_theme_stylebox_override("focus", _style(Color("#00000000"), GOLD, 5))
 	return b
 
@@ -173,6 +192,7 @@ func _show_page(index: int) -> void:
 	if _state == null:
 		return
 	_page = index
+	_page_generation += 1
 	_bulk_confirm = false
 	_quit_confirm = false
 	for i in range(_tab_buttons.size()):
@@ -182,7 +202,7 @@ func _show_page(index: int) -> void:
 		child.queue_free()
 	var season: String = _state.season_name()
 	var weather: String = _state.weather_name()
-	_summary.text = "%s %d일  ·  %s  ·  %s  ·  %d G" % [SEASONS.get(season, season), _state.season_day(), WEATHER.get(weather, weather), _state.time_text(), _state.coins]
+	_summary.text = "%s %d일  ·  %s  ·  %s  ·  %d원" % [SEASONS.get(season, season), _state.season_day(), WEATHER.get(weather, weather), _state.time_text(), _state.coins]
 	match index:
 		0: _overview()
 		1: _inventory()
@@ -212,11 +232,13 @@ func _item_name(id: String) -> String:
 			return str(crop.label)
 		if id == crop.seed:
 			return "%s 씨앗" % crop.label
+	if GameState.FOODS.has(id):
+		return str(GameState.FOODS[id].label)
 	return ITEMS.get(id, id)
 
 func _row(title: String, details: String, status: String = "", action: Callable = Callable(), enabled: bool = true) -> void:
 	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", _style(Color("#2e4839"), Color("#4a6752"), 5))
+	box.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(box)
 	var h := HBoxContainer.new()
@@ -256,15 +278,18 @@ func _overview() -> void:
 		if _state.order_completed(index):
 			completed += 1
 	var selected: Dictionary = GameState.CROPS[_state.selected_crop]
-	_section("오늘의 농장")
-	_row("농장으로", "%d개 경작지 · %d종 계절 작물 · 파종 → 물 주기 → 수확 → 판매" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
+	_section("강원 산골마을의 오늘")
+	_row("농장으로", "%d개 경작지 · %d종 계절 작물 · 밭 갈기 → 파종 → 물 주기 → 수확" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
 	_row("파종할 씨앗: %s" % selected.label, "보유 %d개 · %s" % [_state.item_count(selected.seed), "파종 가능" if _state.can_plant(_state.selected_crop) else "현재 계절 파종 불가"], "씨앗 고르기", _show_page.bind(7))
+	_section("하루의 기운")
+	_vitals_card()
+	_paragraph("06:00 기상 · 다음 날 04:00 자동 취침. 작업에는 기력, 전투·함정에는 체력, 기술에는 마나가 필요합니다. C로 쉬거나 보관함의 음식을 먹어 회복하세요.")
 	_section("전문가 성장 · %s" % _state.progress.rank_name())
 	_paragraph("수확, 축산품 채취, 벌목, 채굴 등 실제 생산을 통해 경험치를 쌓습니다. 성장할수록 생산 효율이 향상됩니다.")
 	for skill in SKILLS:
 		_skill_card(skill)
 	_section("마을을 성장시키는 목표")
-	_row("동물 목장", "목재로 우리를 만들고 여덟 종의 생산물을 모아 보세요.", "%d / 8" % owned)
+	_row("동물 목장", "목재로 우리를 만들고 %d종 가축의 생산물을 모아 보세요." % ANIMALS.size(), "%d / %d" % [owned, ANIMALS.size()])
 	_row("생산 시설", "퇴비 시설 → 작물 수확 증가 · 축사 강화 → 생산량 증가", "%d / 2" % (int(_state.compost_built) + int(_state.barn_upgraded)))
 	_row("마을 주문", "마을 축제 준비를 모두 마쳤습니다!" if completed == GameState.ORDERS.size() else "이웃의 주문을 해결하고 마지막 마을 축제 주문까지 도전하세요.", "%d / %d" % [completed, GameState.ORDERS.size()])
 	var seasonal: Array = _state.seasonal_orders()
@@ -280,13 +305,47 @@ func _overview() -> void:
 	_row("공방 장비 · %d / %d" % [built, GameState.EQUIPMENT.size()], "광산에서 얻은 광물로 영구 생산 장비를 제작하세요.", "공방 보기", _show_page.bind(6))
 	_paragraph("판매소에서 원하는 수량만 판매하세요. 사료·우리·주문에 쓸 작물과 목재를 남길 수 있어요.")
 
+func _vitals_card() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(panel)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 14)
+	panel.add_child(columns)
+	_vital_bar(columns, "기력", _state.vitals.stamina, Vitals.MAX_STAMINA, JADE)
+	_vital_bar(columns, "체력", _state.vitals.health, Vitals.MAX_HEALTH, RED_CLAY)
+	_vital_bar(columns, "마나", _state.vitals.mana, Vitals.MAX_MANA, WATER_BLUE)
+
+func _vital_bar(parent: HBoxContainer, caption: String, current: int, maximum: int, color: Color) -> void:
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = 132
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 3)
+	parent.add_child(col)
+	col.add_child(_label("%s  %d / %d" % [caption, current, maximum], 12, color))
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 8
+	bar.max_value = float(maximum)
+	bar.value = float(current)
+	var base := StyleBoxFlat.new()
+	base.bg_color = Color("#202e32")
+	base.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", base)
+	bar.add_theme_stylebox_override("fill", fill)
+	col.add_child(bar)
+
 func _skill_card(skill: String) -> void:
 	var progress = _state.progress
 	var level: int = progress.level(skill)
 	var xp: int = progress.xp(skill)
 	var threshold: int = progress.next_threshold(skill)
 	var cell := PanelContainer.new()
-	cell.add_theme_stylebox_override("panel", _style(Color("#2e4839"), Color("#4a6752"), 5))
+	cell.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(cell)
 	var layout := VBoxContainer.new()
@@ -325,7 +384,16 @@ func _skill_card(skill: String) -> void:
 	layout.add_child(detail)
 
 func _inventory() -> void:
-	_section("보관함")
+	_section("보관함 · 먹을거리")
+	_vitals_card()
+	_paragraph("음식은 하나씩 먹을 수 있어요. 회복할 수 있는 능력치가 없으면 음식은 소비되지 않습니다.")
+	for id in GameState.FOODS:
+		var food: Dictionary = GameState.FOODS[id]
+		var stock: int = _state.item_count(id)
+		var can_eat: bool = stock > 0 and _food_helpful(food)
+		var action := "먹기" if can_eat else ("회복 불필요" if stock > 0 else "없음")
+		_row("%s  ×%d" % [food.label, stock], "기력 +%d · 체력 +%d · 마나 +%d" % [int(food.stamina), int(food.health), int(food.mana)], action, _eat_food.bind(str(id), _page_generation), can_eat)
+	_section("보유 물품")
 	var crops: Array[String] = []
 	var seeds: Array[String] = []
 	for crop_id in GameState.CROPS:
@@ -334,9 +402,27 @@ func _inventory() -> void:
 	_inventory_group("씨앗", seeds)
 	_inventory_group("농작물", crops)
 	_inventory_group("농장 재료", ["feed","sapling","wood","manure","compost"])
-	_inventory_group("축산품", ["milk","egg","wool","goat_milk","duck_egg","angora_wool","alpaca_fiber","truffle"])
+	_inventory_group("가금류 생산물", ["egg","duck_egg","silkie_egg","pheasant_egg"])
+	_inventory_group("그 밖의 축산품", ["milk","wool","goat_milk","angora_wool","alpaca_fiber","truffle"])
 	_inventory_group("특수 수확", ["rainroot","sunfruit","amber_carrot","frost_carrot"])
 	_inventory_group("광물", ["copper","iron","quartz","prism"])
+
+func _food_helpful(food: Dictionary) -> bool:
+	return (int(food.stamina) > 0 and _state.vitals.stamina < Vitals.MAX_STAMINA) or (int(food.health) > 0 and _state.vitals.health < Vitals.MAX_HEALTH) or (int(food.mana) > 0 and _state.vitals.mana < Vitals.MAX_MANA)
+
+func _eat_food(id: String, generation: int) -> void:
+	# Reject an old detached button after a refresh, close or page switch.
+	if not visible or _page != 1 or generation != _page_generation or not GameState.FOODS.has(id):
+		return
+	var food: Dictionary = GameState.FOODS[id]
+	if _state.item_count(id) <= 0 or not _food_helpful(food):
+		return
+	var message: String = _state.eat_food(id)
+	var offset := _scroll.scroll_vertical
+	_show_page(1)
+	_scroll.set_deferred("scroll_vertical", offset)
+	set_notice(message)
+	toast_requested.emit(message)
 
 func _inventory_group(title: String, group: Array) -> void:
 	_section(title)
@@ -350,7 +436,7 @@ func _inventory_group(title: String, group: Array) -> void:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.custom_minimum_size = Vector2(168, 32)
-		cell.add_theme_stylebox_override("panel", _style(Color("#2e4839"), Color("#4a6752"), 4))
+		cell.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 4))
 		row.add_child(cell)
 		var l := _label("%s  ×%d" % [_item_name(id), _state.item_count(id)], 12, CREAM)
 		cell.add_child(l)
@@ -361,26 +447,33 @@ func _inventory_group(title: String, group: Array) -> void:
 		row.add_child(filler)
 
 func _animals() -> void:
-	_section("목장 관리")
+	_section("가금류 · 토종닭, 오리, 오골계, 꿩")
+	for target in POULTRY:
+		_animal_card(target)
+	_section("그 밖의 가축")
 	for target in ANIMALS:
-		var name: String = ANIMALS[target]
-		var state_value: int = _state.animal_state(target)
-		var details := ""
-		var status := ""
-		if target == 7:
-			details = "우유 · 사료 1개 · 기본 6초"
-		else:
-			var spec: Dictionary = GameState.LIVESTOCK[target]
-			details = "%s · 사료 %d개 · %d초" % [_item_name(spec.product), spec.feed, int(spec.seconds)]
-		if not _state.animal_owned(target):
-			status = "우리 미건설"
-			details += " · 필요 목재 %d" % int(GameState.LIVESTOCK[target].wood)
-		else:
-			match state_value:
-				GameState.CowState.HUNGRY: status = "먹이 필요"
-				GameState.CowState.PROCESSING: status = "%d초 남음" % ceili(_state.animal_timer(target))
-				GameState.CowState.READY: status = "수확 가능"
-		_row(name, details, status)
+		if not POULTRY.has(target):
+			_animal_card(target)
+
+func _animal_card(target: int) -> void:
+	var name: String = ANIMALS[target]
+	var state_value: int = _state.animal_state(target)
+	var details := ""
+	var status := ""
+	if target == 7:
+		details = "우유 · 사료 1개 · 기본 6초"
+	else:
+		var spec: Dictionary = GameState.LIVESTOCK[target]
+		details = "%s · 사료 %d개 · %d초" % [_item_name(spec.product), spec.feed, int(spec.seconds)]
+	if not _state.animal_owned(target):
+		status = "우리 미건설"
+		details += " · 필요 목재 %d" % int(GameState.LIVESTOCK[target].wood)
+	else:
+		match state_value:
+			GameState.CowState.HUNGRY: status = "먹이 필요"
+			GameState.CowState.PROCESSING: status = "%d초 남음" % ceili(_state.animal_timer(target))
+			GameState.CowState.READY: status = "수확 가능"
+	_row(name, details, status)
 
 func _orders() -> void:
 	_section("마을 주문 · 한 번 완료할 수 있는 의뢰")
@@ -391,7 +484,7 @@ func _orders() -> void:
 		for id in order.needs:
 			parts.append("%s %d/%d" % [_item_name(id), _state.item_count(id), int(order.needs[id])])
 		var done: bool = _state.order_completed(i)
-		_row("%s  ·  %d G" % [ORDER_NAMES[i], int(order.reward)], ",  ".join(parts), "완료됨" if done else "납품하기", _submit_order.bind(i), not done and _state.order_available(i))
+		_row("%s  ·  %d원" % [ORDER_NAMES[i], int(order.reward)], ",  ".join(parts), "완료됨" if done else "납품하기", _submit_order.bind(i), not done and _state.order_available(i))
 	var season: String = _state.season_name()
 	_section("이번 계절 주문 · %s" % SEASONS.get(season, season))
 	_paragraph("각 의뢰는 한 계절에 한 번 완료할 수 있습니다. 다음 계절마다 새 주문을 받고 다시 보상을 받을 수 있어요.")
@@ -403,7 +496,7 @@ func _orders() -> void:
 		for id in order.needs:
 			parts.append("%s %d/%d" % [_item_name(id), _state.item_count(id), int(order.needs[id])])
 		var done: bool = _state.seasonal_order_completed(i)
-		_row("%s  ·  %d G" % [order.title, int(order.reward)], ",  ".join(parts), "이번 계절 완료" if done else "계절 납품", _submit_seasonal_order.bind(i, cycle), not done and _state.seasonal_order_available(i))
+		_row("%s  ·  %d원" % [order.title, int(order.reward)], ",  ".join(parts), "이번 계절 완료" if done else "계절 납품", _submit_seasonal_order.bind(i, cycle), not done and _state.seasonal_order_available(i))
 
 func _season_cycle() -> int:
 	return floori(float(_state.day - 1) / float(GameState.DAYS_PER_SEASON))
@@ -435,13 +528,13 @@ func _submit_order(index: int) -> void:
 func _help() -> void:
 	_section("저장과 조작")
 	_row("계속하기", "수첩을 닫고 농장으로 돌아갑니다.", "계속", func(): resume_requested.emit())
-	_row("저장하기", "날짜, 재료, 작물, 시설, 가축, 진행 중인 작업과 숙련도 및 마을 주문을 저장합니다.", "저장", func(): save_requested.emit())
+	_row("저장하기", "날짜, 보유 물품, 기력·체력·마나와 농장·숙련도 진행 상황을 저장합니다.", "저장", func(): save_requested.emit())
 	_row("불러오기", "마지막 수동 저장 상태로 돌아갑니다.", "불러오기", func(): load_requested.emit())
 	_row("저장 후 종료", "현재 게임을 저장하고 종료합니다. 두 번 확인하세요.", "저장 후 종료", _confirm_quit)
 	_row("배경음악", "M 키로 언제든 음악을 켜거나 끌 수 있습니다.", "끄기" if _music_enabled else "켜기", func(): music_toggle_requested.emit())
 	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · 1~0 도구 선택 · R / 좌클릭 도구 사용 · Tab 도구 세트 전환 · B 배치 · 휠 확대·축소.")
-	_paragraph("F 퇴비 · Space 숙련 작업 · I 안내 · J 수첩 · Esc 일시 정지 · K 저장 · L 불러오기 · M 음악. 집 앞 휴식 지점에서 다음 날 아침으로 이동할 수 있어요.")
-	_paragraph("시험용 버전: 계절은 7일 단위이며 작물과 가축의 시간·수익은 빠른 검증을 위해 압축되어 있습니다.")
+	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · I 안내 · J 수첩 · Esc 일시 정지 · K 저장 · L 불러오기 · M 음악. 집 앞 휴식 지점에서 잠을 자고 다음 날 06:00에 일어납니다.")
+	_paragraph("매일 04:00에는 자동으로 집에서 잠을 잡니다. 밭 갈기·벌목·채굴은 기력을, 전투·함정은 체력을, 기술은 마나를 소모합니다. 집 근처에서 C로 쉬면 기력·체력·마나가 조금 회복되고, 밖에서 쉬면 기력이 회복됩니다. 음식은 보관함에서 먹을 수 있어요.\n계절은 시험용 7일 단위이며 성장 일수와 금액은 게임 내 밸런스입니다.")
 
 func _confirm_quit() -> void:
 	if not _quit_confirm:
@@ -465,7 +558,7 @@ func _market() -> void:
 			continue
 		available += 1
 		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", _style(Color("#2e4839"), Color("#4a6752"), 5))
+		panel.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_content.add_child(panel)
 		var h := HBoxContainer.new()
@@ -475,7 +568,7 @@ func _market() -> void:
 		labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(labels)
 		labels.add_child(_label("%s   ×%d" % [_item_name(id), count], 13, CREAM))
-		labels.add_child(_label("단가 %d G" % int(prices[id]), 11, MUTED))
+		labels.add_child(_label("단가 %d원" % int(prices[id]), 11, MUTED))
 		var amount := SpinBox.new()
 		amount.min_value = 1.0
 		amount.max_value = float(count)
@@ -506,7 +599,7 @@ func _sell_one(id: String, amount: SpinBox) -> void:
 	var scroll_y := _scroll.scroll_vertical
 	_show_page(5)
 	_scroll.set_deferred("scroll_vertical", scroll_y)
-	set_notice("판매 완료: +%d G" % gain if gain > 0 else message)
+	set_notice("판매 완료: +%d원" % gain if gain > 0 else message)
 
 func _sell_all(button: Button) -> void:
 	if not _market_allowed:
@@ -522,10 +615,10 @@ func _sell_all(button: Button) -> void:
 	toast_requested.emit(message)
 	var gain: int = _state.coins - before
 	_show_page(5)
-	set_notice("전량 판매 완료: +%d G" % gain if gain > 0 else message)
+	set_notice("전량 판매 완료: +%d원" % gain if gain > 0 else message)
 
 func _workshop() -> void:
-	_section("광산 공방  ·  농장 영구 강화")
+	_section("대장간 공방  ·  농장 영구 강화")
 	_paragraph("판매소 북쪽 광산에서 광석 위에 서서 E를 누르세요. 광맥과 수호자는 다음 날 돌아옵니다. 수호자 전투는 선택이며, 무지개 결정은 판매하지 않습니다.")
 	for id in GameState.EQUIPMENT:
 		var gear: Dictionary = GameState.EQUIPMENT[id]
@@ -543,14 +636,14 @@ func _forge(id: String) -> void:
 	set_notice(info)
 
 func _seed_catalog() -> void:
-	_section("씨앗 선택 · 계절별 씨앗 상점")
+	_section("씨앗 고르기 · 종자 장터")
 	var selected: Dictionary = GameState.CROPS[_state.selected_crop]
 	_paragraph("선택한 씨앗: %s · 씨앗 %d개" % [selected.label, _state.item_count(selected.seed)])
 	if _seed_shop_allowed:
-		_paragraph("씨앗 상점입니다. 수량을 골라 구매하고, 파종할 씨앗을 선택하세요.")
+		_paragraph("종자 장터에서는 상점 씨앗만 구입할 수 있어요. 야생 씨앗은 직접 채집해야 합니다.")
 	else:
-		_paragraph("어디서나 파종할 씨앗을 변경할 수 있어요. 씨앗 구매는 농장의 씨앗 상자 곁에서만 가능합니다.")
-	_paragraph("계절에 맞는 씨앗을 심으세요. 씨앗을 선택한 뒤 농지에서 E 또는 씨앗 도구를 사용하면 해당 작물을 심습니다.")
+		_paragraph("어디서나 파종할 씨앗을 바꿀 수 있어요. 구매는 농장 종자 장터에서만 가능합니다.")
+	_paragraph("계절에 맞는 씨앗을 고르고 밭을 갈아 심은 뒤 물을 주세요. 숙련도와 시설에 따라 기본 성장 일수가 줄어들 수 있어요.")
 	for crop_id in GameState.CROPS:
 		_seed_card(crop_id)
 
@@ -560,10 +653,11 @@ func _seed_card(id: String) -> void:
 	var plantable: bool = _state.can_plant(id)
 	var stock: int = _state.item_count(crop.seed)
 	var price: int = crop.seed_price
-	var affordable: int = mini(99, mini(int(float(_state.coins) / price), GameState.MAX_ITEM_COUNT - stock))
+	var is_shop: bool = crop.source == "shop"
+	var affordable: int = mini(99, mini(int(float(_state.coins) / price), GameState.MAX_ITEM_COUNT - stock)) if is_shop and price > 0 else 0
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", _style(Color("#354b3a") if selected else Color("#2e4839"), GOLD if selected else Color("#4a6752"), 5))
+	panel.add_theme_stylebox_override("panel", _style(Color("#435e56") if selected else PANEL, GOLD if selected else EDGE, 5))
 	_content.add_child(panel)
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 5)
@@ -585,7 +679,7 @@ func _seed_card(id: String) -> void:
 	var seasons := PackedStringArray()
 	for season in crop.seasons:
 		seasons.append(SEASONS.get(season, season))
-	var detail := _label("%s · %s · 기본 %d초 · 수확 %d개" % [" / ".join(seasons), "파종 가능" if plantable else "파종 불가", roundi(crop.grow_seconds), int(crop["yield"])], 11, MUTED if plantable else Color("#d8a98c"))
+	var detail := _label("%s · %s · 기본 %d일 · 수확 %d개" % [" / ".join(seasons), "파종 가능" if plantable else "파종 불가", int(crop.grow_days), int(crop["yield"])], 11, MUTED if plantable else RED_CLAY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	labels.add_child(detail)
 	var choose := _button("선택됨" if selected else "선택", Vector2(78, 30))
@@ -595,12 +689,13 @@ func _seed_card(id: String) -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 7)
 	lines.add_child(bottom)
-	var caption := _label("씨앗 %d G · 작물 판매가 %d G/개" % [price, int(crop.price)], 11, GOLD)
+	var origin := "상점 씨앗 %d원" % price if is_shop else ("채집 전용 · 야생 냉이" if id == "springbell" else "희귀 채집 전용 · 산더덕")
+	var caption := _label("%s · 작물 판매가 %d원/개" % [origin, int(crop.price)], 11, GOLD if is_shop else JADE)
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bottom.add_child(caption)
-	if _seed_shop_allowed:
+	if _seed_shop_allowed and is_shop:
 		var amount := SpinBox.new()
 		amount.min_value = 1
 		amount.max_value = maxi(1, affordable)
@@ -615,6 +710,11 @@ func _seed_card(id: String) -> void:
 		buy.disabled = affordable <= 0
 		buy.pressed.connect(_buy_seed.bind(id, amount))
 		bottom.add_child(buy)
+	if not is_shop:
+		var where := "봄마다 들판의 냉이 채집지 2곳에서 하루 한 번씩 채집할 수 있어요." if id == "springbell" else "봄·가을 1·4·7일에 산더덕 채집지에서 하루 한 번 채집할 수 있어요."
+		var hint := _label(where, 10, MUTED)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lines.add_child(hint)
 
 func _choose_seed(id: String) -> void:
 	if not visible or _page != 7 or not GameState.CROPS.has(id):
@@ -631,15 +731,17 @@ func _choose_seed(id: String) -> void:
 	toast_requested.emit(message)
 
 func _buy_seed(id: String, amount: SpinBox) -> void:
-	if not visible or _page != 7 or not _seed_shop_allowed or not is_instance_valid(amount) or not GameState.CROPS.has(id):
+	if not visible or _page != 7 or not _seed_shop_allowed or not is_instance_valid(amount) or not amount.is_inside_tree() or not GameState.CROPS.has(id):
 		return
 	var crop: Dictionary = GameState.CROPS[id]
+	if crop.source != "shop":
+		return
 	var before: int = _state.item_count(crop.seed)
 	var info: String = _state.buy_seeds(id, int(amount.value))
 	var gained: int = _state.item_count(crop.seed) - before
 	var offset := _scroll.scroll_vertical
 	_show_page(7)
 	_scroll.set_deferred("scroll_vertical", offset)
-	var message := "%s 씨앗 %d개 구매 완료! (-%d G)" % [crop.label, gained, gained * int(crop.seed_price)] if gained > 0 else info
+	var message := "%s 씨앗 %d개 구매 완료! (-%d원)" % [crop.label, gained, gained * int(crop.seed_price)] if gained > 0 else info
 	set_notice(message)
 	toast_requested.emit(message)

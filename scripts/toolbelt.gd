@@ -7,16 +7,16 @@ const DEFAULT_PATH := "user://littlevillage_toolbelt_v1.json"
 const FORMAT_VERSION := 1
 const DEFAULT_ROWS := [
 	["hand", "seed", "water", "sickle", "feed", "collect", "axe", "sapling", "fertilizer", "pickaxe"],
-	["mill", "compost", "build", "pickaxe", "hand", "", "", "", "", ""]
+	["mill", "compost", "build", "pickaxe", "hand", "hoe", "", "", "", ""]
 ]
 const NAMES := {
 	"hand":"손", "seed":"씨앗", "water":"물뿌리개", "sickle":"낫",
 	"feed":"사료", "collect":"수확통", "axe":"도끼", "sapling":"묘목",
 	"fertilizer":"비료", "pickaxe":"곡괭이", "mill":"사료기", "compost":"퇴비통",
-	"build":"망치", "":"빈 칸"
+	"build":"망치", "hoe":"괭이", "":"빈 칸"
 }
 const TOOL_IDS := ["hand", "seed", "water", "sickle", "feed", "collect", "axe",
-	"sapling", "fertilizer", "pickaxe", "mill", "compost", "build", ""]
+	"sapling", "fertilizer", "pickaxe", "mill", "compost", "build", "", "hoe"]
 
 var _rows: Array = DEFAULT_ROWS.duplicate(true)
 var active_row := 0

@@ -10,7 +10,7 @@ func _initialize() -> void:
 	test_professions()
 	test_schema()
 	if failures == 0:
-		print("CROP CATALOG TEST PASS: 6 crops, 12 target-mapped plots, season/restrictions, production/market, mastery, v5-to-v6 migration and atomic invalid-save rejection.")
+		print("CROP CATALOG TEST PASS: 9 crops, 12 target-mapped plots, season/restrictions, production/market, mastery, v5-to-v6 migration and atomic invalid-save rejection.")
 	else:
 		printerr("CROP CATALOG TEST FAIL: ", failures)
 	quit(0 if failures == 0 else 1)
@@ -22,7 +22,7 @@ func check(condition: bool, label: String) -> void:
 
 func test_catalog() -> void:
 	var seasons_day := {"Spring":1, "Summer":8, "Autumn":15, "Winter":22}
-	check(GameState.CROPS.size() == 6 and GameState.PLOT_COUNT == 12, "catalog and field size")
+	check(GameState.CROPS.size() == 9 and GameState.PLOT_COUNT == 12, "catalog and field size")
 	for raw_id in GameState.CROPS:
 		var id: String = raw_id
 		var spec: Dictionary = GameState.CROPS[id]
@@ -37,6 +37,9 @@ func test_catalog() -> void:
 		state.buy_seeds("unknown", 1)
 		check(state.snapshot() == before and not state.select_crop("unknown"), "invalid species does not select or purchase")
 		state.buy_seeds(id, 2)
+		if spec.source == "forage":
+			check(state.snapshot() == before, "forage seed cannot be purchased")
+			state.add_item(spec.seed, 2)
 		check(state.coins == 1000 - 2 * int(spec.seed_price) and state.item_count(spec.seed) == (6 if id == "carrot" else 2), "bulk price and stock " + id)
 		for season in seasons_day:
 			state.day = seasons_day[season]
@@ -46,6 +49,7 @@ func test_catalog() -> void:
 				state.use_tool("seed", 21)
 				check(state.snapshot() == before, "disallowed planting is atomic " + id)
 		state.day = seasons_day[spec.seasons[0]]
+		state.use_tool("hoe",21)
 		state.use_tool("seed", 21)
 		check(state.crop_ids[4] == id and state.crop_states[4] != GameState.CropState.EMPTY, "species bound at planting " + id)
 		if state.crop_states[4] == GameState.CropState.PLANTED:
@@ -53,9 +57,10 @@ func test_catalog() -> void:
 		check(is_equal_approx(state.crop_timers[4], float(spec.grow_seconds)), "species-specific timer " + id)
 		# The selected seed type cannot transform growing plants.
 		state.select_crop("carrot")
-		state.tick(float(spec.grow_seconds) / 2)
-		check(is_equal_approx(state.crop_growth_ratio(4), 0.5), "growth ratio at L1 " + id)
-		state.tick(float(spec.grow_seconds) / 2)
+		state.tick(10.0)
+		check(is_equal_approx(state.crop_growth_ratio(4), 10.0/float(spec.grow_seconds)), "growth ratio at L1 " + id)
+		for _i in range(int(spec.grow_days)):
+			state.sleep_until_morning()
 		check(state.harvest_ready(21) and is_equal_approx(state.crop_growth_ratio(4), 1.0), "mature " + id)
 		state.use_tool("sickle", 21)
 		check(state.item_count(id) == int(spec.yield) and state.crop_ids[4].is_empty() and state.progress.xp("farm") == 1, "species-specific harvest " + id)
@@ -66,13 +71,13 @@ func test_catalog() -> void:
 	var poor := GameState.new()
 	poor.coins = 1
 	var pre := poor.snapshot()
-	poor.buy_seeds("moonroot", 1)
+	poor.buy_seeds("potato", 1)
 	check(poor.snapshot() == pre, "insufficient coins")
 	var cap := GameState.new()
 	cap.coins = GameState.MAX_COINS
-	cap.add_item("springbell_seed", GameState.MAX_ITEM_COUNT)
+	cap.add_item("potato_seed", GameState.MAX_ITEM_COUNT)
 	pre = cap.snapshot()
-	cap.buy_seeds("springbell", 1)
+	cap.buy_seeds("potato", 1)
 	check(cap.snapshot() == pre, "full seed stack protects coins")
 
 func test_mixed_plots() -> void:
@@ -80,7 +85,9 @@ func test_mixed_plots() -> void:
 	state.add_item("carrot_seed", 8)
 	for index in range(GameState.PLOT_COUNT):
 		var target := GameState.plot_target(index)
-		check(GameState.plot_index(target) == index and state.contextual_tool(target) == "seed", "plot mapping %d" % index)
+		check(GameState.plot_index(target) == index and state.contextual_tool(target) == ("seed" if index < 4 else "hoe"), "plot mapping %d" % index)
+		if not state.tilled[index]:
+			state.use_tool("hoe",target)
 		state.use_tool("seed", target)
 		state.use_tool("water", target)
 	check(state.seeds == 0 and state.crop_ids.count("carrot") == 12, "all 12 plots planted")
@@ -91,48 +98,53 @@ func test_mixed_plots() -> void:
 	check(state.carrots == 12 and state.progress.xp("farm") == 12 and state.crop_ids.count("") == 12, "all 12 plots harvested")
 	var mixed := GameState.new()
 	mixed.day = 2 # Rain, spring
-	mixed.add_item("springbell_seed", 1)
-	mixed.select_crop("springbell")
+	mixed.add_item("moonroot_seed", 1)
+	mixed.select_crop("moonroot")
+	mixed.use_tool("hoe",21)
 	mixed.use_tool("seed", 21)
-	check(mixed.crop_states[4] == GameState.CropState.WATERED and mixed.crop_timers[4] == 8.0, "rain auto-waters new species")
+	check(mixed.crop_states[4] == GameState.CropState.WATERED and mixed.crop_timers[4] == 720.0, "rain auto-waters new species")
 	mixed.select_crop("carrot")
 	mixed.use_tool("seed", 0)
 	mixed.add_item("compost", 1)
 	mixed.use_tool("fertilizer", 21)
-	mixed.tick(5.0)
-	check(mixed.harvest_ready(0) and not mixed.harvest_ready(21) and mixed.crop_timers[4] == 3.0, "independent species timers")
+	for _i in range(3):
+		mixed.sleep_until_morning()
+	check(mixed.harvest_ready(0) and not mixed.harvest_ready(21) and mixed.crop_timers[4] == 288.0, "independent species timers")
 	mixed.use_tool("sickle", 0)
-	mixed.tick(3.0)
+	mixed.sleep_until_morning()
+	mixed.sleep_until_morning()
 	mixed.skill_harvest(21, true)
-	check(mixed.item_count("springbell") == 4 and mixed.item_count("rainroot") == 1 and mixed.progress.xp("farm") == 2, "fertilization and skill stack on new crop; special drops carrot only")
+	check(mixed.item_count("moonroot") == 3 and mixed.item_count("rainroot") == 1 and mixed.progress.xp("farm") == 2, "fertilization and skill stack on new crop; special drops carrot only")
 	var crossing := GameState.new()
 	crossing.day = 7
 	crossing.minute_of_day = 1439
 	crossing.add_item("springbell_seed", 1)
 	crossing.select_crop("springbell")
+	crossing.use_tool("hoe",28)
 	crossing.use_tool("seed", 28)
 	crossing.use_tool("water", 28)
-	crossing.tick(8.0)
+	crossing.tick(GameState.GROW_SECONDS)
 	check(crossing.season_name() == "Summer" and not crossing.can_plant("springbell") and crossing.harvest_ready(28), "season transition retains previously planted crop")
 	crossing.use_tool("sickle", 28)
-	check(crossing.item_count("springbell") == 2, "harvest across seasons")
+	check(crossing.item_count("springbell") == 1, "harvest across seasons")
 
 func test_professions() -> void:
 	var s := GameState.new()
 	s.add_item("carrot_seed", 80)
+	s.use_tool("hoe",21)
 	for i in range(60):
 		s.use_tool("seed", 21)
 		if s.crop_states[4] == GameState.CropState.PLANTED:
 			s.use_tool("water", 21)
 		if i == 20:
-			check(is_equal_approx(s.crop_timers[4], 4.25), "farm level 2 speeds new crop")
-		s.tick(6.0)
+			check(is_equal_approx(s.crop_timers[4], GameState.GROW_SECONDS*0.85), "farm level 2 speeds new crop")
+		s.tick(GameState.GROW_SECONDS)
 		s.use_tool("sickle", 21)
 	check(s.progress.level("farm") == 3 and s.carrots == 60, "60 genuine harvests reach level 3")
 	s.use_tool("seed", 21)
 	if s.crop_states[4] == GameState.CropState.PLANTED:
 		s.use_tool("water", 21)
-	s.tick(5.0)
+	s.tick(GameState.GROW_SECONDS)
 	s.use_tool("sickle", 21)
 	check(s.carrots == 62 and s.progress.xp("farm") == 61, "+1 farm yield after mastery")
 	# Demonstrate mastery bonuses in all production sectors at level 3.
@@ -157,7 +169,7 @@ func test_professions() -> void:
 	s.use_tool("seed", 21)
 	if s.crop_states[4] == GameState.CropState.PLANTED:
 		s.use_tool("water", 21)
-	s.tick(5.0)
+	s.tick(GameState.GROW_SECONDS)
 	s.add_item("carrot", GameState.MAX_ITEM_COUNT - s.carrots)
 	snapshot = s.snapshot()
 	s.use_tool("sickle", 21)
@@ -169,11 +181,13 @@ func test_schema() -> void:
 	s.use_tool("water", 0)
 	s.tick(1.5)
 	var v5 := s.snapshot()
-	for field in ["progress", "crop_ids", "selected_crop", "seasonal_claims"]:
+	for field in ["progress", "crop_ids", "selected_crop", "seasonal_claims","vitals","tilled","forage_claims"]:
 		v5.erase(field)
 	v5.schema_version = 5
+	v5.industry.livestock.erase("32")
+	v5.industry.livestock.erase("33")
 	v5.crop_states = v5.crop_states.slice(0, 4)
-	v5.crop_timers = v5.crop_timers.slice(0, 4)
+	v5.crop_timers = [3.5,0.0,0.0,0.0]
 	v5.industry.fertilized = v5.industry.fertilized.slice(0, 4)
 	# Test a real v5 on-disk envelope and preserve the earlier generation.
 	var path := "user://crop_catalog_test_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
@@ -182,7 +196,7 @@ func test_schema() -> void:
 	file.close()
 	var migrated := GameState.new()
 	var result := SaveStore.load_game(migrated, path)
-	check(result.ok and migrated.selected_crop == "carrot" and migrated.crop_ids[0] == "carrot" and migrated.crop_ids.count("") == 11 and migrated.crop_timers[0] == 3.5, "legacy v5 maps planted carrots and appends empty plots")
+	check(result.ok and migrated.selected_crop == "carrot" and migrated.crop_ids[0] == "carrot" and migrated.crop_ids.count("") == 11 and is_equal_approx(migrated.crop_timers[0], GameState.GROW_SECONDS * 0.7), "legacy v5 maps planted carrots and appends empty plots")
 	check(migrated.crop_states.size() == 12 and migrated.crop_timers.size() == 12 and migrated.fertilized.size() == 12 and migrated.progress.xp("farm") == 0, "migration expands validated state")
 	migrated.add_item("moonroot_seed", 1)
 	migrated.select_crop("moonroot")
@@ -207,7 +221,7 @@ func test_schema() -> void:
 	bad.crop_ids[1] = "carrot"
 	check(not loaded.restore(bad) and loaded.snapshot() == saved, "empty plot rejects occupied identity")
 	bad = saved.duplicate(true)
-	bad.crop_timers[11] = 15.0
+	bad.crop_timers[11] = 721.0
 	check(not loaded.restore(bad) and loaded.snapshot() == saved, "species timer above limit")
 	bad = saved.duplicate(true)
 	bad.progress.farm = -1

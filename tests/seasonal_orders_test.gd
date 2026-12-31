@@ -118,16 +118,24 @@ func test_save() -> void:
 		check(not loaded.restore(bad) and loaded.snapshot() == expected, "invalid seasonal claim rejected " + str(invalid))
 	var bad := saved.duplicate(true)
 	bad.erase("seasonal_claims")
+	bad.erase("vitals")
+	bad.erase("tilled")
+	bad.erase("forage_claims")
 	check(not loaded.restore(bad) and loaded.snapshot() == expected, "v6 missing seasonal claims")
 	var v5 := saved.duplicate(true)
 	for key in ["crop_ids","selected_crop","progress"]:
 		v5.erase(key)
 	v5.schema_version = 5
+	v5.industry.livestock.erase("32")
+	v5.industry.livestock.erase("33")
 	v5.crop_states = v5.crop_states.slice(0,4)
 	v5.crop_timers = v5.crop_timers.slice(0,4)
 	v5.industry.fertilized = v5.industry.fertilized.slice(0,4)
 	check(not loaded.restore(v5) and loaded.snapshot() == expected, "v5 disguised seasonal claim rejected")
 	v5.erase("seasonal_claims")
+	v5.erase("vitals")
+	v5.erase("tilled")
+	v5.erase("forage_claims")
 	check(loaded.restore(v5) and loaded.snapshot().seasonal_claims == {"cycle":-1,"indexes":[]} and not loaded.seasonal_order_completed(0) and loaded.order_completed(2), "v5 migration defaults seasonal ledger and preserves permanent claims")
 	for suffix in ["", ".bak", ".rollback", ".tmp"]:
 		if FileAccess.file_exists(path + suffix):

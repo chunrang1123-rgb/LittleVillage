@@ -36,19 +36,36 @@ const MAPS := [
 		"###############",
 	],
 ]
+const Vitals = preload("res://scripts/player_vitals.gd")
+const TRAPS := [Vector2i(11,3), Vector2i(13,7), Vector2i(9,4)]
+const TRAP_DAMAGE := 4
+const MINING_STAMINA := 6
+const SKILL_MANA := 8
+const SKILL_BONUS := 4
 const ORE := {"C": "copper", "I": "iron", "Q": "quartz"}
 const LABEL := {"C": "구리", "I": "철", "Q": "석영"}
 const WIDTH := 15
 const HEIGHT := 9
 const AREA := WIDTH * HEIGHT
-const MAX_HP := 30
+const MAX_HP := Vitals.MAX_HEALTH
 const GUARD_BLOCK := 8
 const BASE_DAMAGE := 7
 const COUNTER_BONUS := 6
 
 var floor_index := 0
 var pos := Vector2i(1, 1)
-var hp := MAX_HP
+var _vitals: Vitals
+var _unbound_hp := MAX_HP
+# The dungeon never owns another copy of active health. Direct writes for
+# development/test tools also go through the shared player pool.
+var hp: int:
+	get:
+		return _vitals.health if _vitals != null else _unbound_hp
+	set(value):
+		if _vitals != null:
+			_vitals.health = value
+		else:
+			_unbound_hp = clampi(value, 0, MAX_HP)
 var enemy_hp := 0
 var turn := 1
 var fighting := false
@@ -67,7 +84,8 @@ func tile(p: Vector2i) -> String:
 		return "#"
 	if _exhausted.has(_id(p)):
 		return "."
-	return MAPS[floor_index][p.y][p.x]
+	var underlying: String = MAPS[floor_index][p.y][p.x]
+	return "T" if underlying == "." and p == TRAPS[floor_index] else underlying
 
 func _enter_floor(index: int, marker: String) -> void:
 	floor_index = index
@@ -83,16 +101,23 @@ func _reset_battle() -> void:
 	turn = 1
 	empowered = false
 
+func bind_vitals(value: Vitals) -> void:
+	_vitals = value
+
 func begin(farm) -> void:
+	bind_vitals(farm.vitals)
+	_reset_battle()
+	if hp <= 0:
+		exited = true
+		message = "체력이 바닥났습니다. 음식이나 휴식으로 회복한 뒤 입장하세요."
+		return
 	if day != farm.day:
 		_exhausted.clear()
 		day = farm.day
 	_enter_floor(0, "S")
-	_reset_battle()
-	hp = MAX_HP
 	_ore_amount = ore_yield(farm)
 	exited = false
-	message = "광맥 위에서 E로 채굴하세요. 수호자와 싸울지는 선택할 수 있어요."
+	message = "광맥 E 채굴 (스태미나 6) · 표시된 함정은 피하세요."
 
 func ore_yield(farm) -> int:
 	return (3 if farm.item_count("prism_pick") > 0 else 2) + farm.progress.yield_bonus("explore")
@@ -100,6 +125,21 @@ func ore_yield(farm) -> int:
 func attack_power(farm) -> int:
 	var level: int = farm.progress.level("explore")
 	return BASE_DAMAGE + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0)
+
+func end() -> void:
+	_reset_battle()
+	exited = true
+
+# Healthy food can be consumed from carried inventory; familiar milk and
+# carrot take priority, followed by other foods with positive health recovery.
+func healing_food(farm) -> String:
+	for id in ["milk", "carrot"]:
+		if farm.item_count(id) > 0:
+			return id
+	for id in farm.FOODS:
+		if int(farm.FOODS[id].health) > 0 and farm.item_count(id) > 0:
+			return str(id)
+	return ""
 
 func move(dir: Vector2i) -> void:
 	if exited or fighting or dir not in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -109,11 +149,24 @@ func move(dir: Vector2i) -> void:
 	pos += dir
 	var cell := tile(pos)
 	match cell:
+		"T":
+			var lost := _hurt(TRAP_DAMAGE)
+			if not exited:
+				message = "함정! 체력 -%d · 표시된 발판은 돌아서 이동하세요." % lost
 		"C", "I", "Q": message = "E  %s 채굴  +%d" % [LABEL[cell], _ore_amount]
 		"G": message = "E  %s에게 도전  ·  전투는 선택입니다." % enemy_name()
 		"D": message = "E  다음 층으로 내려가기"
 		"S": message = "E  농장으로 돌아가기" if floor_index == 0 else "E  위층으로 올라가기"
 		_: message = "광맥과 수호자는 다음 날 다시 나타납니다."
+
+func _hurt(amount: int) -> int:
+	var lost := mini(hp, maxi(0, amount))
+	hp -= lost
+	if hp <= 0:
+		_reset_battle()
+		exited = true
+		message = "체력이 다해 귀환했습니다. 획득한 재료는 안전합니다."
+	return lost
 
 func act(farm) -> void:
 	if exited or fighting:
@@ -132,13 +185,17 @@ func act(farm) -> void:
 				_enter_floor(floor_index + 1, "S")
 				message = "지하 %d층에 도착했습니다." % (floor_index + 1)
 		"C", "I", "Q":
+			if not farm.vitals.can_spend(MINING_STAMINA):
+				message = "스태미나가 부족합니다. 농장에서 쉬거나 음식을 드세요."
+				return
 			var product: String = ORE[cell]
 			_ore_amount = ore_yield(farm)
 			if farm._exchange({}, {product: _ore_amount}):
+				farm.vitals.spend(MINING_STAMINA)
 				_exhausted.append(_id(pos))
 				var old_level: int = farm.progress.level("explore")
 				farm.progress.record("explore")
-				message = "%s %d개 획득! · 탐험 숙련도" % [LABEL[cell], _ore_amount]
+				message = "%s %d개 획득! · 스태미나 -%d · 탐험 숙련도" % [LABEL[cell], _ore_amount, MINING_STAMINA]
 				if farm.progress.level("explore") > old_level: message += " Lv.%d 달성!" % farm.progress.level("explore")
 				_ore_amount = ore_yield(farm)
 			else:
@@ -173,21 +230,29 @@ func battle(farm, action: String) -> void:
 			_reset_battle()
 			message = "후퇴했습니다. 채굴한 광물은 유지됩니다."
 			return
-		"attack":
-			var dealt := attack_power(farm)
+		"attack", "skill":
+			var skill := action == "skill"
+			if skill and not farm.vitals.can_spend(0, SKILL_MANA):
+				message = "마나가 부족합니다."
+				return
+			var dealt := attack_power(farm) + (SKILL_BONUS if skill else 0)
 			if dealt >= enemy_hp:
 				# No claim is spent if the reward cannot fit. Retreat remains safe.
 				if not farm._exchange({}, {"prism": 1}):
 					message = "보관함이 가득 찼습니다. 후퇴한 뒤 다시 도전하세요."
 					return
+				if skill:
+					farm.vitals.spend(0, SKILL_MANA)
 				_exhausted.append(_id(pos))
 				_reset_battle()
 				farm.progress.record("explore", 2)
 				message = "%s 격파! 무지개 결정 1개 · 탐험 숙련도 +2" % enemy_name()
 				return
+			if skill:
+				farm.vitals.spend(0, SKILL_MANA)
 			enemy_hp -= dealt
 			empowered = false
-			report = "공격 %d" % dealt
+			report = "정령 강타 %d · 마나 -%d" % [dealt, SKILL_MANA] if skill else "공격 %d" % dealt
 		"guard":
 			damage = maxi(0, damage - GUARD_BLOCK)
 			empowered = true
@@ -196,22 +261,22 @@ func battle(farm, action: String) -> void:
 			if hp >= MAX_HP:
 				message = "이미 체력이 가득 찼습니다."
 				return
-			var use_milk: bool = farm.item_count("milk") > 0
-			var food := "milk" if use_milk else "carrot"
-			if not farm._exchange({food: 1}, {}):
-				message = "우유 또는 당근 1개가 필요합니다."
+			var food := healing_food(farm)
+			if food.is_empty():
+				message = "체력을 회복할 음식이 필요합니다."
 				return
-			var recovery := mini(MAX_HP - hp, 16 if use_milk else 10)
-			hp += recovery
-			report = "%s 회복 +%d" % ["우유" if use_milk else "당근", recovery]
+			var previous_health := hp
+			var previous_stock: int = farm.item_count(food)
+			farm.eat_food(food)
+			if farm.item_count(food) == previous_stock:
+				message = "음식을 사용할 수 없습니다."
+				return
+			report = "%s 회복 +%d" % [str(farm.FOODS[food].label), hp - previous_health]
 		_: return
-	hp = maxi(0, hp - damage)
-	turn += 1
-	message = "%s  ·  받은 피해 %d" % [report, damage]
-	if hp <= 0:
-		_reset_battle()
-		exited = true
-		message = "기력이 다해 귀환했습니다. 획득한 재료는 안전합니다."
+	var actual := _hurt(damage)
+	if not exited:
+		turn += 1
+		message = "%s  ·  받은 피해 %d" % [report, actual]
 
 func snapshot() -> Dictionary:
 	return {"day": day, "exhausted": _exhausted.duplicate()}
@@ -243,7 +308,8 @@ func restore(data: Dictionary) -> bool:
 	_exhausted = next_claims
 	_reset_battle()
 	exited = true
-	hp = MAX_HP
+	_vitals = null
+	_unbound_hp = MAX_HP
 	_enter_floor(0, "S")
 	message = ""
 	return true

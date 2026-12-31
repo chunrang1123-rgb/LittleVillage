@@ -8,7 +8,7 @@ func _initialize() -> void:
 	test_atomicity()
 	test_migrations_and_validation()
 	if failures == 0:
-		print("LIVESTOCK TEST PASS: 8 species including cow, unique products/costs/timers, pens, independent production, upgrades, combined sales, capacity guards, v1/v2/v3 migrations and current schema restoration.")
+		print("LIVESTOCK TEST PASS: 10 species including cow, unique products/costs/timers, pens, independent production, upgrades, combined sales, capacity guards, v1/v2/v3 migrations and current schema restoration.")
 		quit(0)
 	else:
 		printerr("LIVESTOCK TEST FAIL: ", failures)
@@ -22,21 +22,23 @@ func check(condition: bool, description: String) -> void:
 func test_all_species() -> void:
 	var s := GameState.new()
 	var expected := [
-		["egg", 7, 1, 4.0, 2, 1, 0],
-		["wool", 24, 1, 9.0, 1, 1, 2],
-		["goat_milk", 22, 1, 7.0, 1, 1, 2],
-		["duck_egg", 9, 1, 6.0, 2, 1, 2],
-		["angora_wool", 24, 1, 8.0, 1, 1, 2],
-		["alpaca_fiber", 19, 2, 12.0, 2, 1, 4],
-		["truffle", 44, 2, 14.0, 1, 2, 4],
+		["egg", 95, 1, 4.0, 2, 1, 0],
+		["wool", 330, 1, 9.0, 1, 1, 2],
+		["goat_milk", 300, 1, 7.0, 1, 1, 2],
+		["duck_egg", 115, 1, 6.0, 2, 1, 2],
+		["angora_wool", 350, 1, 8.0, 1, 1, 2],
+		["alpaca_fiber", 250, 2, 12.0, 2, 1, 4],
+		["truffle", 540, 2, 14.0, 1, 2, 4],
+		["silkie_egg",150,1,8.0,2,1,2],
+		["pheasant_egg",220,1,10.0,1,1,4],
 	]
-	check(GameState.LIVESTOCK.size() == 7, "seven additions to existing cow")
+	check(GameState.LIVESTOCK.size() == 9, "nine additions to existing cow")
 	check(s.animal_owned(7) and s.animal_owned(12), "cow and chicken initially owned")
 	var wood_total := 0
 	var feed_total := 0
 	var manure_total := 0
 	for i in range(expected.size()):
-		var target := 12 + i
+		var target: int = GameState.LIVESTOCK.keys()[i]
 		var spec: Dictionary = GameState.LIVESTOCK[target]
 		var values := [spec.product, spec.price, spec.feed, spec.seconds, spec["yield"], spec.manure, spec.wood]
 		check(values == expected[i], "catalog exact " + str(target))
@@ -47,7 +49,7 @@ func test_all_species() -> void:
 		check(s.animal_state(target) == GameState.CowState.HUNGRY and s.animal_timer(target) == 0.0, "initial state " + str(target))
 	check(s.add_item("wood", wood_total) and s.add_item("feed", feed_total + 1), "stock for production including cow")
 	var remaining_wood := wood_total
-	for target in range(13, 19):
+	for target in GameState.LIVESTOCK.keys().slice(1):
 		check(s.action_hint(target).contains("wood"), "locked pen hint")
 		var cost: int = GameState.LIVESTOCK[target].wood
 		s.perform_action(target)
@@ -55,6 +57,7 @@ func test_all_species() -> void:
 		check(s.animal_owned(target) and s.item_count("wood") == remaining_wood, "pen built once " + str(target))
 		check(s.item_count("feed") == feed_total + 1 and s.animal_state(target) == 0, "construction does not feed animal")
 	# Cow retains its existing path, alongside the new animals.
+	s.sleep_until_morning()
 	s.perform_action(7)
 	for target in GameState.LIVESTOCK:
 		var before_wood := s.item_count("wood")
@@ -80,6 +83,7 @@ func test_all_species() -> void:
 	s.perform_action(7)
 	check(s.item_count("milk") == 1 and s.cow_state == 0 and s.item_count("manure") == manure_total + 1, "all ordinary yields")
 	# One common barn upgrade increases all product yields, not manure.
+	s.sleep_until_morning()
 	s.add_item("wood", 2)
 	s.perform_action(11)
 	check(s.barn_upgraded and s.item_count("wood") == 0, "barn upgrade")
@@ -99,7 +103,7 @@ func test_all_species() -> void:
 	s.add_item("wood", 1)
 	s.add_item("feed", 3)
 	s.add_item("compost", 1)
-	var expected_sale := 2 * 16 + 3 * 20 + 10
+	var expected_sale := 2 * 300 + 3 * 270 + 100
 	for spec in GameState.LIVESTOCK.values():
 		expected_sale += (int(spec["yield"]) * 2 + 1) * int(spec.price)
 	var prior_coins := s.coins
@@ -167,10 +171,15 @@ func test_migrations_and_validation() -> void:
 	var current := source.snapshot()
 	var v3 := current.duplicate(true)
 	v3.schema_version = 3
+	v3.industry.livestock.erase("32")
+	v3.industry.livestock.erase("33")
 	v3.erase("crop_ids")
 	v3.erase("selected_crop")
 	v3.erase("progress")
 	v3.erase("seasonal_claims")
+	v3.erase("vitals")
+	v3.erase("tilled")
+	v3.erase("forage_claims")
 	v3.crop_states = v3.crop_states.slice(0, 4)
 	v3.crop_timers = v3.crop_timers.slice(0, 4)
 	v3.industry.fertilized = v3.industry.fertilized.slice(0, 4)
@@ -196,7 +205,10 @@ func test_migrations_and_validation() -> void:
 	check(migrated.restore(v1) and migrated.item_count("sapling") == 2, "v1 reload does not accumulate grants")
 	var json_data: Dictionary = JSON.parse_string(JSON.stringify(v3))
 	check(migrated.restore(json_data), "v3 JSON migration")
-	check(migrated.snapshot() == current, "full v3 progress preserved during migration")
+	var expected := current.duplicate(true)
+	expected.vitals = GameState.Vitals.new().snapshot()
+	expected.tilled.fill(true)
+	check(migrated.snapshot() == expected, "full v3 progress preserved during migration")
 	json_data = JSON.parse_string(JSON.stringify(current))
 	check(migrated.restore(json_data) and migrated.snapshot() == current, "exact full v4 snapshot restore")
 	check(migrated.animal_state(12) == 2 and migrated.animal_state(13) == 1 and migrated.animal_timer(13) == 5.0 and not migrated.animal_owned(18), "ready/processing/locked restored")

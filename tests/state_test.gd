@@ -5,7 +5,7 @@ var failures := 0
 
 func _initialize() -> void:
 	var state := GameState.new()
-	check(state.seeds == 4 and state.carrots == 0 and state.coins == 16, "initial inventory and coins")
+	check(state.seeds == 4 and state.carrots == 0 and state.coins == GameState.START_COINS, "initial inventory and coins")
 	check(state.day == 1 and state.minute_of_day == 360 and state.time_text() == "D1 06:00", "initial clock")
 	check(not state.add_item("carrot", -1) and not state.remove_item("carrot_seed", 5), "invalid inventory counts")
 	for i in range(4):
@@ -16,32 +16,35 @@ func _initialize() -> void:
 	for i in range(4):
 		state.perform_action(i)
 	state.tick(2.5)
-	check(state.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(state.crop_timers[0], 2.5), "watering and growth")
+	check(state.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(state.crop_timers[0], GameState.GROW_SECONDS - 2.5), "watering and growth")
 	state.perform_action(0)
 	check(state.carrots == 0, "premature harvest denied")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(state.snapshot()))
 	var restored := GameState.new()
 	check(restored.restore(saved), "JSON roundtrip")
 	check(restored.day == state.day and restored.minute_of_day == state.minute_of_day and restored.seeds == 0, "restored clock and inventory")
-	check(restored.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(restored.crop_timers[0], 2.5), "restored crop timer")
+	check(restored.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(restored.crop_timers[0], GameState.GROW_SECONDS - 2.5), "restored crop timer")
 	saved["coins"] = -1.0
-	check(not restored.restore(saved) and restored.coins == 16 and restored.crop_states[0] == GameState.CropState.WATERED, "bad coins rejected atomically")
-	saved["coins"] = 16.0
+	check(not restored.restore(saved) and restored.coins == GameState.START_COINS and restored.crop_states[0] == GameState.CropState.WATERED, "bad coins rejected atomically")
+	saved["coins"] = float(GameState.START_COINS)
 	saved["crop_timers"][0] = 0.0
 	check(not restored.restore(saved), "inconsistent timer rejected")
 	var detached := restored.snapshot()
 	detached["crop_states"][0] = GameState.CropState.RIPE
 	check(restored.crop_states[0] == GameState.CropState.WATERED, "detached snapshot")
-	restored.tick(2.5)
+	restored.tick(GameState.GROW_SECONDS - 2.5)
 	for i in range(4):
 		restored.perform_action(i)
 		restored.perform_action(i)
 	check(restored.carrots == 4 and restored.seeds == 0, "no duplicate harvest")
+	var earned := 0
+	for id in restored.sale_prices():
+		earned += restored.item_count(id) * int(restored.sale_prices()[id])
 	restored.perform_action(5)
 	restored.perform_action(5)
-	check(restored.coins == 80 and restored.carrots == 0, "sale exactly once")
+	check(restored.coins == GameState.START_COINS + earned and restored.carrots == 0, "sale exactly once")
 	restored.perform_action(4)
-	check(restored.seeds == 1 and restored.coins == 72, "buy")
+	check(restored.seeds == 1 and restored.coins == GameState.START_COINS + earned - GameState.SEED_PRICE, "buy")
 	var capped := restored.snapshot()
 	capped["coins"] = GameState.MAX_COINS
 	capped["inventory"]["carrot"] = 1
@@ -51,9 +54,9 @@ func _initialize() -> void:
 	restored.day = 1
 	restored.minute_of_day = 1439
 	restored.tick(0.1)
-	check(restored.day == 2 and restored.minute_of_day == 0, "midnight rollover")
+	check(restored.day == 1 and restored.minute_of_day == 0, "midnight rollover")
 	restored.tick(-100.0)
-	check(restored.day == 2 and restored.minute_of_day == 0, "negative tick ignored")
+	check(restored.day == 1 and restored.minute_of_day == 0, "negative tick ignored")
 	if failures == 0:
 		print("STATE TEST PASS: inventory, four plots, clock rollover, JSON round-trip, atomic rejection, capped sale.")
 		quit(0)

@@ -41,13 +41,19 @@ func _initialize() -> void:
 		check(farm.snapshot()==after,"order %d cannot repeat" % i)
 	# Reach all conditions by normal sleep/harvest actions.
 	for condition in [["Spring","Rain","rainroot"],["Summer","Clear","sunfruit"],["Autumn","Wind","amber_carrot"],["Winter","Snow","frost_carrot"]]:
+		if farm.seeds <= 0:
+			farm.perform_action(4)
+		farm.perform_action(0)
+		if farm.crop_states[0] == GameState.CropState.PLANTED:
+			farm.perform_action(0)
+		farm.tick(GameState.GROW_SECONDS)
 		var safety := 0
 		while (farm.season_name()!=condition[0] or farm.weather_name()!=condition[1]) and safety < 29:
 			farm.sleep_until_morning()
 			safety += 1
 		check(safety<29,"reachable weather "+condition[1])
 		var old := farm.item_count(condition[2])
-		_crop(farm.carrots+1)
+		farm.perform_action(0)
 		check(farm.item_count(condition[2])==old+1,"special harvested "+condition[2])
 	check(farm.coins>16,"sustainable profitable campaign")
 	if failures==0:
@@ -58,6 +64,8 @@ func _initialize() -> void:
 func _wood(amount:int) -> void:
 	var attempts := 0
 	while farm.item_count("wood") < amount and attempts<100:
+		if farm.vitals.stamina < 25:
+			farm.sleep_until_morning()
 		farm.perform_action(8)
 		farm.perform_action(9)
 		farm.tick(10.0)
@@ -73,7 +81,7 @@ func _crop(amount:int) -> void:
 		farm.perform_action(0)
 		if farm.crop_states[0]==GameState.CropState.PLANTED:
 			farm.perform_action(0)
-		farm.tick(5.0)
+		farm.tick(GameState.GROW_SECONDS)
 		farm.perform_action(0)
 		attempts+=1
 	check(farm.carrots>=amount,"crop production")

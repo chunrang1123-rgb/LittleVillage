@@ -81,7 +81,7 @@ func _slot_rect(index: int) -> Rect2:
 	return Rect2(75 + index * 49, 262, 46, 36)
 
 func _palette_rect(index: int) -> Rect2:
-	return Rect2(28 + (index % 7) * 84, 137 + floori(float(index) / 7.0) * 45, 80, 41)
+	return Rect2(28 + (index % 8) * 73, 137 + floori(float(index) / 8.0) * 45, 69, 41)
 
 func handle_click(pos: Vector2) -> bool:
 	if not is_visible_in_tree() or _belt == null:
@@ -136,6 +136,10 @@ func _line(p: Vector2, a: Vector2, b: Vector2, tint: Color, width: float = 2.0) 
 # Distinct hand-drawn pixel glyphs for each virtual tool, not external art.
 func _icon(id: String, p: Vector2) -> void:
 	match id:
+		"hoe":
+			_line(p, Vector2(4,15), Vector2(13,3), WOOD, 3)
+			_line(p, Vector2(12,3), Vector2(18,6), METAL, 3)
+			_rect(p, 16,5,3,6,TEXT)
 		"hand":
 			_rect(p, 5, 6, 9, 7, GOLD)
 			_rect(p, 7, 1, 2, 7, GOLD)
@@ -227,7 +231,7 @@ func _draw_editor() -> void:
 		var bounds := _palette_rect(i)
 		var id: String = Belt.TOOL_IDS[i]
 		_box(bounds, FILL if _belt.selected_tool() == id else SLOT, GOLD if _belt.selected_tool() == id else LINE)
-		_icon(id, bounds.position + Vector2(30,3))
+		_icon(id, bounds.position + Vector2(24,3))
 		_text(Belt.name_for(id), bounds.position + Vector2(0,34), bounds.size.x, 11, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(_notice if not _notice.is_empty() else "배치 변경은 자동으로 저장됩니다.", Vector2(29, 242), 575, 11, GOLD)
 

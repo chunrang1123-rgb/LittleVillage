@@ -38,7 +38,7 @@ func test_readiness() -> void:
 		s.skill_harvest(target, true)
 		check(not s.harvest_ready(target) and s.snapshot() == before, "immature target %d not claimable" % target)
 	s.perform_action(0)
-	s.tick(10.0)
+	s.tick(GameState.GROW_SECONDS)
 	for target in [0, 7, 8, 12]:
 		check(s.harvest_ready(target), "mature target %d claimable" % target)
 	check(not s.harvest_ready(13), "locked animal not claimable")
@@ -57,7 +57,12 @@ func make_ready(target: int, upgraded: bool = false, seasonal: bool = false):
 			s.fertilize_plot(target)
 		if s.crop_states[target] == GameState.CropState.PLANTED:
 			s.perform_action(target)
-		s.tick(GameState.GROW_SECONDS)
+		s.sleep_until_morning()
+		s.sleep_until_morning()
+		s.sleep_until_morning()
+		if seasonal:
+			while s.weather_name() != "Rain" or s.season_name() != "Spring":
+				s.sleep_until_morning()
 	elif target == 8 or target == 9:
 		s.perform_action(target)
 		s.tick(GameState.TREE_SECONDS)
@@ -71,7 +76,7 @@ func make_ready(target: int, upgraded: bool = false, seasonal: bool = false):
 	return s
 
 func test_harvest_rewards() -> void:
-	var targets := [0, 1, 2, 3, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18]
+	var targets := [0, 1, 2, 3, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 32, 33]
 	for target in targets:
 		for upgraded in [false, true]:
 			var ordinary = make_ready(target, upgraded, true)
@@ -93,6 +98,7 @@ func test_harvest_rewards() -> void:
 			elif target >= 12:
 				product = GameState.LIVESTOCK[target].product
 			expected.inventory[product] += 1
+			expected.vitals.mana -= GameState.SKILL_MANA_COST
 			check(skilled.snapshot() == expected, "skill adds only one principal product %d upgraded=%s" % [target, upgraded])
 			var before := skilled.snapshot()
 			skilled.skill_harvest(target, true)
@@ -101,7 +107,7 @@ func test_harvest_rewards() -> void:
 
 func test_capacity() -> void:
 	# Each principal product allows normal harvest but not an extra unit.
-	for target in [0, 7, 8, 12, 13, 14, 15, 16, 17, 18]:
+	for target in [0, 7, 8, 12, 13, 14, 15, 16, 17, 18, 32, 33]:
 		var s = make_ready(target, true, true)
 		var baseline := GameState.new()
 		baseline.restore(s.snapshot())
@@ -139,11 +145,11 @@ func test_capacity() -> void:
 
 func test_market() -> void:
 	var s := GameState.new()
-	var expected := {"carrot": 16, "milk": 20, "wood": 10, "egg": 7, "wool": 24, "goat_milk": 22, "duck_egg": 9, "angora_wool": 24, "alpaca_fiber": 19, "truffle": 44, "rainroot": 35, "sunfruit": 32, "amber_carrot": 40, "frost_carrot": 45, "copper":12, "iron":18, "quartz":24, "springbell":12, "honeybean":11, "ember_pumpkin":60, "frostleaf":18, "moonroot":28}
-	check(s.sale_prices() == expected and expected.size() == 22, "all 22 sale goods and prices")
+	var expected := {"carrot":300,"milk":270,"wood":100,"egg":95,"wool":330,"goat_milk":300,"duck_egg":115,"angora_wool":350,"alpaca_fiber":250,"truffle":540,"rainroot":420,"sunfruit":440,"amber_carrot":470,"frost_carrot":500,"copper":180,"iron":240,"quartz":320,"springbell":380,"honeybean":420,"ember_pumpkin":550,"frostleaf":420,"moonroot":750,"potato":300,"corn":420,"buckwheat":420,"silkie_egg":150,"pheasant_egg":220}
+	check(s.sale_prices() == expected and expected.size() == 27, "all 27 sale goods and prices")
 	var detached := s.sale_prices()
 	detached["wood"] = 1
-	check(s.sale_prices()["wood"] == 10, "catalog detached")
+	check(s.sale_prices()["wood"] == 100, "catalog detached")
 	for id in expected:
 		s.add_item(id, 10)
 	for id in ["feed", "manure", "compost"]:
@@ -153,8 +159,8 @@ func test_market() -> void:
 		s.sell_goods(request)
 		check(s.snapshot() == before, "invalid request rejected: " + str(request))
 	var msg := s.sell_goods({"carrot": 8.0, "egg": 8, "wood": 6, "amber_carrot": 2})
-	var earned := 8 * 16 + 8 * 7 + 6 * 10 + 2 * 40
-	check(msg == "Sold goods! +%d coins." % earned and s.coins == 16 + earned, "selective sale exact payment and JSON whole-number input")
+	var earned := 8 * 300 + 8 * 95 + 6 * 100 + 2 * 470
+	check(msg == "판매 완료 · +%d원" % earned and s.coins == GameState.START_COINS + earned, "selective sale exact payment and JSON whole-number input")
 	check(s.carrots == 2 and s.item_count("egg") == 2 and s.item_count("wood") == 4 and s.item_count("amber_carrot") == 8, "exact requested quantities only")
 	check(s.item_count("milk") == 10 and s.item_count("feed") == 10 and s.item_count("compost") == 10 and s.seeds == 4 and s.item_count("sapling") == 2, "unsold input and products preserved")
 	check(s.order_available(0) and s.order_available(2), "selective sale preserves requested community goods")
@@ -174,9 +180,9 @@ func test_market() -> void:
 	var capped := GameState.new()
 	capped.add_item("wood", 2)
 	capped.add_item("milk", 1)
-	capped.coins = GameState.MAX_COINS - 39
+	capped.coins = GameState.MAX_COINS - 469
 	before = capped.snapshot()
 	capped.sell_goods({"wood": 2, "milk": 1})
 	check(capped.snapshot() == before, "coin overflow denies combined sale")
 	capped.coins -= 1
-	check(capped.sell_goods({"milk": 1, "wood": 2}) == "Sold goods! +40 coins." and capped.coins == GameState.MAX_COINS and capped.item_count("milk") == 0 and capped.item_count("wood") == 0, "exact coin headroom succeeds")
+	check(capped.sell_goods({"milk": 1, "wood": 2}) == "판매 완료 · +470원" and capped.coins == GameState.MAX_COINS and capped.item_count("milk") == 0 and capped.item_count("wood") == 0, "exact coin headroom succeeds")

@@ -3,7 +3,7 @@ extends SceneTree
 ## and keyboard-handler dispatch for planting/fertilizing. Uses NO save files.
 
 const MainScene = preload("res://scenes/main.tscn")
-const EXPECTED_TARGETS := 29
+const EXPECTED_TARGETS := 38
 const STEP := 8
 
 func _initialize() -> void:
@@ -62,11 +62,12 @@ func _run() -> void:
 			failures.append("E did not water the crop")
 	# Actual E key on every species: no debug unlock or direct state mutation.
 	# We add inputs only so this is a keyboard-dispatch test, not an economy test.
-	state.add_item("wood", 20)
+	state.add_item("wood", 50)
 	state.add_item("feed", 20)
-	for target in range(12, 19):
+	for target in [12,13,14,15,16,17,18,32,33]:
 		if not reachable.has(target):
 			continue
+		state.vitals.refill()
 		world.set("player", Vector2(reachable[target]))
 		if not state.animal_owned(target):
 			_press(world, KEY_E)
@@ -80,9 +81,10 @@ func _run() -> void:
 		if stock != state.item_count("feed"):
 			failures.append("repeat consumed feed at animal %d" % target)
 	state.tick(30.0)
-	for target in range(12, 19):
+	for target in [12,13,14,15,16,17,18,32,33]:
 		if not reachable.has(target):
 			continue
+		state.vitals.refill()
 		world.set("player", Vector2(reachable[target]))
 		_press(world, KEY_E)
 		if state.animal_state(target) != 0:

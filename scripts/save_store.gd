@@ -5,7 +5,8 @@ extends RefCounted
 const GameState := preload("res://scripts/game_state.gd")
 # Preserve the original slot path to automatically discover existing v0.0.3 saves.
 const DEFAULT_PATH := "user://littlevillage_save_v1.json"
-const FORMAT_VERSION := 6
+const FORMAT_VERSION := 7
+const CROP_FORMAT_VERSION := 6
 const MINE_FORMAT_VERSION := 5
 const ORDER_FORMAT_VERSION := 4
 const LEGACY_FORMAT_VERSION := 1
@@ -125,7 +126,7 @@ static func _read_envelope(path: String) -> Dictionary:
 	if not (value is Dictionary):
 		return _failure("Save format is invalid.")
 	var version = value.get("version")
-	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(ORDER_FORMAT_VERSION), float(MINE_FORMAT_VERSION), float(FORMAT_VERSION)]:
+	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(ORDER_FORMAT_VERSION), float(MINE_FORMAT_VERSION), float(CROP_FORMAT_VERSION), float(FORMAT_VERSION)]:
 		return _failure("Save version is not supported.")
 	var position = value.get("position")
 	if not _valid_position(position):
@@ -143,11 +144,16 @@ static func _read_envelope(path: String) -> Dictionary:
 			return _failure("Saved mine progress is missing or invalid.")
 	elif data.has("mine"):
 		return _failure("Previous save does not match its mine schema.")
-	if int(version) >= FORMAT_VERSION:
+	if int(version) >= CROP_FORMAT_VERSION:
 		if not (data.get("crop_ids") is Array) or not (data.get("selected_crop") is String) or not (data.get("progress") is Dictionary) or not (data.get("seasonal_claims") is Dictionary):
 			return _failure("Saved crop, profession or commission state is missing or invalid.")
 	elif data.has("crop_ids") or data.has("selected_crop") or data.has("progress") or data.has("seasonal_claims"):
 		return _failure("Previous save does not match its crop/profession/commission schema.")
+	if int(version) >= FORMAT_VERSION:
+		if not (data.get("vitals") is Dictionary) or not (data.get("tilled") is Array) or not (data.get("forage_claims") is Dictionary):
+			return _failure("Saved farm/vitals/forage state is missing or invalid.")
+	elif data.has("vitals") or data.has("tilled") or data.has("forage_claims"):
+		return _failure("Previous save does not match its vitals schema.")
 	if int(version) >= ORDER_FORMAT_VERSION:
 		if not (data.get("completed_orders") is Array):
 			return _failure("Saved community orders are missing or invalid.")

@@ -55,7 +55,7 @@ func _run() -> void:
 	key(world, KEY_R)
 	check(world.state.snapshot() == before, "editor blocks underlying actions")
 	click(world, Vector2(75 + 4 * 49 + 10, 280))
-	click(world, Vector2(28 + 6 * 84 + 12, 150))
+	click(world, world.toolbelt_view._palette_rect(world.toolbelt.TOOL_IDS.find("axe")).get_center())
 	check(world.toolbelt.row_slots(0)[4] == "axe", "click palette reassigns selected slot")
 	check(FileAccess.file_exists(path), "layout persisted independently")
 	key(world, KEY_ESCAPE)

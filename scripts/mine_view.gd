@@ -8,6 +8,9 @@ const FAINT := Color("#afc1ce")
 const MINT := Color("#88ebcf")
 const GOLD := Color("#f7c16b")
 const PINK := Color("#ff9583")
+const BLUE := Color("#9db8ef")
+const Vitals = preload("res://scripts/player_vitals.gd")
+const Mine = preload("res://scripts/expedition.gd")
 const HERO := [
 	".....kkkkkk.....",
 	"....kggggggk....",
@@ -93,8 +96,8 @@ const FLOORS := ["붉은 암반", "푸른 심층", "수정 동굴"]
 const ROCK := [Color("#855849"), Color("#526782"), Color("#675584")]
 const ORE := {"C":Color("#fa9e60"), "I":Color("#a7cae3"), "Q":Color("#b999f7"), "P":MINT}
 const MATERIALS := {"C":["copper", "구리"], "I":["iron", "철"], "Q":["quartz", "석영"], "P":["prism", "무지개 결정"]}
-const ACTIONS := ["attack","guard","heal","flee"]
-const BUTTONS := ["1  공격", "2  방어", "3  회복", "4  후퇴"]
+const ACTIONS := ["attack","guard","heal","flee","skill"]
+const BUTTONS := ["1 공격", "2 방어", "3 회복", "4 후퇴", "5 기술"]
 const DIRECTIONS := {KEY_W:Vector2i.UP, KEY_A:Vector2i.LEFT, KEY_S:Vector2i.DOWN, KEY_D:Vector2i.RIGHT,
 	KEY_UP:Vector2i.UP, KEY_LEFT:Vector2i.LEFT, KEY_DOWN:Vector2i.DOWN, KEY_RIGHT:Vector2i.RIGHT}
 var _farm
@@ -177,18 +180,23 @@ func _ready() -> void:
 	_font.allow_system_fallback = true
 	close_mine()
 
-func open_mine(farm) -> void:
+func open_mine(farm) -> bool:
 	if visible:
-		return
+		return false
 	_farm = farm
 	_mine = farm.mine
 	_mine.begin(farm)
+	if _mine.exited:
+		_mine = null
+		_farm = null
+		return false
 	_held_key = 0
 	_phase = 0.0
 	show()
 	_sync_belt()
 	set_process(true)
 	queue_redraw()
+	return true
 
 func close_mine() -> void:
 	hide()
@@ -199,8 +207,12 @@ func close_mine() -> void:
 	_mine = null
 	_farm = null
 
+func force_exit() -> void:
+	if visible and _mine != null:
+		_leave()
+
 func _leave() -> void:
-	_mine.exited = true
+	_mine.end()
 	close_mine()
 	returned.emit()
 
@@ -215,7 +227,7 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 			if _mine.fighting:
-				for i in range(4):
+				for i in range(ACTIONS.size()):
 					if _button_rect(i).has_point(click):
 						_fight(ACTIONS[i])
 						break
@@ -240,11 +252,14 @@ func _input(event: InputEvent) -> void:
 			KEY_2, KEY_KP_2: _fight("guard")
 			KEY_3, KEY_KP_3: _fight("heal")
 			KEY_4, KEY_KP_4, KEY_ESCAPE: _fight("flee")
+			KEY_5, KEY_KP_5: _fight("skill")
 	elif _belt_view != null and (_belt_view.handle_key(key) or _editing()):
 		_held_key = 0
 		queue_redraw()
 	elif key == KEY_ESCAPE:
 		_leave()
+	elif key == KEY_H:
+		_quick_food()
 	elif key == KEY_E:
 		_act()
 	elif key == KEY_R and _belt != null:
@@ -252,8 +267,32 @@ func _input(event: InputEvent) -> void:
 	elif DIRECTIONS.has(key):
 		_held_key = key
 		_wait = 0.29
-		_mine.move(DIRECTIONS[key])
-		queue_redraw()
+		_move(DIRECTIONS[key])
+
+func _move(direction: Vector2i) -> void:
+	var before: int = _mine.hp
+	_mine.move(direction)
+	if _mine.hp < before and not _mine.exited:
+		_impact(_cell_center(),PINK,"체력 −%d" % (before - _mine.hp))
+	_after_action()
+
+func _quick_food() -> void:
+	_held_key = 0
+	var preferred := ["rice_ball", "carrot", "milk"]
+	for food_id in _farm.FOODS:
+		if not preferred.has(food_id):
+			preferred.append(food_id)
+	for id in preferred:
+		if _farm.item_count(id) <= 0:
+			continue
+		var food: Dictionary = _farm.FOODS[id]
+		var v = _farm.vitals
+		if (v.stamina < Vitals.MAX_STAMINA and int(food.stamina) > 0) or (v.health < Vitals.MAX_HEALTH and int(food.health) > 0) or (v.mana < Vitals.MAX_MANA and int(food.mana) > 0):
+			_mine.message = _farm.eat_food(id)
+			queue_redraw()
+			return
+	_mine.message = "회복할 필요가 없거나 보유한 음식이 없습니다."
+	queue_redraw()
 
 func _use_tool() -> void:
 	_held_key = 0
@@ -284,22 +323,26 @@ func _fight(action: String) -> void:
 	var enemy_hp: int = _mine.enemy_hp
 	var hp: int = _mine.hp
 	var turn: int = _mine.turn
-	var milk: int = _farm.item_count("milk")
+	var heal_amount := 0
+	if action == "heal":
+		var food: String = _mine.healing_food(_farm)
+		if not food.is_empty():
+			heal_amount = mini(Vitals.MAX_HEALTH - hp, int(_farm.FOODS[food].health))
 	_mine.battle(_farm, action)
 	if not _mine.fighting:
 		_reset_fx()
-		if action == "attack" and not _mine.exited:
+		if action in ["attack","skill"] and not _mine.exited:
 			_impact(_cell_center(),MINT,"무지개 결정 +1")
 	elif _mine.turn != turn:
 		var recovered := 0
 		if action == "heal":
-			recovered = mini(30 - hp, 16 if _farm.item_count("milk") < milk else 10)
+			recovered = heal_amount
 			_impact(Vector2(113,134),MINT,"+%d" % recovered)
 		elif action == "guard":
 			_impact(Vector2(113,134),GOLD,"방어")
 		elif enemy_hp > _mine.enemy_hp:
 			_enemy_flash = 0.15
-			_impact(Vector2(331,139),PINK,"−%d" % (enemy_hp - _mine.enemy_hp))
+			_impact(Vector2(331,139),BLUE if action == "skill" else PINK,"−%d" % (enemy_hp - _mine.enemy_hp))
 		var damage: int = hp + recovered - _mine.hp
 		if damage > 0:
 			_hero_flash = 0.31
@@ -337,8 +380,7 @@ func _process(delta: float) -> void:
 		_wait -= delta
 		if _wait <= 0.0:
 			_wait = 0.13
-			_mine.move(DIRECTIONS[_held_key])
-			queue_redraw()
+			_move(DIRECTIONS[_held_key])
 
 func _draw() -> void:
 	if not visible or _mine == null:
@@ -347,10 +389,14 @@ func _draw() -> void:
 	_box(0,0,640,34, PANEL)
 	_box(0,33,640,1, RULE)
 	_sprite(GEM, 15,8,2,_gem_palette(ORE[["C","I","Q"][_mine.floor_index]]))
-	_text("지하 %d층    %s" % [_mine.floor_index + 1, FLOORS[_mine.floor_index]],40,23,207,15,TEXT)
-	_text("수호자와 대결 중" if _mine.fighting else "광맥은 다음 날 다시 생겨요",249,22,183,11,FAINT,HORIZONTAL_ALIGNMENT_RIGHT)
-	_text("체력  %d / 30" % _mine.hp,446,22,91,11,TEXT)
-	_bar(534,13,92,8,_mine.hp,30,MINT if _mine.hp > 9 else PINK)
+	_text("지하 %d층 · %s" % [_mine.floor_index + 1, FLOORS[_mine.floor_index]],40,14,185,12,TEXT)
+	_text(_farm.time_text(),40,28,185,11,FAINT)
+	_text("스태미나 %d / %d" % [_farm.vitals.stamina,Vitals.MAX_STAMINA],239,14,123,10,GOLD)
+	_bar(239,20,122,8,_farm.vitals.stamina,Vitals.MAX_STAMINA,GOLD)
+	_text("체력 %d / %d" % [_farm.vitals.health,Vitals.MAX_HEALTH],372,14,122,10,PINK)
+	_bar(372,20,122,8,_farm.vitals.health,Vitals.MAX_HEALTH,PINK)
+	_text("마나 %d / %d" % [_farm.vitals.mana,Vitals.MAX_MANA],505,14,122,10,BLUE)
+	_bar(505,20,122,8,_farm.vitals.mana,Vitals.MAX_MANA,BLUE)
 	if _mine.fighting:
 		_arena()
 	else:
@@ -370,14 +416,15 @@ func _bar(x: int, y: int, w: int, h: int, current: int, maximum: int, tint: Colo
 
 func _hint() -> String:
 	if _mine.fighting:
-		return "다음 행동   %s      ·      숫자 키 또는 클릭으로 선택      ·      Esc  후퇴" % _mine.intent()
+		return "다음 행동 %s · 1~5 또는 클릭 · 기술 마나 8 · Esc 후퇴" % _mine.intent()
 	var tile: String = _mine.tile(_mine.pos)
 	if ORE.has(tile):
-		return "E   %s 채굴    ·    R / 지도 클릭   선택 도구    ·    Esc   귀환" % MATERIALS[tile][1]
+		return "E %s 채굴 · R 도구 사용 · H 음식 · Esc 귀환" % MATERIALS[tile][1]
 	match tile:
 		"S": return "E   농장 귀환" if _mine.floor_index == 0 else "E   위층으로 이동     ·     Esc   농장 귀환"
 		"D": return "E   아래층으로 이동     ·     Esc   농장 귀환"
 		"G": return "E   수호자에게 도전   ·   전투는 선택입니다. 이동해서 지나갈 수 있어요."
+		"T": return "함정 발판 · 다시 밟으면 체력 4 감소 · 돌아가는 길이 있습니다."
 	return "WASD   이동   ·   E   작업   ·   R / 지도 클릭   도구 사용   ·   Tab   전환   ·   B   편집"
 
 func _sidebar() -> void:
@@ -396,14 +443,14 @@ func _sidebar() -> void:
 		_text("회복 물품",454,184,158,13,MINT)
 		_text("우유  %d     당근  %d" % [_farm.item_count("milk"),_farm.item_count("carrot")],454,206,161,12,TEXT)
 		_text("우유 +16 / 당근 +10",454,225,161,11,FAINT)
-		_text("우유부터 1개 사용",454,242,161,11,FAINT)
+		_text("우유 > 당근 > 다른 음식",454,242,161,11,FAINT)
 		_text("방어 시 피해 8 감소",454,265,161,11,GOLD)
-		_text("다음 공격 강화",454,282,161,11,GOLD)
+		_text("기술: 마나 8 · 피해 +4",454,282,161,11,BLUE)
 	else:
 		_text("E   채굴 · 계단 · 전투",454,180,161,11,TEXT)
-		_text("R / 지도 클릭   도구 사용",454,197,161,11,MINT)
+		_text("R 도구 사용 · H 음식",454,197,161,11,MINT)
 		_text("1~0   선택   Tab   전환   B   편집",454,214,163,11,FAINT)
-		_text("수호자 승리 시 무지개 결정",454,231,161,11,PINK)
+		_text("주황 발판: 함정 피해 4",454,231,161,11,PINK)
 		_text("Esc   농장 귀환",454,248,161,11,GOLD)
 
 func _dungeon() -> void:
@@ -462,6 +509,14 @@ func _dungeon() -> void:
 				_sprite(FOE,left+4,top+5+((_glint>>2)%2),1,_gem_palette(PINK))
 				_box(left+13,top+1,2,3,PINK)
 				_box(left+13,top+5,2,1,PINK)
+			elif tile == "T":
+				_box(left+2,top+2,20,20,Color("#674638"))
+				draw_rect(Rect2(left+2,top+2,20,20),GOLD,false,1)
+				# Orange warning triangle with bright tip, no dependence on text.
+				for n in range(7):
+					_box(left+12-n,top+5+n,1+n*2,1,GOLD)
+				_box(left+11,top+7,2,4,INK)
+				_box(left+11,top+13,2,2,GOLD)
 			elif tile in ["D","S"]:
 				var tint := MINT if tile == "S" else GOLD
 				_box(left+1,top+1,22,22,INK)
@@ -477,7 +532,7 @@ func _spark(x: int, y: int, tint: Color) -> void:
 	_box(x,y-2,1,5,tint)
 
 func _button_rect(i: int) -> Rect2:
-	return Rect2(20 + 102 * i,251,97,34)
+	return Rect2(20 + 81 * i,251,76,34)
 
 func _arena() -> void:
 	var stone: Color = ROCK[_mine.floor_index]
@@ -523,9 +578,9 @@ func _arena() -> void:
 	_sprite(FOE,294 + roundi(40 * _enemy_flash),112 + ((_glint>>1)%3),5,_gem_palette(accent.lerp(TEXT, _enemy_flash * 5.0)))
 	_text("공격력 %d%s" % [_mine.attack_power(_farm), " · 강화됨" if _mine.empowered else ""],24,231,175,12,GOLD if _mine.empowered else TEXT)
 	_text("상대 예고    %s" % _mine.intent(),199,231,219,12,PINK,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in range(4):
+	for i in range(ACTIONS.size()):
 		var box := _button_rect(i)
 		var hover := box.has_point(_pointer)
 		draw_rect(box,Color("#445969") if hover else Color("#2c3d4d"))
 		draw_rect(box,GOLD if hover else RULE,false,1)
-		_text(BUTTONS[i],int(box.position.x),273,97,13,GOLD if hover else TEXT,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(BUTTONS[i],int(box.position.x),273,76,12,BLUE if ACTIONS[i] == "skill" else (GOLD if hover else TEXT),HORIZONTAL_ALIGNMENT_CENTER)

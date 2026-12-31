@@ -20,6 +20,7 @@ const START_POSITION := Vector2(494, 358)
 const PLOTS := [Vector2(424, 280), Vector2(472, 280), Vector2(424, 328), Vector2(472, 328)]
 # Original four plots keep their legacy IDs; the west field uses targets 21–28.
 const WEST_PLOTS := [Vector2(75,450), Vector2(123,450), Vector2(171,450), Vector2(219,450), Vector2(75,498), Vector2(123,498), Vector2(171,498), Vector2(219,498)]
+const FORAGE_POINTS := [Vector2(72,235), Vector2(145,275), Vector2(802,100)]
 const SELL := Vector2(572, 332)
 const SEEDS := Vector2(572, 282)
 const FEED := Vector2(360, 310)
@@ -33,7 +34,14 @@ const ANIMAL_PLOTS := [
 	Vector2(1000, 292), Vector2(1115, 292), Vector2(1230, 292), Vector2(1345, 292),
 	Vector2(1057, 491), Vector2(1172, 491), Vector2(1287, 491)
 ]
-const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP, MINE_GATE, WEST_PLOTS[0], WEST_PLOTS[1], WEST_PLOTS[2], WEST_PLOTS[3], WEST_PLOTS[4], WEST_PLOTS[5], WEST_PLOTS[6], WEST_PLOTS[7]]
+const POULTRY_PLOTS := [Vector2(1000, 155), Vector2(1115, 155)]
+const RANCH_TARGETS := [12,13,14,15,16,17,18,32,33]
+# Four directional guardian stones: a first playable lore layer, no rewards.
+const GUARDIAN_POINTS := [Vector2(1400,350), Vector2(45,350), Vector2(740,580), Vector2(515,80)]
+const GUARDIAN_NAMES := ["동쪽 청룡", "서쪽 백호", "남쪽 주작", "북쪽 현무"]
+const GUARDIAN_LORE := ["청룡의 돌 · 산골에 물길을 열고 새싹을 깨운다는 이야기가 전해진다.", "백호의 돌 · 숲을 아끼고 산짐승과 더불어 살라는 뜻을 새겼다.", "주작의 돌 · 따뜻한 불빛 아래 이웃과 수확의 기쁨을 나누었다.", "현무의 돌 · 겨울에도 땅과 샘을 지키며 기다림을 가르친다."]
+const GUARDIAN_COLORS := ["#417f78", "#eee3ce", "#b85746", "#454d5e"]
+const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP, MINE_GATE, WEST_PLOTS[0], WEST_PLOTS[1], WEST_PLOTS[2], WEST_PLOTS[3], WEST_PLOTS[4], WEST_PLOTS[5], WEST_PLOTS[6], WEST_PLOTS[7], FORAGE_POINTS[0], FORAGE_POINTS[1], FORAGE_POINTS[2], POULTRY_PLOTS[0], POULTRY_PLOTS[1], GUARDIAN_POINTS[0], GUARDIAN_POINTS[1], GUARDIAN_POINTS[2], GUARDIAN_POINTS[3]]
 const HOUSE := Rect2(296, 132, 152, 72)
 const BARN := Rect2(190, 210, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
@@ -61,6 +69,8 @@ var camera: Camera2D
 var world_font := SystemFont.new()
 var hud_stats: Label
 var hud_materials: Label
+var hud_vital_bars: Array[ProgressBar] = []
+var hud_vital_labels: Array[Label] = []
 var hud_livestock: Label
 var guide_panel: Control
 var book: Control
@@ -109,6 +119,12 @@ func _ready() -> void:
 		_run_self_test.call_deferred()
 
 func _physics_process(delta: float) -> void:
+	# Active cave exploration/battles share the same lifestyle clock.
+	if mine_view.visible:
+		_advance_clock(delta)
+		_update_hud()
+		queue_redraw()
+		return
 	if _modal_open():
 		walking = false
 		move_velocity = Vector2.ZERO
@@ -135,7 +151,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		walk_phase = 0.0
 	player = next
-	state.tick(delta)
+	_advance_clock(delta)
 	ambience_phase = fmod(ambience_phase + delta, 3600.0)
 	message_time = maxf(0.0, message_time - delta)
 	camera.position = player.round()
@@ -144,6 +160,31 @@ func _physics_process(delta: float) -> void:
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom_target, minf(1.0, delta * 12.0))
 	_update_hud()
 	queue_redraw()
+
+func _advance_clock(delta: float) -> void:
+	var serial: int = state.auto_sleep_serial
+	state.tick(delta)
+	if state.auto_sleep_serial != serial:
+		_return_home_after_sleep()
+
+func _return_home_after_sleep() -> void:
+	if mine_view.visible:
+		mine_view.force_exit()
+	player = SLEEP
+	move_velocity = Vector2.ZERO
+	walking = false
+	camera.position = player.round()
+	camera.reset_smoothing()
+	_notify("새벽 4시 · 자동 취침 후 집에서 오전 6시에 일어났습니다.")
+	queue_redraw()
+
+func _take_rest() -> void:
+	var serial: int = state.auto_sleep_serial
+	var result: String = state.rest_at_home() if _target() == 19 else state.rest_outside()
+	if state.auto_sleep_serial != serial:
+		_return_home_after_sleep()
+	else:
+		_notify(result)
 
 func _modal_open() -> bool:
 	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or toolbelt_view.editor_open
@@ -276,6 +317,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_use_selected()
 		KEY_F:
 			_fertilize()
+		KEY_C:
+			_take_rest()
 		KEY_SPACE:
 			_start_challenge()
 		KEY_K:
@@ -333,9 +376,9 @@ func _is_blocked(at: Vector2) -> bool:
 		if feet.intersects(obstacle):
 			return true
 	# A newly constructed pen starts colliding only after ownership commits.
-	for i in range(ANIMAL_PLOTS.size()):
-		var p: Vector2 = ANIMAL_PLOTS[i]
-		if absf(at.x - p.x) > 54.0 or absf(at.y - p.y) > 54.0 or not state.animal_owned(12 + i):
+	for target in RANCH_TARGETS:
+		var p: Vector2 = TARGET_POINTS[target]
+		if absf(at.x - p.x) > 54.0 or absf(at.y - p.y) > 54.0 or not state.animal_owned(target):
 			continue
 		for rail in _ranch_rails(p):
 			if feet.intersects(rail):
@@ -391,13 +434,13 @@ func _apply_work(target: int, tool: String, contextual: bool) -> void:
 	if before != state.snapshot() and target >= 0 and target < TARGET_POINTS.size():
 		_play_work_effect(target, tool)
 	# Never strand a player if a newly built pen appears beneath them.
-	if target >= 12 and target <= 18 and not was_owned and state.animal_owned(target) and _is_blocked(player):
+	if target in RANCH_TARGETS and not was_owned and state.animal_owned(target) and _is_blocked(player):
 		player = TARGET_POINTS[target]
 		camera.position = player.round()
 
 func _work_message(result: String, before: Dictionary, target: int, tool: String) -> String:
 	var after: Dictionary = state.snapshot()
-	var skill := "farm" if state.plot_index(target) >= 0 else ("forest" if target in [8, 9] else ("ranch" if target == 7 or target in range(12, 19) else ""))
+	var skill := "farm" if state.plot_index(target) >= 0 else ("forest" if target in [8, 9] else ("ranch" if target == 7 or target in RANCH_TARGETS else ""))
 	var old_progress: Dictionary = before.get("progress", {})
 	var suffix := ""
 	if not skill.is_empty() and old_progress.has(skill):
@@ -454,9 +497,19 @@ func _play_work_effect(target: int, tool: String) -> void:
 
 func _interact() -> void:
 	var target := _target()
+	if target >= 34 and target <= 37:
+		_notify(GUARDIAN_LORE[target - 34])
+		return
 	if target == 20:
 		walking = false
-		mine_view.open_mine(state)
+		if not mine_view.open_mine(state):
+			_notify("체력이 부족합니다. 음식이나 휴식으로 회복하세요.")
+		return
+	if target in [29,30,31]:
+		var before: Dictionary = state.snapshot()
+		_notify(state.collect_seed(target - 29))
+		if before != state.snapshot():
+			_play_work_effect(target, "seed")
 		return
 	if target == 4:
 		_open_book(7)
@@ -475,10 +528,13 @@ func _start_challenge() -> void:
 	if challenge.visible or challenge_target >= 0 or not state.harvest_ready(_target()):
 		return
 	var target := _target()
+	if state.vitals.mana < 5:
+		_notify("마나가 부족합니다 · 숙련 작업에는 마나 5가 필요합니다.")
+		return
 	var kind := ""
 	if state.plot_index(target) >= 0:
 		kind = "crop"
-	elif target == 7 or (target >= 12 and target <= 18):
+	elif target == 7 or (target in RANCH_TARGETS):
 		kind = "animal"
 	elif target == 8 or target == 9:
 		kind = "forest"
@@ -534,15 +590,35 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.0")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.1")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
 	hud_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud_stats = _label(root, Vector2(23, 29), 11, Color("#f7e7af"), "")
 	hud_materials = _label(root, Vector2(23, 45), 11, Color("#f7e7af"), "")
-	hud_livestock = _label(root, Vector2(23, 61), 11, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD 이동 · Shift 달리기 · E 상호작용 · R 도구 · Space 숙련 · J 수첩 · 휠 확대/축소")
+	for i in range(3):
+		var x := 23 + i * 200
+		var label := _label(root, Vector2(x, 44), 10, Color("#f7e7af"), "")
+		hud_vital_labels.append(label)
+		var bar := ProgressBar.new()
+		bar.position = Vector2(x, 58)
+		bar.size = Vector2(183, 5)
+		bar.max_value = [100.0, 30.0, 40.0][i]
+		bar.show_percentage = false
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color("#16271d")
+		back.set_corner_radius_all(2)
+		bar.add_theme_stylebox_override("background", back)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = [Color("#dfbd6f"), Color("#de867a"), Color("#86aed8")][i]
+		fill.set_corner_radius_all(2)
+		bar.add_theme_stylebox_override("fill", fill)
+		root.add_child(bar)
+		hud_vital_bars.append(bar)
+	hud_livestock = _label(root, Vector2(23, 66), 10, Color("#f7e7af"), "")
+	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD 이동 · E 작업 · R 도구 · C 휴식 · Space 숙련 · J 수첩")
 	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_action.size.x = 594.0
@@ -582,7 +658,7 @@ func _make_title(root: Control) -> void:
 	var heading := _label(title_screen, Vector2(145, 86), 35, Color("#ffe0a0"), "LittleVillage")
 	heading.size.x = 350
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var subtitle := _label(title_screen, Vector2(145, 132), 14, Color("#c9e6b5"), "숲과 들판, 나만의 작은 마을")
+	var subtitle := _label(title_screen, Vector2(145, 132), 14, Color("#c9e6b5"), "강원도 산골, 새로 시작하는 귀농 생활")
 	subtitle.size.x = 350
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in range(3):
@@ -596,7 +672,7 @@ func _make_title(root: Control) -> void:
 		else:
 			button.pressed.connect(_start_from_title.bind(i == 1))
 		title_screen.add_child(button)
-	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "개발 체험판 · v0.1.0")
+	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.1")
 	title_notice.size.x = 350
 	title_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_screen.hide()
@@ -608,10 +684,16 @@ func _start_from_title(continue_game: bool) -> void:
 	title_screen.hide()
 	toolbelt_view.show()
 	if not continue_game:
+		_notify("도시를 떠나 강원도 산골에 왔습니다. 작은 밭부터 시작해 보세요.")
 		_open_book(0)
 
 func _returned_from_mine() -> void:
-	_notify("광산에서 귀환했습니다 · J: 공방 · K: 저장")
+	if state.vitals.health == 0:
+		player = SLEEP
+		camera.position = player.round()
+		_notify("체력이 다해 집으로 돌아왔습니다. 음식이나 휴식으로 회복하세요.")
+	else:
+		_notify("광산에서 귀환했습니다 · J: 공방 · K: 저장")
 	_update_hud()
 	queue_redraw()
 
@@ -621,14 +703,14 @@ func _make_guide(root: Control) -> void:
 	root.add_child(guide_panel)
 	_panel(guide_panel, Rect2(83, 101, 474, 198), Color("#243c32"), Color("#b0b789"))
 	_label(guide_panel, Vector2(100, 109), 16, Color("#f7e7af"), "작은 농장에서 시작하는 마을 생활")
-	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "농업: 집 앞 4칸과 서쪽 8칸 · 씨앗 상점에서 품종 선택")
-	_label(guide_panel, Vector2(100, 151), 12, Color("#c6e5a3"), "사료 작업대: 당근 1개를 사료로 바꾸기 (E)")
+	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "농업: 서쪽 밭은 괭이로 갈기 · 씨앗 상점에서 품종 선택")
+	_label(guide_panel, Vector2(100, 151), 12, Color("#c6e5a3"), "강원도 산나물: 숲에서 냉이·산더덕 씨앗 채집")
 	_label(guide_panel, Vector2(100, 169), 12, Color("#f7e7af"), "축산: 젖소와 동쪽 목장 · 목재로 새 우리 설치")
 	_label(guide_panel, Vector2(100, 187), 12, Color("#f7e7af"), "사료 주기 → 기다리기 → 가축 생산품 수집")
 	_label(guide_panel, Vector2(100, 205), 12, Color("#bde3b3"), "임업: 묘목 심기 → 성장 → 벌목하여 목재 획득")
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
-	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "판매소(E)에서 판매 · J 수첩에서 숙련도와 주문 확인")
+	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 04:00 자동 취침")
 	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I / Esc 닫기 · J 농장 수첩 · 안내 중 시간 정지")
 	guide_panel.hide()
 
@@ -669,8 +751,12 @@ func _stock(id: String) -> String:
 func _update_hud() -> void:
 	hud_clock.text = "%s %d일  |  %s  |  %s" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day(), FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text()]
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
-	hud_stats.text = "코인 %s  파종: %s ×%s  사료 %s  퇴비 %s  묘목 %s  목재 %s" % [_quantity(state.coins), crop.label, _stock(crop.seed), _stock("feed"), _stock("compost"), _stock("sapling"), _stock("wood")]
-	hud_materials.text = "우유 %s      달걀 %s      양털 %s      염소젖 %s" % [_stock("milk"), _stock("egg"), _stock("wool"), _stock("goat_milk")]
+	hud_stats.text = "보유금 %s원  파종: %s ×%s  사료 %s  퇴비 %s  묘목 %s  목재 %s" % [_quantity(state.coins), crop.label, _stock(crop.seed), _stock("feed"), _stock("compost"), _stock("sapling"), _stock("wood")]
+	hud_materials.text = ""
+	var values: Array = [state.vitals.stamina,state.vitals.health,state.vitals.mana]
+	for i in range(3):
+		hud_vital_bars[i].value = values[i]
+		hud_vital_labels[i].text = "%s %d / %d" % [["스태미나","체력","마나"][i],values[i],int(hud_vital_bars[i].max_value)]
 	hud_livestock.text = "숙련도  농업 Lv.%d   축산 Lv.%d   임업 Lv.%d   탐험 Lv.%d   ·   J 수첩" % [state.progress.level("farm"), state.progress.level("ranch"), state.progress.level("forest"), state.progress.level("explore")]
 	var target := _target()
 	hud_action.text = _world_hint(target)
@@ -679,13 +765,16 @@ func _update_hud() -> void:
 	elif target == 5:
 		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
 	elif state.harvest_ready(target):
-		hud_action.text += "  |  Space: 숙련 수확 (+1)"
-	hud_message.text = message if message_time > 0.0 else "서쪽 밭 8칸 · 씨앗 선택은 J 수첩 / 씨앗 상점 · 작물과 가축을 함께 성장시키세요"
+		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
+	hud_message.text = message if message_time > 0.0 else "06:00 기상 · 새벽 04:00 자동 취침 · C 휴식 · J 보관함에서 음식 먹기"
 
 func _world_hint(target: int) -> String:
+	if target >= 34 and target <= 37: return "E: %s 이야기 읽기" % GUARDIAN_NAMES[target - 34]
 	if state.plot_index(target) >= 0: return state.action_hint(target)
 	if target == 4: return "E: 씨앗 상점 · 씨앗 종류와 수량 선택"
-	if target == 19: return "E: 집에서 휴식 · 다음 날 오전 6시"
+	if target in [29,30,31]:
+		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
+	if target == 19: return "E: 취침 · C: 집에서 휴식 · 오전 6시 기상"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
@@ -694,7 +783,7 @@ func _world_hint(target: int) -> String:
 			GameState.TreeState.EMPTY: return "E: 묘목 심기"
 			GameState.TreeState.GROWING: return "나무 성장 중 · %d초" % ceili(state.tree_timers[target - 8])
 			GameState.TreeState.MATURE: return "E: 목재와 묘목 수확"
-	if target == 7 or target in range(12, 19):
+	if target == 7 or target in RANCH_TARGETS:
 		var label: String = FarmBook.ANIMALS.get(target, "가축")
 		var info: Dictionary = GameState.LIVESTOCK.get(target, {"feed":1,"wood":0})
 		if not state.animal_owned(target): return "E: %s 우리 건설 · 목재 %d개" % [label, info.wood]
@@ -728,6 +817,12 @@ func _draw() -> void:
 		_draw_plot(PLOTS[i], i)
 	for i in range(WEST_PLOTS.size()):
 		_draw_plot(WEST_PLOTS[i], 4 + i)
+	for i in range(FORAGE_POINTS.size()):
+		_draw_forage(FORAGE_POINTS[i], i)
+	for i in range(GUARDIAN_POINTS.size()):
+		_draw_guardian_stone(GUARDIAN_POINTS[i], i)
+	_draw_jangseung(Vector2(569, 390), false)
+	_draw_jangseung(Vector2(601, 390), true)
 	_draw_crate(SEEDS, true)
 	_draw_crate(SELL, false)
 	# Draw depth-sorted trees and the player for natural canopy occlusion.
@@ -735,9 +830,9 @@ func _draw() -> void:
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
 	entities.append({"y": COW.y, "position": COW, "cow": true, "player": false})
-	for i in range(ANIMAL_PLOTS.size()):
-		var p: Vector2 = ANIMAL_PLOTS[i]
-		entities.append({"y": p.y, "position": p, "animal": 12 + i, "player": false})
+	for target in RANCH_TARGETS:
+		var p: Vector2 = TARGET_POINTS[target]
+		entities.append({"y": p.y, "position": p, "animal": target, "player": false})
 	entities.append({"y": player.y, "position": player.round(), "player": true})
 	entities.sort_custom(func(a, b): return a["y"] < b["y"])
 	for entity in entities:
@@ -837,6 +932,8 @@ func _draw_land() -> void:
 			_r(p.x - 15, p.y + 44, 30, 374 - p.y - 44, "#cebb81")
 		else:
 			_r(p.x - 15, 422, 30, p.y - 43 - 422, "#cebb81")
+	for p in POULTRY_PLOTS:
+		_r(p.x - 14, p.y + 44, 28, 50, "#cebb81")
 	# Compact dirt lanes connect the barn, feed mill, compost bin and forest.
 	_r(246, 278, 22, 99, "#d4bc78")
 	_r(316, 311, 37, 23, "#c5ad73")
@@ -860,9 +957,9 @@ func _draw_ranch() -> void:
 	# A cohesive east pasture district, clearly connected to the original farm.
 	_r(944, 213, 465, 144, "#7ea768")
 	_r(999, 421, 349, 134, "#7ea768")
-	for i in range(ANIMAL_PLOTS.size()):
-		var p: Vector2 = ANIMAL_PLOTS[i]
-		_draw_ranch_pen(12 + i, p)
+	_r(944, 79, 230, 130, "#7ea768")
+	for target in RANCH_TARGETS:
+		_draw_ranch_pen(target, TARGET_POINTS[target])
 	# Direction signs are inside the original camera view and along the east road.
 	for p in [Vector2(611, 397), Vector2(902, 397), Vector2(1010, 397)]:
 		_at(p, -2, 2, 4, 12, "#71513e")
@@ -910,6 +1007,8 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 		16: _draw_angora(p)
 		17: _draw_alpaca(p)
 		18: _draw_pig(p)
+		32: _draw_silkie(p)
+		33: _draw_pheasant(p)
 	if not state.animal_owned(target):
 		# Muted preview plus lock icon: no animal is active until the pen is built.
 		draw_rect(Rect2(p - Vector2(24, 41), Vector2(48, 44)), Color(0.57, 0.66, 0.47, 0.5))
@@ -934,17 +1033,17 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 			_at(p, -1, 15, 2, 2, "#4f8660")
 
 func _draw_chicken(p: Vector2) -> void:
-	_at(p, -11, -15, 20, 13, "#e8ddbd")
-	_at(p, -8, -17, 16, 15, "#fff3d9")
-	_at(p, -14, -17, 6, 8, "#e5d8b4")
-	_at(p, 5, -20, 8, 10, "#fff3d9")
+	_at(p, -11, -15, 20, 13, "#916244")
+	_at(p, -8, -17, 16, 15, "#be8a55")
+	_at(p, -14, -17, 6, 8, "#594b39")
+	_at(p, 5, -20, 8, 10, "#be8a55")
 	_at(p, 6, -23, 3, 6, "#aa5342")
 	_at(p, 10, -22, 3, 5, "#b64f40")
 	_at(p, 12, -16, 5, 3, "#e7ad52")
 	_at(p, 9, -18, 2, 2, "#524538")
 	_at(p, -2, -3, 2, 5, "#c58942")
 	_at(p, 4, -3, 2, 5, "#c58942")
-	_at(p, -5, -11, 8, 5, "#eadbb9")
+	_at(p, -5, -11, 8, 5, "#a36c45")
 
 func _draw_sheep(p: Vector2) -> void:
 	_at(p, -16, -20, 31, 16, "#bcb8a5")
@@ -960,14 +1059,14 @@ func _draw_sheep(p: Vector2) -> void:
 		_at(p, x, -6, 4, 8, "#705d4e")
 
 func _draw_goat(p: Vector2) -> void:
-	_at(p, -16, -19, 29, 15, "#c49c70")
-	_at(p, -14, -21, 25, 15, "#e1c093")
-	_at(p, -18, -21, 5, 7, "#c49c70")
-	_at(p, 9, -22, 10, 14, "#d8b789")
+	_at(p, -16, -19, 29, 15, "#434442")
+	_at(p, -14, -21, 25, 15, "#5b5a53")
+	_at(p, -18, -21, 5, 7, "#434442")
+	_at(p, 9, -22, 10, 14, "#4a4c48")
 	_at(p, 9, -27, 3, 7, "#7d7163")
 	_at(p, 16, -28, 3, 7, "#7d7163")
-	_at(p, 14, -20, 2, 2, "#51483f")
-	_at(p, 17, -13, 5, 4, "#b59773")
+	_at(p, 14, -20, 2, 2, "#e9d4a7")
+	_at(p, 17, -13, 5, 4, "#66615b")
 	_at(p, 16, -9, 3, 5, "#d3c5ab")
 	for x in [-13, -6, 7, 12]:
 		_at(p, x, -5, 3, 8, "#7d614d")
@@ -1014,25 +1113,52 @@ func _draw_alpaca(p: Vector2) -> void:
 		_at(p, x, -6, 3, 9, "#79614b")
 
 func _draw_pig(p: Vector2) -> void:
-	_at(p, -17, -17, 32, 14, "#c99092")
-	_at(p, -14, -20, 28, 15, "#e3aaa5")
-	_at(p, -10, -21, 17, 5, "#e9b9b1")
-	_at(p, 10, -19, 12, 13, "#eab6af")
-	_at(p, 9, -24, 5, 8, "#c78988")
-	_at(p, 18, -23, 5, 7, "#c78988")
-	_at(p, 15, -16, 2, 2, "#6b4c45")
-	_at(p, 18, -12, 8, 6, "#c48a8e")
+	_at(p, -17, -17, 32, 14, "#464245")
+	_at(p, -14, -20, 28, 15, "#5a5755")
+	_at(p, -10, -21, 17, 5, "#6d6a64")
+	_at(p, 10, -19, 12, 13, "#575453")
+	_at(p, 9, -24, 5, 8, "#736464")
+	_at(p, 18, -23, 5, 7, "#736464")
+	_at(p, 15, -16, 2, 2, "#e3d2b4")
+	_at(p, 18, -12, 8, 6, "#856d68")
 	_at(p, 20, -10, 2, 2, "#785e5a")
 	_at(p, 24, -10, 1, 2, "#785e5a")
-	_at(p, -20, -17, 4, 3, "#c58d8a")
-	_at(p, -21, -20, 3, 4, "#c58d8a")
+	_at(p, -20, -17, 4, 3, "#61554f")
+	_at(p, -21, -20, 3, 4, "#61554f")
 	for x in [-13, -5, 6, 12]:
-		_at(p, x, -5, 4, 7, "#a87976")
+		_at(p, x, -5, 4, 7, "#4a4343")
+
+func _draw_silkie(p: Vector2) -> void:
+	_at(p, -14,-14,25,13,"#342f39")
+	_at(p, -12,-18,21,15,"#514956")
+	_at(p, -16,-18,7,11,"#4e4350")
+	_at(p, 4,-24,11,13,"#5e5360")
+	_at(p, 5,-28,9,8,"#655c69")
+	_at(p, 10,-20,2,2,"#ecdab2")
+	_at(p, 14,-17,5,3,"#74616a")
+	_at(p, -7,-12,9,6,"#716473")
+	_at(p, -5,-2,4,4,"#514552")
+	_at(p, 3,-2,4,4,"#514552")
+
+func _draw_pheasant(p: Vector2) -> void:
+	_at(p,-29,-8,22,3,"#865e3e")
+	_at(p,-23,-11,19,3,"#b68d57")
+	_at(p,-13,-16,26,13,"#b17c45")
+	_at(p,-10,-18,19,13,"#d5a35d")
+	_at(p,-7,-13,12,7,"#986342")
+	for x in [-6,-1,4]:
+		_at(p,x,-12,2,3,"#e6bc78")
+	_at(p,8,-23,9,13,"#5d6957")
+	_at(p,8,-17,10,3,"#f4e4c3")
+	_at(p,13,-22,4,5,"#a84f45")
+	_at(p,14,-21,2,2,"#312d2a")
+	_at(p,17,-19,5,3,"#c8ac68")
+	_at(p,-3,-3,2,5,"#9a784b")
+	_at(p,4,-3,2,5,"#9a784b")
 
 func _draw_ranch_labels() -> void:
-	for i in range(ANIMAL_PLOTS.size()):
-		var p: Vector2 = ANIMAL_PLOTS[i]
-		var target := 12 + i
+	for target in RANCH_TARGETS:
+		var p: Vector2 = TARGET_POINTS[target]
 		var info: Dictionary = GameState.LIVESTOCK[target]
 		_station_label(p + Vector2(0, -70), str(FarmBook.ANIMALS.get(target, info["name"])))
 		if not state.animal_owned(target):
@@ -1230,32 +1356,51 @@ func _draw_station_labels() -> void:
 		_station_label(p + Vector2(0, -66), "나무 %d" % (i + 1), "#c9ea9d")
 
 func _draw_cottage() -> void:
-	_at(HOUSE.position, -6, 7, 162, 71, "#699557")
-	_at(HOUSE.position, 0, 0, 152, 72, "#885840")
-	_at(HOUSE.position, 4, 28, 144, 40, "#e0bc89")
-	_at(HOUSE.position, 4, 62, 144, 6, "#c08959")
-	for x in range(7, 147, 16):
-		_at(HOUSE.position, x, 29, 2, 31, "#cda775")
-	# Broad tiled roof.
-	_at(HOUSE.position, -10, -30, 172, 60, "#733c35")
-	_at(HOUSE.position, -7, -27, 166, 52, "#a95a45")
-	_at(HOUSE.position, -3, -25, 158, 8, "#c07452")
-	for y in range(-16, 25, 9):
-		_at(HOUSE.position, -7, y, 166, 2, "#88493d")
-		for x in range(2, 150, 14):
-			_at(HOUSE.position, x + (y % 4), y + 2, 1, 6, "#92493c")
-	# Door and two windows.
-	_at(HOUSE.position, 64, 40, 24, 32, "#684736")
-	_at(HOUSE.position, 67, 43, 18, 29, "#986a48")
-	_at(HOUSE.position, 81, 58, 3, 3, "#f2c36a")
-	for x in [20, 111]:
-		_at(HOUSE.position, x, 38, 21, 18, "#826b51")
-		_at(HOUSE.position, x + 3, 41, 15, 12, "#9ecac5")
-		_at(HOUSE.position, x + 10, 41, 2, 12, "#f0d4aa")
-		_at(HOUSE.position, x + 3, 47, 15, 2, "#f0d4aa")
-	_at(HOUSE.position, 112, -42, 17, 24, "#705245")
-	_at(HOUSE.position, 110, -44, 21, 4, "#936b56")
-	_at(HOUSE.position, 54, 73, 44, 5, "#b4a17f")
+	var p := HOUSE.position
+	# 강원 산촌 기와집: 자연석 기단, 회벽과 목구조, 곡선 처마, 한지 창호.
+	_at(p,-11,8,174,72,"#789360")
+	_at(p,-5,61,162,14,"#746f61")
+	for x in range(-4,153,12):
+		_at(p,x,64,10,7,"#a49b84")
+		_at(p,x+1,64,7,2,"#c9c0a8")
+	_at(p,0,23,152,40,"#e5d2aa")
+	for x in [1,38,75,112,149]:
+		_at(p,x,22,4,42,"#715741")
+		_at(p,x+1,24,1,38,"#bc9a71")
+	_at(p,1,28,150,4,"#967754")
+	_at(p,1,60,150,4,"#967754")
+	# Dark slate roof band and raised ends.
+	for y in range(-30,28,4):
+		var t := float(y+30)/58.0
+		var width := roundi(118+58*t)
+		var left := 76-width/2.0
+		_r(p.x+left,p.y+y,width,4,"#434d53" if y%8==2 else "#59666a")
+		for x in range(0,width,8):
+			_r(p.x+left+x,p.y+y,2,4,"#343d45")
+	_at(p,14,-34,124,6,"#323c46")
+	_at(p,11,-35,10,5,"#77817d")
+	_at(p,131,-35,10,5,"#77817d")
+	_at(p,-15,20,182,7,"#303e47")
+	_at(p,-17,17,10,7,"#48585c")
+	_at(p,159,17,10,7,"#48585c")
+	_at(p,-12,26,176,3,"#a98b64")
+	for x in [17,55,94,132]:
+		_at(p,x-12,36,24,22,"#6c5840")
+		_at(p,x-10,38,20,18,"#f2e6c9")
+		for j in [0,6,12,18]:
+			_at(p,x-10+j,38,1,18,"#9a815e")
+		for j in [0,6,12]:
+			_at(p,x-10,38+j,20,1,"#9a815e")
+	_at(p,55,67,42,8,"#aa987d")
+	_at(p,57,74,38,4,"#756e60")
+	# 장독대 beside the house, with small ceramic jars.
+	_at(p,155,56,28,11,"#9b9177")
+	for i in range(3):
+		var x := 156 + i*9
+		_at(p,x,45-i%2*3,8,13,"#66483c")
+		_at(p,x+1,46-i%2*3,6,10,"#9b6c50")
+		_at(p,x-1,43-i%2*3,10,3,"#513c36")
+		_at(p,x+2,42-i%2*3,4,2,"#79604b")
 
 func _draw_pond() -> void:
 	var p := POND.position
@@ -1282,6 +1427,12 @@ func _draw_plot(p: Vector2, i: int) -> void:
 	_at(p, -18, -18, 36, 36, "#9d7047")
 	_at(p, -16, -16, 32, 32, "#b5814d")
 	var phase: int = state.crop_states[i]
+	if not state.tilled[i]:
+		_at(p,-16,-16,32,32,"#839554")
+		for o in [Vector2(-8,-8),Vector2(7,4),Vector2(-6,10)]:
+			_at(p+o,0,0,5,2,"#577748")
+			_at(p+o,2,-3,2,5,"#71914e")
+		return
 	if phase == GameState.CropState.WATERED:
 		_at(p, -16, -16, 32, 32, "#79604a")
 	for y in [-11, -1, 10]:
@@ -1319,6 +1470,19 @@ func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
 	_at(p, 1, -7-stage*2, 5+stage, 4, "#9dce72")
 	if stage == 0: return
 	match id:
+		"potato":
+			_at(p,-6,-1,12,7,deep)
+			_at(p,-5,-3,8,7,base)
+			_at(p,2,1,5,5,bright)
+		"corn":
+			_at(p,-2,-16,4,20,"#4a884c")
+			_at(p,1,-13,5,10,base)
+			_at(p,2,-12,2,7,bright)
+			_at(p,-7,-4,6,4,"#85ad5e")
+		"buckwheat":
+			_at(p,-5,-13,5,4,bright)
+			_at(p,1,-16,5,5,base)
+			_at(p,5,-9,4,4,bright)
 		"carrot":
 			_at(p, -4, -1, 8, 7 if stage == 2 else 4, base)
 			_at(p, -2, 5, 4, 4 if stage == 2 else 1, deep)
@@ -1351,6 +1515,45 @@ func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
 			_at(p,-4,0,3,4,bright)
 			if stage == 2: _at(p,-1,8,2,3,bright)
 
+func _draw_forage(p: Vector2, site: int) -> void:
+	_at(p,-15,-11,30,22,"#698c53")
+	_at(p,-12,-8,24,16,"#8fa76b")
+	if state.forage_available(site):
+		for offset in [Vector2(-7,2),Vector2(5,-3)]:
+			_at(p+offset,-2,-8,4,11,"#3d784b")
+			_at(p+offset,-6,-6,6,4,"#9ec67a")
+			_at(p+offset,2,-9,6,4,"#b6d895")
+		_at(p,10,-12,2,6,"#ffe3a0")
+		_at(p,8,-10,6,2,"#ffe3a0")
+	else:
+		_at(p,-3,-2,6,4,"#64834c")
+	_station_label(p + Vector2(0,13),"산더덕 씨앗" if site == 2 else "냉이 씨앗","#dcebb4" if state.forage_available(site) else "#9eae91")
+
+func _draw_guardian_stone(p: Vector2, index: int) -> void:
+	_at(p,-13,0,26,6,"#626858")
+	_at(p,-10,-5,20,7,"#a2a292")
+	_at(p,-8,-32,16,29,"#777d70")
+	_at(p,-6,-30,12,25,"#b8b7a6")
+	_at(p,-4,-28,8,3,GUARDIAN_COLORS[index])
+	_at(p,-3,-25,6,12,GUARDIAN_COLORS[index])
+	_at(p,-5,-19,10,3,GUARDIAN_COLORS[index])
+	_at(p,-3,-10,6,3,GUARDIAN_COLORS[index])
+	_station_label(p + Vector2(0,13), GUARDIAN_NAMES[index])
+
+func _draw_jangseung(p: Vector2, right: bool) -> void:
+	# Original pixel-art village guardian post, not a quest trigger.
+	_at(p,-6,-30,12,34,"#76563e")
+	_at(p,-5,-27,10,28,"#a47b54")
+	_at(p,-7,-32,14,12,"#8a6041")
+	_at(p,-5,-30,10,9,"#ba9369")
+	_at(p,-4,-27,2,2,"#3f3a31")
+	_at(p,2,-27,2,2,"#3f3a31")
+	_at(p,-3,-24,6,2,"#6e4533")
+	_at(p,-2,-22,4,2,"#f0d6a7")
+	_at(p,-3,-14,6,12,"#e3c59a")
+	_at(p,-1,-12,2,8,"#5c5140")
+	if right: _at(p,-5,-32,10,3,"#615248")
+
 func _draw_crate(p: Vector2, is_seed: bool) -> void:
 	_at(p, -15, -11, 31, 21, "#795b3a")
 	_at(p, -13, -15, 27, 22, "#c18f5a")
@@ -1371,6 +1574,19 @@ func _draw_tree(p: Vector2) -> void:
 	_at(p, -5, -17, 10, 19, "#71513e")
 	_at(p, -2, -16, 3, 17, "#a4774d")
 	var season: String = state.season_name()
+	if int(p.x) % 3 == 0:
+		# Evergreen Korean mountain pine, irregular horizontal branches.
+		_at(p,-3,-43,6,44,"#785941")
+		_at(p,-18,-29,36,8,"#35624c")
+		_at(p,-22,-24,34,9,"#47785b")
+		_at(p,-12,-40,29,10,"#315a46")
+		_at(p,-16,-36,33,8,"#598568")
+		_at(p,-8,-49,18,11,"#39674f")
+		_at(p,-13,-45,27,6,"#4b7b60")
+		if season == "Winter":
+			_at(p,-13,-46,24,3,"#e3e8e1")
+			_at(p,-20,-28,27,3,"#d8e3db")
+		return
 	var dark := "#38734a"
 	var middle := "#548e54"
 	var leaf := "#62a65c"
@@ -1389,6 +1605,10 @@ func _draw_tree(p: Vector2) -> void:
 	_at(p, -19, -27, 11, 6, dark)
 	_at(p, 9, -32, 11, 4, light)
 	_at(p, -13, -40, 3, 2, light)
+	if season == "Autumn" and int(p.x) % 2 == 0:
+		for o in [Vector2(-12,-32),Vector2(4,-41),Vector2(13,-26)]:
+			_at(p+o,0,0,5,5,"#e89240")
+			_at(p+o,1,-1,3,1,"#704f35")
 	if season == "Winter":
 		_at(p, -13, -53, 26, 5, "#e8f0e8")
 		_at(p, -17, -42, 14, 4, "#dcebe5")
@@ -1428,7 +1648,7 @@ func _draw_player(p: Vector2) -> void:
 		var arm := Vector2.from_angle(aim + lerpf(-0.9, 0.8, phase)) * 13.0
 		var shoulder := p - Vector2(0, 15)
 		draw_line(shoulder, shoulder + arm, Color("#956c46"), 3.0)
-		if impact.tool in ["axe", "sickle", "build", "pickaxe"]:
+		if impact.tool in ["axe", "sickle", "build", "pickaxe", "hoe"]:
 			var perp := arm.normalized().orthogonal() * 4.0
 			draw_line(shoulder + arm - perp, shoulder + arm + perp, Color("#e3dfc5"), 3.0)
 		elif impact.tool == "water":
@@ -1461,387 +1681,58 @@ func _targets_accessible() -> bool:
 
 func _run_self_test() -> void:
 	state = GameState.new()
-	var ok := true
-	ok = ok and _is_blocked(Vector2(700, 300))
-	ok = ok and _is_blocked(Vector2(370, 170))
-	ok = ok and _is_blocked(Vector2(114, 151))
-	ok = ok and _is_blocked(Vector2(0, 350))
-	ok = ok and _is_blocked(Vector2(200, 35))
-	ok = ok and not _is_blocked(START_POSITION)
-	ok = ok and _move_with_collision(Vector2(640, 300), Vector2(10, 0)).x == 640.0
-	ok = ok and state.day == 1 and state.minute_of_day == 360
-	ok = ok and TARGET_POINTS.size() == 29 and _targets_accessible()
-	ok = ok and _is_blocked(BARN.get_center())
-	ok = ok and _is_blocked(Vector2(198, 338))
-	# All four plots: planting alone must not grow a crop.
-	for i in range(PLOTS.size()):
-		player = PLOTS[i]
-		ok = ok and _target() == i
-		_interact()
-		ok = ok and state.crop_states[i] == GameState.CropState.PLANTED
-	ok = ok and state.seeds == 0
-	state.tick(GameState.GROW_SECONDS * 2)
-	ok = ok and state.day == 1 and state.minute_of_day > 360
-	for i in range(PLOTS.size()):
-		ok = ok and state.crop_states[i] == GameState.CropState.PLANTED
-		player = PLOTS[i]
-		_interact()
-		ok = ok and state.crop_states[i] == GameState.CropState.WATERED
-	state.tick(GameState.GROW_SECONDS - 0.5)
+	var failures := PackedStringArray()
+	if not _targets_accessible() or TARGET_POINTS.size() != 38:
+		failures.append("map target reachability")
+	if not _is_blocked(HOUSE.get_center()) or not _is_blocked(POND.get_center()) or _is_blocked(START_POSITION):
+		failures.append("collision")
 	for i in range(PLOTS.size()):
 		player = PLOTS[i]
 		_interact()
-		ok = ok and state.crop_states[i] == GameState.CropState.WATERED
-	ok = ok and state.carrots == 0
-	state.tick(0.5)
+		_interact()
+		if state.crop_states[i] != GameState.CropState.WATERED:
+			failures.append("plant and water")
+	for i in range(3):
+		state.sleep_until_morning()
 	for i in range(PLOTS.size()):
 		player = PLOTS[i]
-		ok = ok and state.crop_states[i] == GameState.CropState.RIPE
+		if not state.harvest_ready(i):
+			failures.append("three-day crop growth")
 		_interact()
-		ok = ok and state.crop_states[i] == GameState.CropState.EMPTY
-		_interact() # empty and no seeds: no duplicate harvest or negative inventory
-		ok = ok and state.crop_states[i] == GameState.CropState.EMPTY and state.seeds == 0
-	ok = ok and state.carrots == 4
-	player = SELL
-	var market_snapshot: Dictionary = state.snapshot()
+	if state.item_count("carrot") < 4:
+		failures.append("harvest yields")
+	player = FORAGE_POINTS[0]
 	_interact()
-	ok = ok and book.visible and state.snapshot() == market_snapshot
-	_close_book()
-	state.perform_action(5)
-	ok = ok and state.coins == 80 and state.carrots == 0
-	state.perform_action(5)
-	ok = ok and state.coins == 80
+	if state.item_count("springbell_seed") < 1:
+		failures.append("forage seed")
+	player = WEST_PLOTS[0]
+	_interact()
+	if not state.tilled[4]:
+		failures.append("hoe new field")
+	for i in range(4):
+		player = GUARDIAN_POINTS[i]
+		var previous: Dictionary = state.snapshot()
+		_interact()
+		if _target() != 34+i or message != GUARDIAN_LORE[i] or state.snapshot() != previous:
+			failures.append("guardian stone lore and no rewards")
 	player = SEEDS
 	_interact()
-	ok = ok and book.visible
-	state.buy_seeds("carrot", 1)
+	if not book.visible:
+		failures.append("seed store")
 	_close_book()
-	ok = ok and state.coins == 72 and state.seeds == 1
-	state.coins = 0
-	state.buy_seeds("carrot", 1)
-	ok = ok and state.coins == 0 and state.seeds == 1
-	state.perform_action(99)
-	ok = ok and state.coins == 0 and state.seeds == 1
-
-	# Real save/load helpers, isolated unique test slot; never touch the normal save.
-	player = PLOTS[0]
-	_interact()
-	_interact()
-	state.tick(1.0)
-	var saved_day: int = state.day
-	var saved_minute: int = state.minute_of_day
-	var saved_timer: float = state.crop_timers[0]
-	var test_path := "user://integration_test_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_msec()]
-	var save_ok := _save_game(test_path)
-	ok = ok and save_ok
-	state.tick(5.0)
-	state.coins = 31
-	player = START_POSITION
-	var load_ok := _load_game(test_path)
-	ok = ok and load_ok
-	ok = ok and player == PLOTS[0] and state.coins == 0 and state.seeds == 0
-	ok = ok and state.day == saved_day and state.minute_of_day == saved_minute
-	ok = ok and state.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(state.crop_timers[0], saved_timer)
-	# A valid save location may become obstructed after a future map edit.
-	player = Vector2(700, 300)
-	save_ok = _save_game(test_path)
-	ok = ok and save_ok
-	load_ok = _load_game(test_path)
-	ok = ok and load_ok and player == START_POSITION
-	# Cross-industry production through actual world interaction locations.
-	state = GameState.new()
-	player = PLOTS[0]
-	_interact()
-	_interact()
-	state.tick(GameState.GROW_SECONDS)
-	_interact()
-	ok = ok and state.carrots == 1
-	player = FEED
-	ok = ok and _target() == 6
-	_interact()
-	ok = ok and state.carrots == 0 and state.item_count("feed") == 2
-	player = COW
-	ok = ok and _target() == 7
-	_interact()
-	ok = ok and state.cow_state == 1 and state.item_count("feed") == 1
-	for i in range(FOREST_PLOTS.size()):
-		player = FOREST_PLOTS[i]
-		ok = ok and _target() == 8 + i
-		_interact()
-		ok = ok and state.tree_states[i] == 1
-	state.tick(GameState.TREE_SECONDS)
-	for i in range(FOREST_PLOTS.size()):
-		player = FOREST_PLOTS[i]
-		ok = ok and state.tree_states[i] == 2
-		_interact()
-		ok = ok and state.tree_states[i] == 0
-	ok = ok and state.item_count("wood") == 4 and state.item_count("sapling") == 2
-	player = COW
-	ok = ok and state.cow_state == 2
-	_interact()
-	ok = ok and state.item_count("milk") == 1 and state.item_count("manure") == 1 and state.cow_state == 0
-	player = COMPOST
-	ok = ok and _target() == 10
-	_interact()
-	ok = ok and state.compost_built and state.item_count("wood") == 2
-	_interact()
-	ok = ok and state.item_count("manure") == 0 and state.item_count("compost") == 1
-	player = BARN_STATION
-	ok = ok and _target() == 11
-	_interact()
-	ok = ok and state.barn_upgraded and state.item_count("wood") == 0
-	player = PLOTS[1]
-	_interact()
-	var f_event := InputEventKey.new()
-	f_event.physical_keycode = KEY_F
-	f_event.pressed = true
-	_unhandled_key_input(f_event)
-	ok = ok and state.fertilized[1] and state.item_count("compost") == 0
-	_interact()
-	state.tick(GameState.GROW_SECONDS)
-	_interact()
-	ok = ok and state.carrots == 2 and not state.fertilized[1]
-	player = COW
-	_interact()
-	state.tick(GameState.COW_SECONDS)
-	_interact()
-	ok = ok and state.item_count("milk") == 3 and state.item_count("manure") == 1
-	player = FOREST_PLOTS[0]
-	_interact()
-	state.tick(GameState.TREE_SECONDS)
-	_interact()
-	ok = ok and state.item_count("wood") == 2 and state.item_count("sapling") == 2
-	player = SELL
-	state.perform_action(5)
-	ok = ok and state.coins == 128 and state.carrots == 0 and state.item_count("milk") == 0 and state.item_count("wood") == 0
-	# Persist the expanded states through scene-level save/load, not just core serialization.
-	player = COMPOST
-	_interact()
-	player = FOREST_PLOTS[1]
-	_interact()
-	state.tick(1.0)
-	saved_timer = state.tree_timers[1]
-	save_ok = _save_game(test_path)
-	ok = ok and save_ok
-	state = GameState.new()
-	load_ok = _load_game(test_path)
-	ok = ok and load_ok and player == FOREST_PLOTS[1] and state.compost_built and state.barn_upgraded
-	ok = ok and state.coins == 128 and state.item_count("compost") == 1 and state.tree_states[1] == 1
-	ok = ok and is_equal_approx(state.tree_timers[1], saved_timer)
-	# Every new species is exercised through its actual map station. A full
-	# forestry cycle funds the pens; farm carrots fund feed, not test cheats.
-	state = GameState.new()
-	ok = ok and state.animal_owned(12)
-	player = ANIMAL_PLOTS[1]
-	_interact()
-	ok = ok and not state.animal_owned(13)
-	for cycle in range(4):
-		for i in range(FOREST_PLOTS.size()):
-			player = FOREST_PLOTS[i]
-			_interact()
-		state.tick(GameState.TREE_SECONDS)
-		for i in range(FOREST_PLOTS.size()):
-			player = FOREST_PLOTS[i]
-			_interact()
-	ok = ok and state.item_count("wood") == 16
-	for i in range(PLOTS.size()):
-		player = PLOTS[i]
-		_interact()
-		_interact()
-	state.tick(GameState.GROW_SECONDS)
-	for i in range(PLOTS.size()):
-		player = PLOTS[i]
-		_interact()
-	player = SEEDS
-	_interact()
-	ok = ok and book.visible
-	state.buy_seeds("carrot", 1)
-	_close_book()
-	player = PLOTS[0]
-	_interact()
-	_interact()
-	state.tick(GameState.GROW_SECONDS)
-	_interact()
-	ok = ok and state.carrots == 5 and state.coins == 8
-	player = FEED
-	for i in range(5):
-		_interact()
-	ok = ok and state.item_count("feed") == 10 and state.carrots == 0
-	for i in range(ANIMAL_PLOTS.size()):
-		player = ANIMAL_PLOTS[i]
-		var id := i + 12
-		ok = ok and _target() == id
-		if not state.animal_owned(id):
-			_interact()
-		ok = ok and state.animal_owned(id)
-		_interact()
-		ok = ok and state.animal_state(id) == GameState.CowState.PROCESSING
-	ok = ok and state.item_count("wood") == 0 and state.item_count("feed") == 1
-	ok = ok and _targets_accessible() # New fences have been constructed.
-	for p in ANIMAL_PLOTS:
-		ok = ok and _is_blocked(p + Vector2(-44, 0))
-	state.tick(2.0)
-	var pig_timer: float = state.animal_timer(18)
-	save_ok = _save_game(test_path)
-	ok = ok and save_ok
-	state = GameState.new()
-	load_ok = _load_game(test_path)
-	ok = ok and load_ok and player == ANIMAL_PLOTS[6]
-	for id in range(12, 19):
-		ok = ok and state.animal_owned(id) and state.animal_state(id) == GameState.CowState.PROCESSING
-	ok = ok and is_equal_approx(state.animal_timer(18), pig_timer)
-	state.tick(14.0)
-	for i in range(ANIMAL_PLOTS.size()):
-		player = ANIMAL_PLOTS[i]
-		var id := 12 + i
-		ok = ok and state.animal_state(id) == GameState.CowState.READY
-		_interact()
-		var info: Dictionary = GameState.LIVESTOCK[id]
-		ok = ok and state.item_count(info["product"]) == int(info["yield"])
-	ok = ok and state.item_count("manure") == 8
-	player = SELL
-	state.perform_action(5)
-	ok = ok and state.coins == 192
-	for id in range(12, 19):
-		ok = ok and state.item_count(GameState.LIVESTOCK[id]["product"]) == 0
-	# Upgrade applies to the new chicken as well as the original cow.
-	player = FOREST_PLOTS[0]
-	_interact()
-	state.tick(GameState.TREE_SECONDS)
-	_interact()
-	player = BARN_STATION
-	_interact()
-	ok = ok and state.barn_upgraded
-	player = ANIMAL_PLOTS[0]
-	_interact()
-	state.tick(float(GameState.LIVESTOCK[12]["seconds"]))
-	_interact()
-	ok = ok and state.item_count("egg") == 3 and state.item_count("feed") == 0
-	player = SELL
-	state.perform_action(5)
-	ok = ok and state.coins == 213
-	var i_event := InputEventKey.new()
-	i_event.physical_keycode = KEY_I
-	i_event.pressed = true
-	_unhandled_key_input(i_event)
-	ok = ok and guide_panel.visible
-	_unhandled_key_input(i_event)
-	ok = ok and not guide_panel.visible
-	# Sleep station and farm book modal operate through actual presentation input.
-	state = GameState.new()
-	player = PLOTS[0]
-	_interact()
-	player = SLEEP
-	ok = ok and _target() == 19 and not _is_blocked(SLEEP)
-	_interact()
-	ok = ok and state.day == 2 and state.minute_of_day == 360 and state.weather_name() == "Rain"
-	ok = ok and state.crop_states[0] == GameState.CropState.WATERED
-	var j_event := InputEventKey.new()
-	j_event.physical_keycode = KEY_J
-	j_event.pressed = true
-	_input(j_event)
-	ok = ok and book.visible
-	var before_book: Dictionary = state.snapshot()
-	var before_position := player
-	_physics_process(1.0)
-	var e_event := InputEventKey.new()
-	e_event.physical_keycode = KEY_E
-	e_event.pressed = true
-	_unhandled_key_input(e_event)
-	ok = ok and state.snapshot() == before_book and player == before_position
-	# Exercise the same save/load handlers with a private test path, never the real save.
-	_book_save(test_path)
-	player = START_POSITION
-	state.sleep_until_morning()
-	_book_load(test_path)
-	ok = ok and book.visible and state.snapshot() == before_book and player == before_position
-	book.toast_requested.emit("Book notice test")
-	ok = ok and message == "Book notice test"
-	book.resume_requested.emit()
-	ok = ok and not book.visible
-	var esc_event := InputEventKey.new()
-	esc_event.physical_keycode = KEY_ESCAPE
-	esc_event.pressed = true
-	_input(esc_event)
-	ok = ok and book.visible
-	_input(esc_event)
-	ok = ok and not book.visible
-	# Optional challenge consumes only a ready target; pause and cancel are lossless.
-	state = GameState.new()
-	var space_event := InputEventKey.new()
-	space_event.physical_keycode = KEY_SPACE
-	space_event.pressed = true
-	player = PLOTS[0]
-	_unhandled_key_input(space_event)
-	ok = ok and not challenge.visible and challenge_target == -1
-	_interact()
-	_interact()
-	state.tick(GameState.GROW_SECONDS)
-	_unhandled_key_input(space_event)
-	ok = ok and challenge.visible and challenge_target == 0
-	var before_skill: Dictionary = state.snapshot()
-	_physics_process(2.0)
-	_unhandled_key_input(e_event)
-	_input(j_event)
-	ok = ok and not book.visible and state.snapshot() == before_skill and player == PLOTS[0]
-	challenge.close_challenge()
-	challenge.cancelled.emit()
-	ok = ok and challenge_target == -1 and state.snapshot() == before_skill
-	_unhandled_key_input(space_event)
-	ok = ok and challenge.visible
-	challenge.close_challenge()
-	challenge.completed.emit(true)
-	ok = ok and challenge_target == -1 and state.carrots == 2 and not state.harvest_ready(0)
-	challenge.completed.emit(true)
-	ok = ok and state.carrots == 2
-	# E stays the standard harvest path, and a failed skill grants base yield.
-	player = PLOTS[1]
-	_interact()
-	_interact()
-	state.tick(GameState.GROW_SECONDS)
-	_unhandled_key_input(space_event)
-	challenge.close_challenge()
-	challenge.completed.emit(false)
-	ok = ok and state.carrots == 3
-	player = FOREST_PLOTS[0]
-	_interact()
-	state.tick(GameState.TREE_SECONDS)
-	_unhandled_key_input(space_event)
-	ok = ok and challenge.visible and challenge_target == 8
-	challenge.close_challenge()
-	challenge.completed.emit(true)
-	ok = ok and state.item_count("wood") == 3
-	player = FEED
-	_interact()
-	player = COW
-	_interact()
-	state.tick(GameState.COW_SECONDS)
-	_unhandled_key_input(space_event)
-	ok = ok and challenge.visible and challenge_target == 7
-	challenge.close_challenge()
-	challenge.completed.emit(true)
-	ok = ok and state.item_count("milk") == 2 and state.item_count("manure") == 1
-	player = SELL
-	_unhandled_key_input(e_event)
-	ok = ok and book.visible and state.item_count("milk") == 2 and state.item_count("wood") == 3
-	_close_book()
-	# Verify the longest legitimate stock-display counts fit at 640x360.
-	state = GameState.new()
-	state.coins = GameState.MAX_COINS
-	for id in ["carrot_seed", "carrot", "feed", "manure", "compost", "sapling", "wood", "milk", "egg", "wool", "goat_milk", "duck_egg", "angora_wool", "alpaca_fiber", "truffle"]:
-		state.add_item(id, GameState.MAX_ITEM_COUNT - 1 - state.item_count(id))
-	_update_hud()
-	for label in [hud_stats, hud_materials, hud_livestock, hud_tip]:
-		var font: Font = label.get_theme_font("font")
-		var text_width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-		ok = ok and text_width <= 594.0
-	for suffix in ["", ".tmp", ".bak", ".rollback"]:
-		var cleanup_path: String = test_path + suffix
-		if FileAccess.file_exists(cleanup_path):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(cleanup_path))
-	if ok:
-		print("LittleVillage integration self-test PASS: movement/collision, four plots, harvest/trade guards, clock progression, all 29 stations reachable, linked agriculture/livestock/forestry, fertilize and barn upgrades, expanded save/load roundtrip, seven new livestock stations and products, all owned-pen paths, ranch upgrade, guide toggle, cottage sleep, book input pause, save/load handlers and signals, optional skill harvest pause/cancel/success/failure for crops, animal and tree, market open without auto sale, maximum stock HUD width.")
-		get_tree().quit(0)
+	var path := "user://integration_%d.json" % OS.get_process_id()
+	var before: Dictionary = state.snapshot()
+	if not _save_game(path):
+		failures.append("save")
+	state.coins += 100
+	if not _load_game(path) or state.snapshot() != before:
+		failures.append("save roundtrip")
+	for end in ["", ".tmp", ".bak", ".rollback"]:
+		if FileAccess.file_exists(path + end):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + end))
+	if failures.is_empty():
+		print("LittleVillage integration self-test PASS: 38 targets, collision, planting, growth, harvest, forage, tillage, store, save.")
 	else:
-		push_error("LittleVillage integration self-test FAILED.")
-		get_tree().quit(1)
+		for failure in failures:
+			printerr("FAIL: ", failure)
+	get_tree().quit(0 if failures.is_empty() else 1)

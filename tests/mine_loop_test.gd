@@ -44,7 +44,7 @@ func walk_to(symbol: String) -> bool:
 			return true
 		for d in DIRS:
 			var n: Vector2i = p + d
-			if not paths.has(n) and m.tile(n) != "#":
+			if not paths.has(n) and m.tile(n) not in ["#", "T"]:
 				paths[n] = paths[p] + [DIRS[d]]
 				todo.append(n)
 	return false
@@ -65,18 +65,21 @@ func run() -> void:
 		station(8)
 		station(9)
 	check(farm.item_count("wood") == 8, "natural wood supply")
+	station(19) # sleep restores work stamina before this multi-floor expedition
 	station(20)
 	check(view.visible, "gate opens")
 	before = farm.snapshot()
 	world._physics_process(1.0)
 	key(KEY_E,false)
-	check(before == farm.snapshot() and view.visible, "mine blocks background simulation and input")
+	check(before != farm.snapshot() and view.visible and farm.minute_of_day == int(before.minute_of_day) + 10 and farm.vitals.snapshot() == before.vitals, "mine advances clock but blocks farm input")
 	for floor_id in range(3):
 		check(farm.mine.floor_index == floor_id, "correct floor")
 		for marker in ["C","I","Q"]:
 			for attempt in range(10):
 				if not walk_to(marker):
 					break
+				if farm.vitals.stamina < 6:
+					key(KEY_H)
 				key(KEY_E)
 				check(not farm.mine.fighting,"ore does not trigger combat")
 		if floor_id < 2:
@@ -92,9 +95,10 @@ func run() -> void:
 		world.book._forge(id)
 		check(before==farm.snapshot(),"no duplicate gear")
 	world._close_book()
+	station(19) # clear weather day 3, full stamina
 	station(0)
 	check(farm.crop_states[0]==2,"automatic irrigation in clear weather")
-	farm.tick(5.0)
+	farm.tick(float(farm.CROPS["carrot"].grow_seconds))
 	station(0)
 	station(6)
 	check(farm.item_count("feed")==3,"feed mill upgrade")
@@ -118,6 +122,15 @@ func run() -> void:
 	key(KEY_E)
 	check(farm.item_count("copper")==count+3,"upgraded mining")
 	key(KEY_ESCAPE)
+	# Forced sleep must also eject explorers safely and refill all three pools.
+	station(20)
+	var overnight_day: int = farm.day
+	farm.minute_of_day = 239
+	farm.vitals.stamina = 7
+	farm.vitals.health = 3
+	farm.vitals.mana = 2
+	world._physics_process(0.1)
+	check(not view.visible and farm.mine.exited and farm.day == overnight_day + 1 and farm.minute_of_day == 360 and farm.vitals.snapshot() == {"stamina":100,"health":30,"mana":40},"forced sleep from mine refills all pools and exits")
 	if failures == 0:
 		print("PASS: mine return, no-combat industry upgrades and turn reward via world handlers")
 	quit(0 if failures == 0 else 1)

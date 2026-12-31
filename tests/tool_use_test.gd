@@ -96,8 +96,8 @@ func test_forest_tools() -> void:
 
 func test_livestock_tools() -> void:
 	var s := GameState.new()
-	var targets := [7, 12, 13, 14, 15, 16, 17, 18]
-	s.add_item("wood", 18)
+	var targets := [7, 12, 13, 14, 15, 16, 17, 18, 32,33]
+	s.add_item("wood", 24)
 	for target in targets:
 		if not s.animal_owned(target):
 			assert_context(s, target, "build")
@@ -116,6 +116,7 @@ func test_livestock_tools() -> void:
 		assert_context(s, target, "hand")
 		wrong_tools(s, target, [])
 	s.tick(14.0)
+	s.sleep_until_morning()
 	for target in targets:
 		assert_context(s, target, "collect")
 		wrong_tools(s, target, ["collect"])
@@ -127,7 +128,7 @@ func test_livestock_tools() -> void:
 		var before := s.snapshot()
 		s.use_tool("collect", target)
 		check(s.snapshot() == before, "stale collect can't feed")
-	check(s.item_count("manure") == 9, "manure outputs preserved")
+	check(s.item_count("manure") == 11, "manure outputs preserved")
 
 func test_station_tools() -> void:
 	var s := GameState.new()
@@ -176,7 +177,7 @@ func test_resource_and_capacity_guards() -> void:
 	cap.add_item("carrot", GameState.MAX_ITEM_COUNT)
 	cap.use_tool("seed", 0)
 	cap.use_tool("water", 0)
-	cap.tick(5.0)
+	cap.tick(GameState.GROW_SECONDS)
 	before = cap.snapshot()
 	cap.use_tool("sickle", 0)
 	check(cap.snapshot() == before and cap.harvest_ready(0), "crop capacity retains harvest")

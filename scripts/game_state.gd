@@ -5,19 +5,22 @@ extends RefCounted
 const PLOT_COUNT := 12
 const LEGACY_PLOT_COUNT := 4
 const EXTRA_PLOT_TARGET := 21
-const GROW_SECONDS := 5.0
-const SEED_PRICE := 8
-const CROP_PRICE := 16
-const MILK_PRICE := 20
-const WOOD_PRICE := 10
+const GROW_SECONDS := 432.0
+const SEED_PRICE := 100
+const CROP_PRICE := 300
+const MILK_PRICE := 270
+const WOOD_PRICE := 100
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 6
+const SCHEMA_VERSION := 7
+const CROP_SCHEMA_VERSION := 6
 const MINE_SCHEMA_VERSION := 5
 const Expedition = preload("res://scripts/expedition.gd")
 var mine := Expedition.new()
 const Progress = preload("res://scripts/homestead_progress.gd")
 var progress := Progress.new()
+const Vitals = preload("res://scripts/player_vitals.gd")
+var vitals := Vitals.new()
 const EQUIPMENT := {
 	"irrigator": {"title":"구리 물길", "effect":"파종 시 자동 급수", "needs":{"copper":2,"wood":2}},
 	"separator": {"title":"석영 사료 분쇄기", "effect":"당근 한 개로 사료 3개 생산", "needs":{"quartz":2,"iron":1,"wood":2}},
@@ -50,6 +53,25 @@ const LIVESTOCK_SCHEMA_VERSION := 3
 const FOREST_PLOT_COUNT := 2
 const MINUTES_PER_DAY := 1440
 const GAME_MINUTES_PER_SECOND := 10.0
+const WAKE_MINUTE := 360
+const FORCED_SLEEP_MINUTE := 240
+const ACTIVE_MINUTES := 1320
+const START_COINS := 400
+const WORK_COST := {"hoe":4,"seed":2,"water":2,"sickle":3,"feed":2,"collect":3,"axe":8,"sapling":3,"fertilizer":2,"mill":3,"compost":3,"build":8}
+const SKILL_MANA_COST := 5
+const FORAGE_STAMINA_COST := 3
+const FOODS := {
+	"rice_ball": {"label":"보리주먹밥","stamina":25,"health":2,"mana":3},
+	"carrot": {"label":"당근","stamina":20,"health":10,"mana":0},
+	"springbell": {"label":"냉이","stamina":22,"health":4,"mana":5},
+	"honeybean": {"label":"풋콩","stamina":24,"health":2,"mana":0},
+	"ember_pumpkin": {"label":"단호박","stamina":28,"health":5,"mana":0},
+	"frostleaf": {"label":"겨울배추","stamina":20,"health":3,"mana":8},
+	"moonroot": {"label":"산더덕","stamina":16,"health":4,"mana":15},
+	"milk": {"label":"우유","stamina":12,"health":16,"mana":4},
+	"egg": {"label":"달걀","stamina":10,"health":4,"mana":0}
+}
+const FORAGE_CROPS := ["springbell","springbell","moonroot"]
 const MAX_COINS := 1_000_000_000
 const MAX_ITEM_COUNT := 1_000_000
 const MAX_ITEM_TYPES := 128
@@ -76,74 +98,86 @@ const WEATHER_PATTERNS := [
 # Provisional species catalog. Season restricts planting only, so a planted
 # crop never dies just because the calendar changes while the player is away.
 const CROPS := {
-	"carrot": {"label":"당근", "seed":"carrot_seed", "seed_price":8, "grow_seconds":5.0, "yield":1, "price":16, "seasons":["Spring","Summer","Autumn","Winter"], "color":"#F09240"},
-	"springbell": {"label":"봄종나물", "seed":"springbell_seed", "seed_price":12, "grow_seconds":8.0, "yield":2, "price":12, "seasons":["Spring"], "color":"#B9DB77"},
-	"honeybean": {"label":"꿀콩", "seed":"honeybean_seed", "seed_price":18, "grow_seconds":10.0, "yield":3, "price":11, "seasons":["Summer"], "color":"#E7C85F"},
-	"ember_pumpkin": {"label":"노을호박", "seed":"ember_pumpkin_seed", "seed_price":25, "grow_seconds":16.0, "yield":1, "price":60, "seasons":["Autumn"], "color":"#E16E52"},
-	"frostleaf": {"label":"서리잎채소", "seed":"frostleaf_seed", "seed_price":14, "grow_seconds":11.0, "yield":2, "price":18, "seasons":["Winter"], "color":"#8DD9D4"},
-	"moonroot": {"label":"달빛뿌리", "seed":"moonroot_seed", "seed_price":20, "grow_seconds":14.0, "yield":2, "price":28, "seasons":["Spring","Autumn"], "color":"#B58ADD"},
+	"potato": {"label":"감자", "seed":"potato_seed", "seed_price":100, "grow_days":3, "grow_seconds":432.0, "yield":1, "price":300, "source":"shop", "seasons":["Spring","Summer"], "color":"#CBAC74"},
+	"corn": {"label":"찰옥수수", "seed":"corn_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Summer"], "color":"#F3CD64"},
+	"buckwheat": {"label":"메밀", "seed":"buckwheat_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Summer","Autumn"], "color":"#D9C2DC"},
+	"carrot": {"label":"당근", "seed":"carrot_seed", "seed_price":100, "grow_days":3, "grow_seconds":432.0, "yield":1, "price":300, "source":"shop", "seasons":["Spring","Summer","Autumn","Winter"], "color":"#F09240"},
+	"springbell": {"label":"냉이", "seed":"springbell_seed", "seed_price":0, "grow_days":3, "grow_seconds":432.0, "yield":1, "price":380, "source":"forage", "seasons":["Spring"], "color":"#B9DB77"},
+	"honeybean": {"label":"풋콩", "seed":"honeybean_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Summer"], "color":"#E7C85F"},
+	"ember_pumpkin": {"label":"단호박", "seed":"ember_pumpkin_seed", "seed_price":190, "grow_days":5, "grow_seconds":720.0, "yield":1, "price":550, "source":"shop", "seasons":["Autumn"], "color":"#E16E52"},
+	"frostleaf": {"label":"겨울배추", "seed":"frostleaf_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Winter"], "color":"#8DD9D4"},
+	"moonroot": {"label":"산더덕", "seed":"moonroot_seed", "seed_price":0, "grow_days":5, "grow_seconds":720.0, "yield":1, "price":750, "source":"forage", "seasons":["Spring","Autumn"], "color":"#B58ADD"},
 }
 
-const SPECIAL_CROPS := {"rainroot": 35, "sunfruit": 32, "amber_carrot": 40, "frost_carrot": 45}
+# Old saves stored remaining real-time seconds using these prototype maxima.
+const LEGACY_CROP_SECONDS := {"carrot":5.0,"springbell":8.0,"honeybean":10.0,"ember_pumpkin":16.0,"frostleaf":11.0,"moonroot":14.0}
+const SPECIAL_CROPS := {"rainroot":420, "sunfruit":440, "amber_carrot":470, "frost_carrot":500}
 # Optional community contracts have stable IDs (their array indices). Each can
 # be redeemed once only; neither seasons nor weather lock contract completion.
 const ORDERS := [
-	{"title": "Garden Basket", "needs": {"carrot": 2, "egg": 2}, "reward": 75},
-	{"title": "Breakfast Delivery", "needs": {"milk": 2, "egg": 3}, "reward": 110},
-	{"title": "Lumber Delivery", "needs": {"wood": 4}, "reward": 60},
-	{"title": "Garden Supplies", "needs": {"compost": 3, "wood": 2}, "reward": 90},
-	{"title": "Pasture Market", "needs": {"wool": 2, "goat_milk": 2}, "reward": 135},
-	{"title": "Lakeside Market", "needs": {"duck_egg": 4, "angora_wool": 2}, "reward": 130},
-	{"title": "Hillside Market", "needs": {"alpaca_fiber": 4, "truffle": 2}, "reward": 250},
-	{"title": "Village Festival", "needs": {"milk": 1, "egg": 1, "wool": 1, "goat_milk": 1, "duck_egg": 1, "angora_wool": 1, "alpaca_fiber": 1, "truffle": 1, "carrot": 2, "wood": 2}, "reward": 360},
+	{"title": "마을 채소 꾸러미", "needs": {"carrot": 2, "egg": 2}, "reward": 1040},
+	{"title": "정겨운 아침 식탁", "needs": {"milk": 2, "egg": 3}, "reward": 1080},
+	{"title": "목재 배달", "needs": {"wood": 4}, "reward": 520},
+	{"title": "마을 텃밭 지원", "needs": {"compost": 3, "wood": 2}, "reward": 490},
+	{"title": "초원의 장터", "needs": {"wool": 2, "goat_milk": 2}, "reward": 1640},
+	{"title": "호숫가 장터", "needs": {"duck_egg": 4, "angora_wool": 2}, "reward": 1510},
+	{"title": "산자락 장터", "needs": {"alpaca_fiber": 4, "truffle": 2}, "reward": 2700},
+	{"title": "우리 마을 축제", "needs": {"milk": 1, "egg": 1, "wool": 1, "goat_milk": 1, "duck_egg": 1, "angora_wool": 1, "alpaca_fiber": 1, "truffle": 1, "carrot": 2, "wood": 2}, "reward": 3550},
 ]
 
 # Recurring commissions encourage different products each season. Claim IDs
 # are their stable indexes within each season; only one season cycle is stored.
 const SEASONAL_ORDERS := {
 	"Spring": [
-		{"title":"새봄 요리 꾸러미", "needs":{"springbell":4,"egg":2}, "reward":84},
-		{"title":"달빛 정원 가꾸기", "needs":{"moonroot":2,"wood":2,"compost":1}, "reward":106},
+		{"title":"봄나물 장터", "needs":{"springbell":4,"egg":2}, "reward":2220},
+		{"title":"산더덕 텃밭 꾸러미", "needs":{"moonroot":2,"wood":2,"compost":1}, "reward":2280},
 	],
 	"Summer": [
-		{"title":"한여름 콩 음료", "needs":{"honeybean":6,"milk":2}, "reward":138},
-		{"title":"여름 연못 피크닉", "needs":{"honeybean":3,"duck_egg":2,"wood":2}, "reward":96},
+		{"title":"여름 풋콩 장터", "needs":{"honeybean":6,"milk":2}, "reward":3980},
+		{"title":"여름 나들이 꾸러미", "needs":{"honeybean":3,"duck_egg":2,"wood":2}, "reward":2200},
 	],
 	"Autumn": [
-		{"title":"노을 수확 잔치", "needs":{"ember_pumpkin":2,"wood":2}, "reward":180},
-		{"title":"가을 달빛 시장", "needs":{"moonroot":4,"wool":1}, "reward":175},
+		{"title":"가을 단호박 잔치", "needs":{"ember_pumpkin":2,"wood":2}, "reward":1690},
+		{"title":"가을 산더덕 장터", "needs":{"moonroot":2,"wool":1}, "reward":2380},
 	],
 	"Winter": [
-		{"title":"서리잎 따뜻한 식탁", "needs":{"frostleaf":4,"milk":2}, "reward":146},
-		{"title":"겨울 공방 보급", "needs":{"frostleaf":2,"wood":3,"iron":1}, "reward":106},
+		{"title":"겨울 김장 꾸러미", "needs":{"frostleaf":4,"milk":2}, "reward":2890},
+		{"title":"겨울 공방 보급", "needs":{"frostleaf":2,"wood":3,"iron":1}, "reward":1820},
 	],
 }
 
 # Each extra animal has its own ownership, timer and output. These are
 # temporary gameplay values for testing the diverse livestock economy.
+const LEGACY_LIVESTOCK_TARGETS := [12,13,14,15,16,17,18]
 const LIVESTOCK := {
-	12: {"name": "Chicken", "product": "egg", "label": "egg", "price": 7, "feed": 1, "seconds": 4.0, "yield": 2, "manure": 1, "wood": 0, "verb": "gather"},
-	13: {"name": "Sheep", "product": "wool", "label": "wool", "price": 24, "feed": 1, "seconds": 9.0, "yield": 1, "manure": 1, "wood": 2, "verb": "shear"},
-	14: {"name": "Goat", "product": "goat_milk", "label": "goat milk", "price": 22, "feed": 1, "seconds": 7.0, "yield": 1, "manure": 1, "wood": 2, "verb": "milk"},
-	15: {"name": "Duck", "product": "duck_egg", "label": "duck egg", "price": 9, "feed": 1, "seconds": 6.0, "yield": 2, "manure": 1, "wood": 2, "verb": "gather"},
-	16: {"name": "Angora rabbit", "product": "angora_wool", "label": "angora wool", "price": 24, "feed": 1, "seconds": 8.0, "yield": 1, "manure": 1, "wood": 2, "verb": "shear"},
-	17: {"name": "Alpaca", "product": "alpaca_fiber", "label": "alpaca fiber", "price": 19, "feed": 2, "seconds": 12.0, "yield": 2, "manure": 1, "wood": 4, "verb": "shear"},
-	18: {"name": "Pig", "product": "truffle", "label": "truffle", "price": 44, "feed": 2, "seconds": 14.0, "yield": 1, "manure": 2, "wood": 4, "verb": "collect"},
+	12: {"name": "Chicken", "product": "egg", "label": "egg", "price": 95, "feed": 1, "seconds": 4.0, "yield": 2, "manure": 1, "wood": 0, "verb": "gather"},
+	13: {"name": "Sheep", "product": "wool", "label": "wool", "price": 330, "feed": 1, "seconds": 9.0, "yield": 1, "manure": 1, "wood": 2, "verb": "shear"},
+	14: {"name": "Goat", "product": "goat_milk", "label": "goat milk", "price": 300, "feed": 1, "seconds": 7.0, "yield": 1, "manure": 1, "wood": 2, "verb": "milk"},
+	15: {"name": "Duck", "product": "duck_egg", "label": "duck egg", "price": 115, "feed": 1, "seconds": 6.0, "yield": 2, "manure": 1, "wood": 2, "verb": "gather"},
+	16: {"name": "Angora rabbit", "product": "angora_wool", "label": "angora wool", "price": 350, "feed": 1, "seconds": 8.0, "yield": 1, "manure": 1, "wood": 2, "verb": "shear"},
+	17: {"name": "Alpaca", "product": "alpaca_fiber", "label": "alpaca fiber", "price": 250, "feed": 2, "seconds": 12.0, "yield": 2, "manure": 1, "wood": 4, "verb": "shear"},
+	18: {"name": "Pig", "product": "truffle", "label": "truffle", "price": 540, "feed": 2, "seconds": 14.0, "yield": 1, "manure": 2, "wood": 4, "verb": "collect"},
+	32: {"name":"오골계","product":"silkie_egg","label":"오골계 알","price":150,"feed":1,"seconds":8.0,"yield":2,"manure":1,"wood":2,"verb":"gather"},
+	33: {"name":"꿩","product":"pheasant_egg","label":"꿩 알","price":220,"feed":1,"seconds":10.0,"yield":1,"manure":1,"wood":4,"verb":"gather"},
 }
 
 enum CropState { EMPTY, PLANTED, WATERED, RIPE }
 enum TreeState { EMPTY, GROWING, MATURE }
 enum CowState { HUNGRY, PROCESSING, READY }
 
-var coins: int = 16
+var coins: int = START_COINS
 var crop_states: Array[int] = [CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY]
 var crop_timers: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var selected_crop: String = CROP_ID
+var tilled: Array[bool] = [true, true, true, true, false, false, false, false, false, false, false, false]
+var auto_sleep_serial := 0
+var _forage_day := 0
+var _forage_claimed: Array[int] = []
 var crop_ids: Array[String] = ["", "", "", "", "", "", "", "", "", "", "", ""]
 var day: int = 1
 var minute_of_day: int = 360
 var _clock_fraction: float = 0.0
-var _inventory: Dictionary = {SEED_ID: 4, SAPLING_ID: 2}
+var _inventory: Dictionary = {SEED_ID: 4, SAPLING_ID: 2, "rice_ball": 2}
 var tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
 var tree_timers: Array[float] = [0.0, 0.0]
 var cow_state: int = CowState.HUNGRY
@@ -155,6 +189,9 @@ var _livestock: Dictionary = _default_livestock()
 var _completed_orders: Array[int] = []
 var _seasonal_claim_cycle := -1
 var _seasonal_claimed: Array[int] = []
+
+func _init() -> void:
+	mine.bind_vitals(vitals)
 
 var seeds: int:
 	get:
@@ -190,13 +227,23 @@ func buy_seeds(id: String, quantity: int) -> String:
 	if not CROPS.has(id) or quantity <= 0 or quantity > MAX_ITEM_COUNT:
 		return "올바른 씨앗과 수량을 선택하세요."
 	var spec: Dictionary = CROPS[id]
+	if spec.source != "shop":
+		return "채집으로만 얻을 수 있는 씨앗입니다."
 	var cost: int = quantity * int(spec.seed_price)
 	if coins < cost:
 		return "씨앗을 구입할 돈이 부족합니다."
 	if not add_item(spec.seed, quantity):
 		return "씨앗을 더 보관할 수 없습니다."
 	coins -= cost
-	return "%s 씨앗 %d개 구입 · -%d G" % [spec.label, quantity, cost]
+	return "%s 씨앗 %d개 구입 · -%d원" % [spec.label, quantity, cost]
+
+func crop_time_text(index: int) -> String:
+	if index < 0 or index >= PLOT_COUNT:
+		return ""
+	var minutes := ceili(crop_timers[index] * GAME_MINUTES_PER_SECOND)
+	var days := floori(float(minutes) / MINUTES_PER_DAY)
+	var hours := floori(float(minutes % MINUTES_PER_DAY) / 60.0)
+	return "%d일 %d시간" % [days, hours] if days > 0 else "%d시간 %d분" % [hours, minutes % 60]
 
 func crop_growth_ratio(index: int) -> float:
 	if index < 0 or index >= PLOT_COUNT or not CROPS.has(crop_ids[index]):
@@ -374,20 +421,20 @@ func order_available(index: int) -> bool:
 
 func complete_order(index: int) -> String:
 	if index < 0 or index >= ORDERS.size():
-		return "Unknown community order."
+		return "알 수 없는 마을 의뢰입니다."
 	if order_completed(index):
-		return "This community order is already complete."
+		return "이미 완료한 마을 의뢰입니다."
 	var order: Dictionary = ORDERS[index]
 	if not _order_has_items(index):
-		return "You still need goods for " + str(order.title) + "."
+		return "납품 재료 부족 · " + str(order.title) + "."
 	var reward: int = order.reward
 	if coins > MAX_COINS - reward:
-		return "Coin limit reached."
+		return "보유 가능한 최대 금액을 초과합니다."
 	if not _exchange(order.needs, {}):
-		return "Order could not be completed."
+		return "의뢰를 완료할 수 없습니다."
 	coins += reward
 	_completed_orders.append(index)
-	return "Completed %s! +%d coins." % [order.title, reward]
+	return "%s 의뢰 완료 · +%d원" % [order.title, reward]
 
 func _season_cycle() -> int:
 	return floori(float(day - 1) / float(DAYS_PER_SEASON))
@@ -431,14 +478,14 @@ func complete_seasonal_order(index: int) -> String:
 		_seasonal_claim_cycle = cycle
 		_seasonal_claimed.clear()
 	_seasonal_claimed.append(index)
-	return "%s 의뢰 완료 · +%d G" % [order.title, reward]
+	return "%s 의뢰 완료 · +%d원" % [order.title, reward]
 
 func action_hint(target: int) -> String:
 	if LIVESTOCK.has(target):
 		return _animal_hint(target)
 	match target:
 		4:
-			return "E  %s 씨앗 구매 (%d G)" % [CROPS[selected_crop].label, CROPS[selected_crop].seed_price]
+			return "E  씨앗 상점 열기"
 		5:
 			return "E  Open market - choose goods"
 		6:
@@ -462,11 +509,13 @@ func action_hint(target: int) -> String:
 	if plot >= 0:
 		var fertilizer_hint := "   F 퇴비" if not fertilized[plot] else "   [퇴비 사용]"
 		if crop_states[plot] == CropState.EMPTY:
+			if not tilled[plot]:
+				return "E  밭 갈기 · 스태미너 4"
 			return "E  %s 파종 · 계절 확인" % CROPS[selected_crop].label if not can_plant(selected_crop) else "E  %s 씨앗 심기" % CROPS[selected_crop].label
 		var spec: Dictionary = CROPS[crop_ids[plot]]
 		match crop_states[plot]:
 			CropState.PLANTED: return "E  %s 물 주기" % spec.label + fertilizer_hint
-			CropState.WATERED: return "%s 성장 중 · %d초" % [spec.label, ceili(crop_timers[plot])] + fertilizer_hint
+			CropState.WATERED: return "%s 성장 중 · %s" % [spec.label, crop_time_text(plot)] + fertilizer_hint
 			CropState.RIPE:
 				var harvest_hint := "E  %s %d개 수확" % [spec.label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm")]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
@@ -482,14 +531,17 @@ func fertilize_plot(index: int) -> String:
 		return "Only planted or watered crops can be fertilized."
 	if fertilized[index]:
 		return "This crop is already fertilized."
+	if not vitals.can_spend(WORK_COST.fertilizer):
+		return "스태미너가 부족합니다."
 	if not remove_item(COMPOST_ID, 1):
 		return "You need 1 compost."
 	fertilized[index] = true
+	vitals.spend(WORK_COST.fertilizer)
 	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm")]
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
-	var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":12, "iron":18, "quartz":24}
+	var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
 	for id in CROPS:
 		prices[id] = CROPS[id].price
 	for id in SPECIAL_CROPS:
@@ -500,30 +552,30 @@ func sale_prices() -> Dictionary:
 
 func sell_goods(request: Dictionary) -> String:
 	if request.is_empty():
-		return "Harvest crops, livestock products or wood before selling."
+		return "판매할 작물이나 축산물, 목재가 없습니다."
 	var prices := sale_prices()
 	var sale: Dictionary = {}
 	var earned := 0
 	for raw_id in request:
 		if typeof(raw_id) != TYPE_STRING or not prices.has(raw_id):
-			return "Only harvested products and wood can be sold."
+			return "판매 가능한 생산물만 선택하세요."
 		var id: String = raw_id
 		if not _whole_in_range(request[id], 1, MAX_ITEM_COUNT):
-			return "Enter a positive whole sale quantity."
+			return "판매 수량은 양의 정수로 입력하세요."
 		var quantity := int(request[id])
 		if quantity > item_count(id):
-			return "Not enough %s to sell." % id.replace("_", " ")
+			return "판매 수량이 보유량보다 많습니다. (%s)" % id.replace("_", " ")
 		var price: int = prices[id]
 		var value := quantity * price
 		# Bound arithmetic before addition, independent of dictionary ordering.
 		if coins > MAX_COINS - earned - value:
-			return "Coin limit reached."
+			return "보유 가능한 최대 금액을 초과합니다."
 		earned += value
 		sale[id] = quantity
 	if not _exchange(sale, {}):
-		return "Sale could not be completed."
+		return "판매를 완료할 수 없습니다."
 	coins += earned
-	return "Sold goods! +" + str(earned) + " coins."
+	return "판매 완료 · +%d원" % earned
 
 func harvest_ready(target: int) -> bool:
 	var plot := plot_index(target)
@@ -538,7 +590,7 @@ func skill_harvest(target: int, success: bool) -> String:
 	# completion event must never plant, feed, build or buy anything.
 	if not harvest_ready(target):
 		return "Harvest is not ready."
-	var result := _perform_action(target, 1 if success else 0)
+	var result := _perform_action(target, 1 if success else 0, SKILL_MANA_COST if success else 0)
 	if success and not harvest_ready(target):
 		result += " Skill bonus +1!"
 	return result
@@ -549,7 +601,7 @@ func contextual_tool(target: int) -> String:
 	var plot := plot_index(target)
 	if plot >= 0:
 		match crop_states[plot]:
-			CropState.EMPTY: return "seed"
+			CropState.EMPTY: return "seed" if tilled[plot] else "hoe"
 			CropState.PLANTED: return "water"
 			CropState.RIPE: return "sickle"
 		return "hand"
@@ -581,7 +633,7 @@ func use_tool(tool: String, target: int) -> String:
 		"hand": return perform_action(target)
 		"fertilizer": return fertilize_plot(plot_index(target))
 		"pickaxe": return "Use the pickaxe on a mine vein."
-		"seed", "water", "sickle", "feed", "collect", "axe", "sapling", "mill", "compost", "build":
+		"hoe", "seed", "water", "sickle", "feed", "collect", "axe", "sapling", "mill", "compost", "build":
 			if contextual_tool(target) == tool:
 				return perform_action(target)
 			return "This tool cannot be used here right now."
@@ -590,7 +642,21 @@ func use_tool(tool: String, target: int) -> String:
 func perform_action(target: int) -> String:
 	return _perform_action(target, 0)
 
-func _perform_action(target: int, bonus: int) -> String:
+func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
+	var stamina_cost := int(WORK_COST.get(contextual_tool(target), 0))
+	if not vitals.can_spend(stamina_cost, mana_cost):
+		return "스태미너가 부족합니다." if vitals.stamina < stamina_cost else "마나가 부족합니다."
+	# Work routines report localized failure strings, so test the authoritative
+	# state instead of text to charge only an actual committed transaction.
+	if stamina_cost == 0 and mana_cost == 0:
+		return _apply_action(target, bonus)
+	var before := snapshot()
+	var result := _apply_action(target, bonus)
+	if snapshot() != before:
+		vitals.spend(stamina_cost, mana_cost)
+	return result
+
+func _apply_action(target: int, bonus: int) -> String:
 	# 0..3 plots; 4 seeds; 5 sale; 6 feed mill; 7 cow; 8..9 trees;
 	# 10 compost bin; 11 barn; 12..18 livestock. Provisional balance.
 	if LIVESTOCK.has(target):
@@ -673,22 +739,25 @@ func _perform_action(target: int, bonus: int) -> String:
 		return "Barn upgraded! Each animal now yields one extra product."
 	match crop_states[plot]:
 		CropState.EMPTY:
+			if not tilled[plot]:
+				tilled[plot] = true
+				return "밭 갈기 완료 · 씨앗을 심으세요."
 			if not can_plant(selected_crop):
 				return "지금 계절에는 %s 씨앗을 심을 수 없습니다." % CROPS[selected_crop].label
 			var spec: Dictionary = CROPS[selected_crop]
 			if not remove_item(spec.seed, 1):
-				return "%s 씨앗이 필요합니다. 씨앗 상점을 방문하세요." % spec.label
+				return "%s 씨앗이 필요합니다. %s" % [spec.label, "숲에서 채집하세요." if spec.source == "forage" else "씨앗 상점을 방문하세요."]
 			crop_ids[plot] = selected_crop
 			if weather_name() == "Rain" or item_count("irrigator") > 0:
 				crop_states[plot] = CropState.WATERED
 				crop_timers[plot] = float(spec.grow_seconds) * progress.speed_multiplier("farm")
-				return "%s 파종 및 자동 급수 완료 · %d초 후 수확" % [spec.label, ceili(crop_timers[plot])]
+				return "%s 파종 및 자동 급수 완료 · %s 후 수확" % [spec.label, crop_time_text(plot)]
 			crop_states[plot] = CropState.PLANTED
 			return "%s 파종 완료 · 이제 물을 주세요." % spec.label
 		CropState.PLANTED:
 			crop_states[plot] = CropState.WATERED
 			crop_timers[plot] = float(CROPS[crop_ids[plot]].grow_seconds) * progress.speed_multiplier("farm")
-			return "%s 급수 완료 · %d초 후 수확" % [CROPS[crop_ids[plot]].label, ceili(crop_timers[plot])]
+			return "%s 급수 완료 · %s 후 수확" % [CROPS[crop_ids[plot]].label, crop_time_text(plot)]
 		CropState.WATERED:
 			return "성장 중입니다. 잠시 기다리세요."
 		CropState.RIPE:
@@ -740,36 +809,116 @@ func _rain_on_day_change(previous_day: int) -> void:
 			crop_states[i] = CropState.WATERED
 			crop_timers[i] = float(CROPS[crop_ids[i]].grow_seconds) * progress.speed_multiplier("farm")
 
+# Day counter is a 06:00-to-06:00 lifestyle day; after midnight we
+# deliberately keep that day until sleep. 04:00 forces a 2-hour sleep.
+func _active_offset() -> float:
+	return float(posmod(minute_of_day - WAKE_MINUTE, MINUTES_PER_DAY)) + _clock_fraction
+
+func _complete_sleep(forced: bool) -> bool:
+	if day >= MAX_DAY:
+		return false
+	var offset := _active_offset()
+	var remaining := maxf(0.0, MINUTES_PER_DAY - offset)
+	var previous_day := day
+	_advance_production(remaining / GAME_MINUTES_PER_SECOND)
+	day += 1
+	minute_of_day = WAKE_MINUTE
+	_clock_fraction = 0.0
+	vitals.refill()
+	if forced:
+		auto_sleep_serial += 1
+	_rain_on_day_change(previous_day)
+	return true
+
 func tick(delta: float) -> void:
 	if not is_finite(delta) or delta <= 0.0:
 		return
-	var previous_day := day
-	_advance_production(delta)
-	# Clamp very large time jumps before converting to int, to avoid overflow.
-	var bounded_delta := minf(delta, float(MAX_DAY * MINUTES_PER_DAY) / GAME_MINUTES_PER_SECOND)
-	var elapsed := bounded_delta * GAME_MINUTES_PER_SECOND + _clock_fraction
-	var whole_minutes := floori(elapsed)
-	var absolute_minutes := (day - 1) * MINUTES_PER_DAY + minute_of_day
-	var last_minute := MAX_DAY * MINUTES_PER_DAY - 1
-	absolute_minutes = mini(absolute_minutes + whole_minutes, last_minute)
-	_clock_fraction = elapsed - float(whole_minutes) if absolute_minutes < last_minute else 0.0
-	day = floori(float(absolute_minutes) / float(MINUTES_PER_DAY)) + 1
-	minute_of_day = absolute_minutes % MINUTES_PER_DAY
-	_rain_on_day_change(previous_day)
+	var remaining := minf(delta * GAME_MINUTES_PER_SECOND, float(MAX_DAY) * MINUTES_PER_DAY)
+	# Perform discrete boundary updates while crops can still be growing or be
+	# rain-watered. 128 days guarantees every season has passed four times.
+	var steps := 0
+	while remaining > 0.0000001:
+		var offset := _active_offset()
+		var until_sleep := maxf(0.0, float(ACTIVE_MINUTES) - offset)
+		var amount := minf(remaining, until_sleep)
+		if amount > 0:
+			_advance_production(amount / GAME_MINUTES_PER_SECOND)
+			remaining -= amount
+			var next_offset := offset + amount
+			var whole := floori(next_offset + 0.00000001)
+			minute_of_day = posmod(WAKE_MINUTE + whole, MINUTES_PER_DAY)
+			_clock_fraction = clampf(next_offset - float(whole), 0.0, 0.999999999)
+		if until_sleep <= amount + 0.0000001:
+			if not _complete_sleep(true):
+				minute_of_day = FORCED_SLEEP_MINUTE - 1
+				_clock_fraction = 0.0
+				return
+			steps += 1
+			if steps >= 128:
+				var skip_days := mini(floori(remaining / ACTIVE_MINUTES), MAX_DAY - day)
+				if skip_days > 0:
+					_advance_production(float(skip_days) * MINUTES_PER_DAY / GAME_MINUTES_PER_SECOND)
+					day += skip_days
+					auto_sleep_serial += skip_days
+					remaining -= float(skip_days) * ACTIVE_MINUTES
+					vitals.refill()
+		else:
+			break
 
 func sleep_until_morning() -> String:
-	if day >= MAX_DAY:
-		return "Calendar limit reached. Cannot sleep into another day."
-	var previous_day := day
-	# Advance the same production simulation as tick(), then set the exact
-	# morning boundary to avoid floating-point clock rollover errors.
-	var minutes_to_morning := float(MINUTES_PER_DAY - minute_of_day + 360) - _clock_fraction
-	_advance_production(minutes_to_morning / GAME_MINUTES_PER_SECOND)
-	day += 1
-	minute_of_day = 360
-	_clock_fraction = 0.0
-	_rain_on_day_change(previous_day)
-	return "Rested until morning: %s %d, %s." % [season_name(), season_day(), weather_name()]
+	if not _complete_sleep(false):
+		return "더 이상 날짜를 진행할 수 없습니다."
+	return "아침까지 휴식 완료 · %s %d일 · %s" % [season_name(), season_day(), weather_name()]
+
+func rest_at_home() -> String:
+	tick(60.0 / GAME_MINUTES_PER_SECOND)
+	vitals.recover(20, 2, 4)
+	return "집에서 한 시간 휴식 · 스태미너 +20, 체력 +2, 마나 +4 (최대치 적용)"
+
+func rest_outside() -> String:
+	tick(60.0 / GAME_MINUTES_PER_SECOND)
+	vitals.recover(10, 0, 0)
+	return "야외에서 한 시간 휴식 · 스태미너 +10 (최대치 적용)"
+
+func eat_food(id: String) -> String:
+	if not FOODS.has(id):
+		return "먹을 수 없는 물품입니다."
+	var food: Dictionary = FOODS[id]
+	if item_count(id) < 1:
+		return "보유한 음식이 없습니다."
+	if (food.stamina <= 0 or vitals.stamina >= Vitals.MAX_STAMINA) and (food.health <= 0 or vitals.health >= Vitals.MAX_HEALTH) and (food.mana <= 0 or vitals.mana >= Vitals.MAX_MANA):
+		return "현재 회복할 능력치가 없습니다."
+	if not remove_item(id, 1):
+		return "보유한 음식이 없습니다."
+	var old_stamina := vitals.stamina
+	var old_health := vitals.health
+	var old_mana := vitals.mana
+	vitals.recover(food.stamina, food.health, food.mana)
+	return "%s 먹기 · 스태미너 +%d / 체력 +%d / 마나 +%d" % [food.label, vitals.stamina-old_stamina, vitals.health-old_health, vitals.mana-old_mana]
+
+func forage_available(site: int) -> bool:
+	if site < 0 or site >= FORAGE_CROPS.size():
+		return false
+	if _forage_day == day and _forage_claimed.has(site):
+		return false
+	if site < 2:
+		return season_name() == "Spring"
+	return season_name() in ["Spring","Autumn"] and season_day() in [1,4,7]
+
+func collect_seed(site: int) -> String:
+	if not forage_available(site):
+		return "지금은 이곳에서 씨앗을 얻을 수 없습니다."
+	if not vitals.can_spend(FORAGE_STAMINA_COST):
+		return "스태미너가 부족합니다."
+	var crop: Dictionary = CROPS[FORAGE_CROPS[site]]
+	if not add_item(crop.seed, 1):
+		return "씨앗을 더 보관할 수 없습니다."
+	vitals.spend(FORAGE_STAMINA_COST)
+	if _forage_day != day:
+		_forage_day = day
+		_forage_claimed.clear()
+	_forage_claimed.append(site)
+	return "%s 씨앗 1개 채집 완료" % crop.label
 
 func time_text() -> String:
 	return "D%d %02d:%02d" % [day, floori(float(minute_of_day) / 60.0), minute_of_day % 60]
@@ -778,6 +927,9 @@ func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"vitals": vitals.snapshot(),
+		"tilled": tilled.duplicate(),
+		"forage_claims":{"day":_forage_day,"sites":_forage_claimed.duplicate()},
 		"mine": mine.snapshot(),
 		"progress": progress.snapshot(),
 		"completed_orders": _completed_orders.duplicate(),
@@ -848,18 +1000,49 @@ func restore(data: Dictionary) -> bool:
 	var saved_states: Array = data["crop_states"]
 	var saved_timers: Array = data["crop_timers"]
 	var current_schema := _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION)
-	var expected_plot_count := PLOT_COUNT if current_schema else LEGACY_PLOT_COUNT
+	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
+	var next_vitals := Vitals.new()
+	var next_tilled: Array[bool] = []
+	var next_forage_day := 0
+	var next_forage_claimed: Array[int] = []
+	if current_schema:
+		if not next_vitals.restore(data.get("vitals")) or not data.get("tilled") is Array or data.tilled.size() != PLOT_COUNT:
+			return false
+		for flag in data.tilled:
+			if typeof(flag) != TYPE_BOOL:
+				return false
+			next_tilled.append(flag)
+		if not data.get("forage_claims") is Dictionary:
+			return false
+		var claims: Dictionary = data.forage_claims
+		if claims.size() != 2 or not _whole_in_range(claims.get("day"), 0, int(data.day)) or not claims.get("sites") is Array or claims.sites.size() > FORAGE_CROPS.size():
+			return false
+		next_forage_day = int(claims.day)
+		if (next_forage_day == 0) != claims.sites.is_empty():
+			return false
+		for site in claims.sites:
+			if not _whole_in_range(site, 0, FORAGE_CROPS.size()-1) or next_forage_claimed.has(int(site)):
+				return false
+			next_forage_claimed.append(int(site))
+		if int(data.minute_of_day) >= FORCED_SLEEP_MINUTE and int(data.minute_of_day) < WAKE_MINUTE:
+			return false
+	else:
+		if data.has("vitals") or data.has("tilled") or data.has("forage_claims"):
+			return false
+		next_tilled.resize(PLOT_COUNT)
+		next_tilled.fill(true)
+	var expected_plot_count := PLOT_COUNT if crop_schema else LEGACY_PLOT_COUNT
 	if saved_states.size() != expected_plot_count or saved_timers.size() != expected_plot_count:
 		return false
 	var next_progress := Progress.new()
-	if current_schema:
+	if crop_schema:
 		if not next_progress.restore(data.get("progress")):
 			return false
 	elif data.has("progress"):
 		return false
 	var next_seasonal_claim_cycle := -1
 	var next_seasonal_claimed: Array[int] = []
-	if current_schema:
+	if crop_schema:
 		if not data.get("seasonal_claims") is Dictionary:
 			return false
 		var seasonal: Dictionary = data.seasonal_claims
@@ -885,12 +1068,14 @@ func restore(data: Dictionary) -> bool:
 		return false
 	var next_selected_crop := CROP_ID
 	var saved_crop_ids: Array = []
-	if current_schema:
+	if crop_schema:
 		if not data.get("selected_crop") is String or not CROPS.has(data.selected_crop):
 			return false
 		if not data.get("crop_ids") is Array or data.crop_ids.size() != PLOT_COUNT:
 			return false
 		next_selected_crop = data.selected_crop
+		if not current_schema and not LEGACY_CROP_SECONDS.has(next_selected_crop):
+			return false
 		saved_crop_ids = data.crop_ids
 	elif data.has("selected_crop") or data.has("crop_ids"):
 		return false
@@ -902,21 +1087,25 @@ func restore(data: Dictionary) -> bool:
 			return false
 		var state := int(saved_states[i])
 		var id := "" if state == CropState.EMPTY else CROP_ID
-		if current_schema:
+		if crop_schema:
 			if not saved_crop_ids[i] is String:
 				return false
 			id = saved_crop_ids[i]
 			if (state == CropState.EMPTY and not id.is_empty()) or (state != CropState.EMPTY and not CROPS.has(id)):
 				return false
-		var maximum := 0.0 if id.is_empty() else float(CROPS[id].grow_seconds)
+		if not current_schema and not id.is_empty() and not LEGACY_CROP_SECONDS.has(id):
+			return false
+		var maximum := 0.0 if id.is_empty() else float(CROPS[id].grow_seconds if current_schema else LEGACY_CROP_SECONDS[id])
 		if not _number_in_range(saved_timers[i], 0.0, maximum):
 			return false
 		next_crop_ids.append(id)
 		var timer := float(saved_timers[i])
 		if (state == CropState.WATERED and timer <= 0.0) or (state != CropState.WATERED and timer != 0.0):
 			return false
+		if not next_tilled[i] and state != CropState.EMPTY:
+			return false
 		next_states.append(state)
-		next_timers.append(timer)
+		next_timers.append(timer if current_schema or timer == 0.0 else maxf(0.000000001, float("%.9f" % (timer / maximum * float(CROPS[id].grow_seconds)))))
 	for i in range(expected_plot_count, PLOT_COUNT):
 		next_states.append(CropState.EMPTY)
 		next_timers.append(0.0)
@@ -1025,9 +1214,10 @@ func restore(data: Dictionary) -> bool:
 			if not industry.has("livestock") or typeof(industry["livestock"]) != TYPE_DICTIONARY:
 				return false
 			var saved_livestock: Dictionary = industry["livestock"]
-			if saved_livestock.size() != LIVESTOCK.size():
+			var expected_targets: Array = LIVESTOCK.keys() if current_schema else LEGACY_LIVESTOCK_TARGETS
+			if saved_livestock.size() != expected_targets.size():
 				return false
-			for target in LIVESTOCK:
+			for target in expected_targets:
 				var target_key := str(target)
 				if not saved_livestock.has(target_key) or typeof(saved_livestock[target_key]) != TYPE_DICTIONARY:
 					return false
@@ -1053,6 +1243,12 @@ func restore(data: Dictionary) -> bool:
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
 	mine = next_mine
 	progress = next_progress
+	vitals = next_vitals
+	mine.bind_vitals(vitals)
+	tilled = next_tilled
+	_forage_day = next_forage_day
+	_forage_claimed = next_forage_claimed
+	auto_sleep_serial = 0
 	_inventory = next_inventory
 	coins = int(data["coins"])
 	crop_states = next_states
@@ -1062,6 +1258,9 @@ func restore(data: Dictionary) -> bool:
 	day = int(data["day"])
 	minute_of_day = int(data["minute_of_day"])
 	_clock_fraction = float(data["clock_fraction"])
+	if not current_schema and minute_of_day >= FORCED_SLEEP_MINUTE and minute_of_day < WAKE_MINUTE:
+		minute_of_day = WAKE_MINUTE
+		_clock_fraction = 0.0
 	tree_states = next_tree_states
 	tree_timers = next_tree_timers
 	cow_state = next_cow_state
