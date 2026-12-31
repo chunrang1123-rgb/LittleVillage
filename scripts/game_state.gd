@@ -12,7 +12,8 @@ const MILK_PRICE := 270
 const WOOD_PRICE := 100
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 7
+const SCHEMA_VERSION := 8
+const VITALS_SCHEMA_VERSION := 7
 const CROP_SCHEMA_VERSION := 6
 const MINE_SCHEMA_VERSION := 5
 const Expedition = preload("res://scripts/expedition.gd")
@@ -52,10 +53,14 @@ const INDUSTRY_SCHEMA_VERSION := 2
 const LIVESTOCK_SCHEMA_VERSION := 3
 const FOREST_PLOT_COUNT := 2
 const MINUTES_PER_DAY := 1440
-const GAME_MINUTES_PER_SECOND := 10.0
+const GAME_MINUTES_PER_SECOND := 1.0
+# Keep production save units stable: each unit represents ten game minutes.
+# Changing the real-time clock ratio never changes game-day growth duration.
+const PRODUCTION_GAME_MINUTES_PER_UNIT := 10.0
 const WAKE_MINUTE := 360
-const FORCED_SLEEP_MINUTE := 240
-const ACTIVE_MINUTES := 1320
+const FORCED_SLEEP_MINUTE := 120
+const LEGACY_FORCED_SLEEP_MINUTE := 240
+const ACTIVE_MINUTES := 1200
 const START_COINS := 400
 const WORK_COST := {"hoe":4,"seed":2,"water":2,"sickle":3,"feed":2,"collect":3,"axe":8,"sapling":3,"fertilizer":2,"mill":3,"compost":3,"build":8}
 const SKILL_MANA_COST := 5
@@ -75,7 +80,8 @@ const FORAGE_CROPS := ["springbell","springbell","moonroot"]
 const MAX_COINS := 1_000_000_000
 const MAX_ITEM_COUNT := 1_000_000
 const MAX_ITEM_TYPES := 128
-const MAX_DAY := 1_000_000
+const LEGACY_MAX_DAY := 1_000_000
+const MAX_DAY := 4_000_000
 const SEED_ID := "carrot_seed"
 const CROP_ID := "carrot"
 const FEED_ID := "feed"
@@ -85,9 +91,11 @@ const COMPOST_ID := "compost"
 const SAPLING_ID := "sapling"
 const WOOD_ID := "wood"
 
-# One deterministic seven-day climate pattern per season. This makes weather
+# One deterministic seven-day climate pattern per season, repeated four weeks. This makes weather
 # predictable across saves and reloads without adding random persisted state.
-const DAYS_PER_SEASON := 7
+const LEGACY_DAYS_PER_SEASON := 7
+const DAYS_PER_SEASON := 28
+const DAYS_PER_YEAR := 112
 const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 const WEATHER_PATTERNS := [
 	["Clear", "Rain", "Clear", "Wind", "Rain", "Clear", "Wind"],
@@ -237,10 +245,13 @@ func buy_seeds(id: String, quantity: int) -> String:
 	coins -= cost
 	return "%s 씨앗 %d개 구입 · -%d원" % [spec.label, quantity, cost]
 
+static func production_real_seconds(timer: float) -> float:
+	return timer * PRODUCTION_GAME_MINUTES_PER_UNIT / GAME_MINUTES_PER_SECOND
+
 func crop_time_text(index: int) -> String:
 	if index < 0 or index >= PLOT_COUNT:
 		return ""
-	var minutes := ceili(crop_timers[index] * GAME_MINUTES_PER_SECOND)
+	var minutes := ceili(crop_timers[index] * PRODUCTION_GAME_MINUTES_PER_UNIT)
 	var days := floori(float(minutes) / MINUTES_PER_DAY)
 	var hours := floori(float(minutes % MINUTES_PER_DAY) / 60.0)
 	return "%d일 %d시간" % [days, hours] if days > 0 else "%d시간 %d분" % [hours, minutes % 60]
@@ -342,7 +353,7 @@ func _animal_hint(target: int) -> String:
 		return "E  Build %s pen (%d wood)" % [spec.name.to_lower(), spec.wood]
 	match animal_state(target):
 		CowState.HUNGRY: return "E  Feed %s (%d feed)" % [spec.name.to_lower(), spec.feed]
-		CowState.PROCESSING: return "%s resting... %d sec" % [spec.name, ceili(animal_timer(target))]
+		CowState.PROCESSING: return "%s resting... %d sec" % [spec.name, ceili(production_real_seconds(animal_timer(target)))]
 		CowState.READY: return "E  %s %s + manure" % [spec.verb.capitalize(), spec.label]
 	return "Invalid livestock state."
 
@@ -361,7 +372,7 @@ func _animal_action(target: int, bonus: int = 0) -> String:
 				return "You need %d feed for the %s." % [spec.feed, spec.name.to_lower()]
 			entry.state = CowState.PROCESSING
 			entry.timer = float(spec.seconds) * progress.speed_multiplier("ranch")
-			return "%s fed. Come back in %d seconds." % [spec.name, ceili(entry.timer)]
+			return "%s fed. Come back in %d seconds." % [spec.name, ceili(production_real_seconds(entry.timer))]
 		CowState.PROCESSING:
 			return "%s is resting." % spec.name
 		CowState.READY:
@@ -387,7 +398,7 @@ func season_day() -> int:
 	return posmod(day - 1, DAYS_PER_SEASON) + 1
 
 func weather_name() -> String:
-	return WEATHER_PATTERNS[_season_index()][season_day() - 1]
+	return WEATHER_PATTERNS[_season_index()][(season_day() - 1) % LEGACY_DAYS_PER_SEASON]
 
 # Harvest-time weather, not planting-time weather, governs the bonus. Always
 # one special crop in addition to the ordinary carrot yield, including fertilized crops.
@@ -493,13 +504,13 @@ func action_hint(target: int) -> String:
 		7:
 			match cow_state:
 				CowState.HUNGRY: return "E  Feed cow (1 feed)"
-				CowState.PROCESSING: return "Cow resting... %d sec" % ceili(cow_timer)
+				CowState.PROCESSING: return "Cow resting... %d sec" % ceili(production_real_seconds(cow_timer))
 				CowState.READY: return "E  Collect milk + manure"
 		8, 9:
 			var index := target - 8
 			match tree_states[index]:
 				TreeState.EMPTY: return "E  Plant sapling"
-				TreeState.GROWING: return "Tree growing... %d sec" % ceili(tree_timers[index])
+				TreeState.GROWING: return "Tree growing... %d sec" % ceili(production_real_seconds(tree_timers[index]))
 				TreeState.MATURE: return "E  Harvest wood + sapling"
 		10:
 			return "E  Make compost (1 manure)" if compost_built else "E  Build compost bin (2 wood)"
@@ -687,7 +698,7 @@ func _apply_action(target: int, bonus: int) -> String:
 					return "You need 1 feed for the cow."
 				cow_state = CowState.PROCESSING
 				cow_timer = COW_SECONDS * progress.speed_multiplier("ranch")
-				return "Cow fed. Come back in %d seconds." % ceili(cow_timer)
+				return "Cow fed. Come back in %d seconds." % ceili(production_real_seconds(cow_timer))
 			CowState.PROCESSING:
 				return "Cow is resting."
 			CowState.READY:
@@ -707,7 +718,7 @@ func _apply_action(target: int, bonus: int) -> String:
 					return "You need 1 sapling."
 				tree_states[index] = TreeState.GROWING
 				tree_timers[index] = TREE_SECONDS * progress.speed_multiplier("forest")
-				return "Sapling planted. Come back in %d seconds." % ceili(tree_timers[index])
+				return "Sapling planted. Come back in %d seconds." % ceili(production_real_seconds(tree_timers[index]))
 			TreeState.GROWING:
 				return "Tree is growing."
 			TreeState.MATURE:
@@ -810,7 +821,7 @@ func _rain_on_day_change(previous_day: int) -> void:
 			crop_timers[i] = float(CROPS[crop_ids[i]].grow_seconds) * progress.speed_multiplier("farm")
 
 # Day counter is a 06:00-to-06:00 lifestyle day; after midnight we
-# deliberately keep that day until sleep. 04:00 forces a 2-hour sleep.
+# deliberately keep that day until sleep. 02:00 forces a 4-hour sleep.
 func _active_offset() -> float:
 	return float(posmod(minute_of_day - WAKE_MINUTE, MINUTES_PER_DAY)) + _clock_fraction
 
@@ -820,7 +831,7 @@ func _complete_sleep(forced: bool) -> bool:
 	var offset := _active_offset()
 	var remaining := maxf(0.0, MINUTES_PER_DAY - offset)
 	var previous_day := day
-	_advance_production(remaining / GAME_MINUTES_PER_SECOND)
+	_advance_production(remaining / PRODUCTION_GAME_MINUTES_PER_UNIT)
 	day += 1
 	minute_of_day = WAKE_MINUTE
 	_clock_fraction = 0.0
@@ -835,14 +846,14 @@ func tick(delta: float) -> void:
 		return
 	var remaining := minf(delta * GAME_MINUTES_PER_SECOND, float(MAX_DAY) * MINUTES_PER_DAY)
 	# Perform discrete boundary updates while crops can still be growing or be
-	# rain-watered. 128 days guarantees every season has passed four times.
+	# rain-watered. 128 days guarantees every season has passed at least once.
 	var steps := 0
 	while remaining > 0.0000001:
 		var offset := _active_offset()
 		var until_sleep := maxf(0.0, float(ACTIVE_MINUTES) - offset)
 		var amount := minf(remaining, until_sleep)
 		if amount > 0:
-			_advance_production(amount / GAME_MINUTES_PER_SECOND)
+			_advance_production(amount / PRODUCTION_GAME_MINUTES_PER_UNIT)
 			remaining -= amount
 			var next_offset := offset + amount
 			var whole := floori(next_offset + 0.00000001)
@@ -857,7 +868,7 @@ func tick(delta: float) -> void:
 			if steps >= 128:
 				var skip_days := mini(floori(remaining / ACTIVE_MINUTES), MAX_DAY - day)
 				if skip_days > 0:
-					_advance_production(float(skip_days) * MINUTES_PER_DAY / GAME_MINUTES_PER_SECOND)
+					_advance_production(float(skip_days) * MINUTES_PER_DAY / PRODUCTION_GAME_MINUTES_PER_UNIT)
 					day += skip_days
 					auto_sleep_serial += skip_days
 					remaining -= float(skip_days) * ACTIVE_MINUTES
@@ -903,7 +914,7 @@ func forage_available(site: int) -> bool:
 		return false
 	if site < 2:
 		return season_name() == "Spring"
-	return season_name() in ["Spring","Autumn"] and season_day() in [1,4,7]
+	return season_name() in ["Spring","Autumn"] and ((season_day() - 1) % LEGACY_DAYS_PER_SEASON + 1) in [1,4,7]
 
 func collect_seed(site: int) -> String:
 	if not forage_available(site):
@@ -966,6 +977,12 @@ func _whole_in_range(value: Variant, low: int, high: int) -> bool:
 		return false
 	return floorf(float(value)) == float(value)
 
+static func _mapped_legacy_day(old_day: int) -> int:
+	if old_day == 0:
+		return 0
+	# Keep the season cycle and original day-in-season (including weather).
+	return floori(float(old_day - 1) / LEGACY_DAYS_PER_SEASON) * DAYS_PER_SEASON + (old_day - 1) % LEGACY_DAYS_PER_SEASON + 1
+
 func restore(data: Dictionary) -> bool:
 	# Validate and normalize all fields before mutating anything. JSON decodes
 	# numbers as floats; a valid integer-valued float is accepted.
@@ -974,7 +991,8 @@ func restore(data: Dictionary) -> bool:
 			return false
 	if not _whole_in_range(data["coins"], 0, MAX_COINS):
 		return false
-	if not _whole_in_range(data["day"], 1, MAX_DAY):
+	var current_schema := _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION)
+	if not _whole_in_range(data["day"], 1, MAX_DAY if current_schema else LEGACY_MAX_DAY):
 		return false
 	if not _whole_in_range(data["minute_of_day"], 0, MINUTES_PER_DAY - 1):
 		return false
@@ -999,13 +1017,13 @@ func restore(data: Dictionary) -> bool:
 		return false
 	var saved_states: Array = data["crop_states"]
 	var saved_timers: Array = data["crop_timers"]
-	var current_schema := _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION)
+	var vitals_schema := _whole_in_range(data.get("schema_version"), VITALS_SCHEMA_VERSION, SCHEMA_VERSION)
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
 	var next_vitals := Vitals.new()
 	var next_tilled: Array[bool] = []
 	var next_forage_day := 0
 	var next_forage_claimed: Array[int] = []
-	if current_schema:
+	if vitals_schema:
 		if not next_vitals.restore(data.get("vitals")) or not data.get("tilled") is Array or data.tilled.size() != PLOT_COUNT:
 			return false
 		for flag in data.tilled:
@@ -1024,7 +1042,7 @@ func restore(data: Dictionary) -> bool:
 			if not _whole_in_range(site, 0, FORAGE_CROPS.size()-1) or next_forage_claimed.has(int(site)):
 				return false
 			next_forage_claimed.append(int(site))
-		if int(data.minute_of_day) >= FORCED_SLEEP_MINUTE and int(data.minute_of_day) < WAKE_MINUTE:
+		if int(data.minute_of_day) >= (FORCED_SLEEP_MINUTE if current_schema else LEGACY_FORCED_SLEEP_MINUTE) and int(data.minute_of_day) < WAKE_MINUTE:
 			return false
 	else:
 		if data.has("vitals") or data.has("tilled") or data.has("forage_claims"):
@@ -1046,7 +1064,7 @@ func restore(data: Dictionary) -> bool:
 		if not data.get("seasonal_claims") is Dictionary:
 			return false
 		var seasonal: Dictionary = data.seasonal_claims
-		var maximum_cycle := floori(float(int(data.day) - 1) / float(DAYS_PER_SEASON))
+		var maximum_cycle := floori(float(int(data.day) - 1) / float(DAYS_PER_SEASON if current_schema else LEGACY_DAYS_PER_SEASON))
 		if seasonal.size() != 2 or not _whole_in_range(seasonal.get("cycle"), -1, maximum_cycle) or not seasonal.get("indexes") is Array:
 			return false
 		next_seasonal_claim_cycle = int(seasonal.cycle)
@@ -1074,7 +1092,7 @@ func restore(data: Dictionary) -> bool:
 		if not data.get("crop_ids") is Array or data.crop_ids.size() != PLOT_COUNT:
 			return false
 		next_selected_crop = data.selected_crop
-		if not current_schema and not LEGACY_CROP_SECONDS.has(next_selected_crop):
+		if not vitals_schema and not LEGACY_CROP_SECONDS.has(next_selected_crop):
 			return false
 		saved_crop_ids = data.crop_ids
 	elif data.has("selected_crop") or data.has("crop_ids"):
@@ -1093,9 +1111,9 @@ func restore(data: Dictionary) -> bool:
 			id = saved_crop_ids[i]
 			if (state == CropState.EMPTY and not id.is_empty()) or (state != CropState.EMPTY and not CROPS.has(id)):
 				return false
-		if not current_schema and not id.is_empty() and not LEGACY_CROP_SECONDS.has(id):
+		if not vitals_schema and not id.is_empty() and not LEGACY_CROP_SECONDS.has(id):
 			return false
-		var maximum := 0.0 if id.is_empty() else float(CROPS[id].grow_seconds if current_schema else LEGACY_CROP_SECONDS[id])
+		var maximum := 0.0 if id.is_empty() else float(CROPS[id].grow_seconds if vitals_schema else LEGACY_CROP_SECONDS[id])
 		if not _number_in_range(saved_timers[i], 0.0, maximum):
 			return false
 		next_crop_ids.append(id)
@@ -1105,7 +1123,7 @@ func restore(data: Dictionary) -> bool:
 		if not next_tilled[i] and state != CropState.EMPTY:
 			return false
 		next_states.append(state)
-		next_timers.append(timer if current_schema or timer == 0.0 else maxf(0.000000001, float("%.9f" % (timer / maximum * float(CROPS[id].grow_seconds)))))
+		next_timers.append(timer if vitals_schema or timer == 0.0 else maxf(0.000000001, float("%.9f" % (timer / maximum * float(CROPS[id].grow_seconds)))))
 	for i in range(expected_plot_count, PLOT_COUNT):
 		next_states.append(CropState.EMPTY)
 		next_timers.append(0.0)
@@ -1128,6 +1146,8 @@ func restore(data: Dictionary) -> bool:
 			return false
 		if int(data.mine.day) > int(data.day):
 			return false
+		if not current_schema:
+			next_mine.day = _mapped_legacy_day(next_mine.day)
 	elif data.has("mine"):
 		return false
 	# Versions 1..3 have no community contracts. Re-saving writes the current
@@ -1214,7 +1234,7 @@ func restore(data: Dictionary) -> bool:
 			if not industry.has("livestock") or typeof(industry["livestock"]) != TYPE_DICTIONARY:
 				return false
 			var saved_livestock: Dictionary = industry["livestock"]
-			var expected_targets: Array = LIVESTOCK.keys() if current_schema else LEGACY_LIVESTOCK_TARGETS
+			var expected_targets: Array = LIVESTOCK.keys() if vitals_schema else LEGACY_LIVESTOCK_TARGETS
 			if saved_livestock.size() != expected_targets.size():
 				return false
 			for target in expected_targets:
@@ -1246,7 +1266,7 @@ func restore(data: Dictionary) -> bool:
 	vitals = next_vitals
 	mine.bind_vitals(vitals)
 	tilled = next_tilled
-	_forage_day = next_forage_day
+	_forage_day = next_forage_day if current_schema else _mapped_legacy_day(next_forage_day)
 	_forage_claimed = next_forage_claimed
 	auto_sleep_serial = 0
 	_inventory = next_inventory
@@ -1255,11 +1275,15 @@ func restore(data: Dictionary) -> bool:
 	crop_timers = next_timers
 	crop_ids = next_crop_ids
 	selected_crop = next_selected_crop
-	day = int(data["day"])
+	day = int(data["day"]) if current_schema else _mapped_legacy_day(int(data["day"]))
 	minute_of_day = int(data["minute_of_day"])
 	_clock_fraction = float(data["clock_fraction"])
-	if not current_schema and minute_of_day >= FORCED_SLEEP_MINUTE and minute_of_day < WAKE_MINUTE:
+	if not current_schema and minute_of_day >= LEGACY_FORCED_SLEEP_MINUTE and minute_of_day < WAKE_MINUTE:
 		minute_of_day = WAKE_MINUTE
+		_clock_fraction = 0.0
+	elif not current_schema and minute_of_day >= FORCED_SLEEP_MINUTE and minute_of_day < LEGACY_FORCED_SLEEP_MINUTE:
+		# Do not advance the lifestyle day during migration or regrant claims.
+		minute_of_day = FORCED_SLEEP_MINUTE - 1
 		_clock_fraction = 0.0
 	tree_states = next_tree_states
 	tree_timers = next_tree_timers

@@ -61,7 +61,7 @@ func run() -> void:
 	for cycle in range(2):
 		station(8)
 		station(9)
-		farm.tick(10.0)
+		farm.tick(farm.production_real_seconds(10.0))
 		station(8)
 		station(9)
 	check(farm.item_count("wood") == 8, "natural wood supply")
@@ -71,7 +71,7 @@ func run() -> void:
 	before = farm.snapshot()
 	world._physics_process(1.0)
 	key(KEY_E,false)
-	check(before != farm.snapshot() and view.visible and farm.minute_of_day == int(before.minute_of_day) + 10 and farm.vitals.snapshot() == before.vitals, "mine advances clock but blocks farm input")
+	check(before != farm.snapshot() and view.visible and farm.minute_of_day == int(before.minute_of_day) + 1 and farm.vitals.snapshot() == before.vitals, "mine advances clock but blocks farm input")
 	for floor_id in range(3):
 		check(farm.mine.floor_index == floor_id, "correct floor")
 		for marker in ["C","I","Q"]:
@@ -98,12 +98,12 @@ func run() -> void:
 	station(19) # clear weather day 3, full stamina
 	station(0)
 	check(farm.crop_states[0]==2,"automatic irrigation in clear weather")
-	farm.tick(float(farm.CROPS["carrot"].grow_seconds))
+	farm.tick(farm.production_real_seconds(float(farm.CROPS["carrot"].grow_seconds)))
 	station(0)
 	station(6)
 	check(farm.item_count("feed")==3,"feed mill upgrade")
 	station(8)
-	farm.tick(10.0)
+	farm.tick(farm.production_real_seconds(10.0))
 	station(8)
 	check(farm.item_count("wood")==5,"saw extra wood")
 	station(20)
@@ -125,11 +125,11 @@ func run() -> void:
 	# Forced sleep must also eject explorers safely and refill all three pools.
 	station(20)
 	var overnight_day: int = farm.day
-	farm.minute_of_day = 239
+	farm.minute_of_day = 119
 	farm.vitals.stamina = 7
 	farm.vitals.health = 3
 	farm.vitals.mana = 2
-	world._physics_process(0.1)
+	world._physics_process(1.0)
 	check(not view.visible and farm.mine.exited and farm.day == overnight_day + 1 and farm.minute_of_day == 360 and farm.vitals.snapshot() == {"stamina":100,"health":30,"mana":40},"forced sleep from mine refills all pools and exits")
 	if failures == 0:
 		print("PASS: mine return, no-combat industry upgrades and turn reward via world handlers")

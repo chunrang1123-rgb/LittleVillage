@@ -38,7 +38,7 @@ func test_readiness() -> void:
 		s.skill_harvest(target, true)
 		check(not s.harvest_ready(target) and s.snapshot() == before, "immature target %d not claimable" % target)
 	s.perform_action(0)
-	s.tick(GameState.GROW_SECONDS)
+	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	for target in [0, 7, 8, 12]:
 		check(s.harvest_ready(target), "mature target %d claimable" % target)
 	check(not s.harvest_ready(13), "locked animal not claimable")
@@ -65,14 +65,14 @@ func make_ready(target: int, upgraded: bool = false, seasonal: bool = false):
 				s.sleep_until_morning()
 	elif target == 8 or target == 9:
 		s.perform_action(target)
-		s.tick(GameState.TREE_SECONDS)
+		s.tick(GameState.production_real_seconds(GameState.TREE_SECONDS))
 	else:
 		if not s.animal_owned(target):
 			s.add_item("wood", int(GameState.LIVESTOCK[target].wood))
 			s.perform_action(target)
 		s.add_item("feed", 2)
 		s.perform_action(target)
-		s.tick(14.0)
+		s.tick(GameState.production_real_seconds(14.0))
 	return s
 
 func test_harvest_rewards() -> void:

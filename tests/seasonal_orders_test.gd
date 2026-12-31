@@ -36,7 +36,7 @@ func test_cycle() -> void:
 	check(state.order_completed(2), "existing permanent commission still works")
 	var all_titles: Array[String] = []
 	for cycle in range(5):
-		state.day = 1 + cycle * 7
+		state.day = 1 + cycle * 28
 		var orders: Array = state.seasonal_orders()
 		check(orders.size() == 2, "two commissions each seasonal rotation")
 		for index in range(orders.size()):
@@ -61,7 +61,7 @@ func test_cycle() -> void:
 			check(state.snapshot() == before, "no duplicate claim with spare goods")
 		check(state.snapshot().seasonal_claims == {"cycle":cycle, "indexes":[0,1]}, "latest cycle stored without unbounded history")
 		check(state.order_completed(2), "permanent order not reset on cycle")
-		state.day += 6
+		state.day += 27
 		check(state.seasonal_order_completed(0) and state.seasonal_order_completed(1), "same season later day retains both claims")
 	check(all_titles.size() == 8, "eight distinct provisional commissions")
 
@@ -79,7 +79,7 @@ func test_cycle() -> void:
 
 func test_save() -> void:
 	var state := GameState.new()
-	state.day = 8
+	state.day = 29
 	stock_order(state, state.seasonal_orders()[0])
 	state.complete_seasonal_order(0)
 	state.add_item("wood",4)
@@ -93,7 +93,7 @@ func test_save() -> void:
 	var before := loaded.snapshot()
 	loaded.complete_seasonal_order(0)
 	check(loaded.snapshot() == before, "reload no duplicate")
-	loaded.day = 15
+	loaded.day = 57
 	check(not loaded.seasonal_order_completed(0) and loaded.snapshot().seasonal_claims.cycle == 1, "past recorded cycle harmless until next claim")
 	check(SaveStore.save_game(loaded, Vector2(2,3), path).is_empty(), "save unclaimed new season with older marker")
 	var expected := loaded.snapshot()
@@ -126,6 +126,7 @@ func test_save() -> void:
 	for key in ["crop_ids","selected_crop","progress"]:
 		v5.erase(key)
 	v5.schema_version = 5
+	v5.day = 8
 	v5.industry.livestock.erase("32")
 	v5.industry.livestock.erase("33")
 	v5.crop_states = v5.crop_states.slice(0,4)

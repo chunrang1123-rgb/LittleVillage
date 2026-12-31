@@ -46,12 +46,12 @@ func _initialize() -> void:
 		farm.perform_action(0)
 		if farm.crop_states[0] == GameState.CropState.PLANTED:
 			farm.perform_action(0)
-		farm.tick(GameState.GROW_SECONDS)
+		farm.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 		var safety := 0
-		while (farm.season_name()!=condition[0] or farm.weather_name()!=condition[1]) and safety < 29:
+		while (farm.season_name()!=condition[0] or farm.weather_name()!=condition[1]) and safety < 113:
 			farm.sleep_until_morning()
 			safety += 1
-		check(safety<29,"reachable weather "+condition[1])
+		check(safety<113,"reachable weather "+condition[1])
 		var old := farm.item_count(condition[2])
 		farm.perform_action(0)
 		check(farm.item_count(condition[2])==old+1,"special harvested "+condition[2])
@@ -68,7 +68,7 @@ func _wood(amount:int) -> void:
 			farm.sleep_until_morning()
 		farm.perform_action(8)
 		farm.perform_action(9)
-		farm.tick(10.0)
+		farm.tick(GameState.production_real_seconds(10.0))
 		farm.perform_action(8)
 		farm.perform_action(9)
 		attempts+=1
@@ -81,7 +81,7 @@ func _crop(amount:int) -> void:
 		farm.perform_action(0)
 		if farm.crop_states[0]==GameState.CropState.PLANTED:
 			farm.perform_action(0)
-		farm.tick(GameState.GROW_SECONDS)
+		farm.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 		farm.perform_action(0)
 		attempts+=1
 	check(farm.carrots>=amount,"crop production")
@@ -99,7 +99,7 @@ func _animal(target:int,product:String,amount:int) -> void:
 	while farm.item_count(product)<amount and attempts<50:
 		_feed(feed)
 		farm.perform_action(target)
-		farm.tick(seconds)
+		farm.tick(GameState.production_real_seconds(seconds))
 		farm.perform_action(target)
 		attempts+=1
 	check(farm.item_count(product)>=amount,"animal production "+product)

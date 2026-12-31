@@ -67,11 +67,11 @@ func test_all_species() -> void:
 		check(s.animal_state(target) == 1 and s.animal_timer(target) == GameState.LIVESTOCK[target].seconds, "feeding " + str(target))
 		check(s.item_count("feed") == after_feed and s.item_count("wood") == before_wood, "no repeated consumption")
 	check(s.item_count("feed") == 0 and s.cow_state == 1, "total feed cost including cow")
-	s.tick(4.0)
+	s.tick(GameState.production_real_seconds(4.0))
 	check(s.animal_state(12) == 2 and s.animal_state(15) == 1 and s.animal_timer(15) == 2.0 and s.animal_state(18) == 1 and s.animal_timer(18) == 10.0, "independent timers")
-	s.tick(2.0)
+	s.tick(GameState.production_real_seconds(2.0))
 	check(s.animal_state(15) == 2 and s.cow_state == 2 and s.animal_state(13) == 1, "duck and cow ready before sheep")
-	s.tick(8.0)
+	s.tick(GameState.production_real_seconds(8.0))
 	for target in GameState.LIVESTOCK:
 		var spec: Dictionary = GameState.LIVESTOCK[target]
 		check(s.animal_state(target) == 2 and s.animal_timer(target) == 0.0, "ready " + str(target))
@@ -91,7 +91,7 @@ func test_all_species() -> void:
 	for target in GameState.LIVESTOCK:
 		s.perform_action(target)
 	s.perform_action(7)
-	s.tick(14.0)
+	s.tick(GameState.production_real_seconds(14.0))
 	for target in GameState.LIVESTOCK:
 		var spec: Dictionary = GameState.LIVESTOCK[target]
 		s.perform_action(target)
@@ -125,7 +125,7 @@ func test_atomicity() -> void:
 	s.perform_action(19)
 	check(s.snapshot() == before and not s.animal_owned(19) and s.animal_state(-1) == -1 and s.animal_timer(19) == 0.0, "invalid target defense")
 	s.perform_action(12)
-	s.tick(4.0)
+	s.tick(GameState.production_real_seconds(4.0))
 	s.add_item("egg", GameState.MAX_ITEM_COUNT - 1)
 	before = s.snapshot()
 	s.perform_action(12)
@@ -145,7 +145,7 @@ func test_atomicity() -> void:
 	var full := GameState.new()
 	full.add_item("feed", 1)
 	full.perform_action(12)
-	full.tick(4.0)
+	full.tick(GameState.production_real_seconds(4.0))
 	for i in range(GameState.MAX_ITEM_TYPES - 3):
 		full.add_item("item_%d" % i, 1)
 	before = full.snapshot()
@@ -167,7 +167,7 @@ func test_migrations_and_validation() -> void:
 	source.perform_action(12)
 	source.perform_action(13)
 	source.perform_action(7)
-	source.tick(4.0)
+	source.tick(GameState.production_real_seconds(4.0))
 	var current := source.snapshot()
 	var v3 := current.duplicate(true)
 	v3.schema_version = 3

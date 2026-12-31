@@ -80,7 +80,7 @@ func _run() -> void:
 		_press(world, KEY_E, true)
 		if stock != state.item_count("feed"):
 			failures.append("repeat consumed feed at animal %d" % target)
-	state.tick(30.0)
+	state.tick(state.production_real_seconds(30.0))
 	for target in [12,13,14,15,16,17,18,32,33]:
 		if not reachable.has(target):
 			continue

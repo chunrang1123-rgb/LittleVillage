@@ -2,6 +2,7 @@ extends Node2D
 ## Farm presentation and input. Authoritative single-player simulation lives in GameState.
 ## All art is original, drawn with pixel-aligned primitives.
 
+const SeasonalLight = preload("res://scripts/seasonal_light.gd")
 const Toolbelt = preload("res://scripts/toolbelt.gd")
 const ToolbeltView = preload("res://scripts/toolbelt_view.gd")
 const ImpactFX = preload("res://scripts/impact_fx.gd")
@@ -175,7 +176,7 @@ func _return_home_after_sleep() -> void:
 	walking = false
 	camera.position = player.round()
 	camera.reset_smoothing()
-	_notify("새벽 4시 · 자동 취침 후 집에서 오전 6시에 일어났습니다.")
+	_notify("새벽 2시 · 자동 취침 후 집에서 오전 6시에 일어났습니다.")
 	queue_redraw()
 
 func _take_rest() -> void:
@@ -590,7 +591,7 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.1")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.2")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
@@ -672,7 +673,7 @@ func _make_title(root: Control) -> void:
 		else:
 			button.pressed.connect(_start_from_title.bind(i == 1))
 		title_screen.add_child(button)
-	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.1")
+	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.2")
 	title_notice.size.x = 350
 	title_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_screen.hide()
@@ -710,7 +711,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 205), 12, Color("#bde3b3"), "임업: 묘목 심기 → 성장 → 벌목하여 목재 획득")
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
-	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 04:00 자동 취침")
+	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
 	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I / Esc 닫기 · J 농장 수첩 · 안내 중 시간 정지")
 	guide_panel.hide()
 
@@ -749,7 +750,13 @@ func _stock(id: String) -> String:
 	return _quantity(state.item_count(id))
 
 func _update_hud() -> void:
-	hud_clock.text = "%s %d일  |  %s  |  %s" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day(), FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text()]
+	var term_name := SeasonalLight.term(state.day)
+	var date_text := "%d년 %s %d일" % [floori(float(state.day - 1) / GameState.DAYS_PER_YEAR) + 1, FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()]
+	if not term_name.is_empty():
+		date_text += " · " + term_name
+	hud_clock.text = "%s  |  %s  |  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text()]
+	var sun := SeasonalLight.sun_times(state.day)
+	hud_tip.text = "WASD 이동 · E 작업 · R 도구 · C 휴식 · J 수첩  |  일출 %s · 일몰 %s" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "보유금 %s원  파종: %s ×%s  사료 %s  퇴비 %s  묘목 %s  목재 %s" % [_quantity(state.coins), crop.label, _stock(crop.seed), _stock("feed"), _stock("compost"), _stock("sapling"), _stock("wood")]
 	hud_materials.text = ""
@@ -766,7 +773,7 @@ func _update_hud() -> void:
 		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
-	hud_message.text = message if message_time > 0.0 else "06:00 기상 · 새벽 04:00 자동 취침 · C 휴식 · J 보관함에서 음식 먹기"
+	hud_message.text = message if message_time > 0.0 else "06:00 기상 · 새벽 02:00 자동 취침 · C 휴식 · J 보관함에서 음식 먹기"
 
 func _world_hint(target: int) -> String:
 	if target >= 34 and target <= 37: return "E: %s 이야기 읽기" % GUARDIAN_NAMES[target - 34]
@@ -781,7 +788,7 @@ func _world_hint(target: int) -> String:
 	if target in [8, 9]:
 		match state.tree_states[target - 8]:
 			GameState.TreeState.EMPTY: return "E: 묘목 심기"
-			GameState.TreeState.GROWING: return "나무 성장 중 · %d초" % ceili(state.tree_timers[target - 8])
+			GameState.TreeState.GROWING: return "나무 성장 중 · %d초" % ceili(GameState.production_real_seconds(state.tree_timers[target - 8]))
 			GameState.TreeState.MATURE: return "E: 목재와 묘목 수확"
 	if target == 7 or target in RANCH_TARGETS:
 		var label: String = FarmBook.ANIMALS.get(target, "가축")
@@ -789,7 +796,7 @@ func _world_hint(target: int) -> String:
 		if not state.animal_owned(target): return "E: %s 우리 건설 · 목재 %d개" % [label, info.wood]
 		match state.animal_state(target):
 			GameState.CowState.HUNGRY: return "E: %s 먹이 주기 · 사료 %d개" % [label, info.feed]
-			GameState.CowState.PROCESSING: return "%s 휴식 중 · %d초" % [label, ceili(state.animal_timer(target))]
+			GameState.CowState.PROCESSING: return "%s 휴식 중 · %d초" % [label, ceili(GameState.production_real_seconds(state.animal_timer(target)))]
 			GameState.CowState.READY: return "E: %s 생산품 수집" % label
 	return "서쪽: 경작지 · 북쪽: 광산 · 동쪽: 목장 · J: 수첩"
 
@@ -861,12 +868,12 @@ func _draw_sleep_spot() -> void:
 		_at(SLEEP, x, -2, 2, 4, "#9b794f")
 
 func _draw_atmosphere() -> void:
-	var hour := float(state.minute_of_day) / 60.0
-	var darkness := clampf((6.0 - hour) / 4.0, 0.0, 1.0) if hour < 6.0 else clampf((hour - 18.0) / 4.0, 0.0, 1.0)
+	var darkness := SeasonalLight.darkness(state.day, state.minute_of_day)
+	var twilight := SeasonalLight.twilight(state.day, state.minute_of_day)
+	if twilight > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, MAP), Color(1.0, 0.69, 0.30, twilight * 0.10))
 	if darkness > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, MAP), Color(0.13, 0.22, 0.42, darkness * 0.25))
-	elif hour < 8.0 or hour > 16.0:
-		draw_rect(Rect2(Vector2.ZERO, MAP), Color(1.0, 0.69, 0.30, 0.055))
+		draw_rect(Rect2(Vector2.ZERO, MAP), Color(0.13, 0.22, 0.42, darkness * 0.34))
 	var weather: String = state.weather_name()
 	if weather == "Clear":
 		return

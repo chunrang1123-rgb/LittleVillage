@@ -288,7 +288,7 @@ func _whole(value: Variant, maximum: int) -> bool:
 
 func restore(data: Dictionary) -> bool:
 	# JSON integers can decode as floats. Only claimable cells have valid IDs.
-	if data.size() != 2 or not _whole(data.get("day"), 1_000_000) or not (data.get("exhausted") is Array):
+	if data.size() != 2 or not _whole(data.get("day"), 4_000_000) or not (data.get("exhausted") is Array):
 		return false
 	var claims: Array = data.exhausted
 	if claims.size() > AREA * MAPS.size() or (data.day == 0 and not claims.is_empty()):

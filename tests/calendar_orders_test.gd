@@ -31,25 +31,25 @@ func test_calendar_and_rain() -> void:
 		["Snow", "Clear", "Snow", "Wind", "Snow", "Clear", "Snow"]
 	]
 	var seasons := ["Spring", "Summer", "Autumn", "Winter"]
-	for d in range(1, 57):
+	for d in range(1, 225):
 		s.day = d
-		var expected_season := floori(float((d - 1) % 28) / 7.0)
-		var expected_day := (d - 1) % 7 + 1
-		check(s.season_name() == seasons[expected_season] and s.season_day() == expected_day and s.weather_name() == weather_patterns[expected_season][expected_day - 1], "day %d deterministic calendar" % d)
+		var expected_season := floori(float((d - 1) % 112) / 28.0)
+		var expected_day := (d - 1) % 28 + 1
+		check(s.season_name() == seasons[expected_season] and s.season_day() == expected_day and s.weather_name() == weather_patterns[expected_season][(expected_day - 1) % 7], "day %d deterministic calendar" % d)
 	s.day = 1
 	s.minute_of_day = 1400
 	s.perform_action(0)
 	s.perform_action(1)
 	s.perform_action(1)
 	check(s.crop_states[0] == GameState.CropState.PLANTED and s.crop_states[1] == GameState.CropState.WATERED, "clear weather needs water")
-	s.tick(5.0)
+	s.tick(GameState.production_real_seconds(5.0))
 	check(s.day == 1 and s.minute_of_day == 10 and s.weather_name() == "Clear", "midnight remains prior lifestyle day")
-	s.tick(23.0)
-	check(s.day == 2 and s.minute_of_day == 360 and s.weather_name() == "Rain" and s.auto_sleep_serial == 1, "04:00 forced sleep reaches rainy morning")
+	s.tick(110.0)
+	check(s.day == 2 and s.minute_of_day == 360 and s.weather_name() == "Rain" and s.auto_sleep_serial == 1, "02:00 forced sleep reaches rainy morning")
 	check(s.crop_states[1] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[1],GameState.GROW_SECONDS-40.0) and s.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[0], GameState.GROW_SECONDS), "existing production advances, rain-watered crop gets full timer")
 	s.perform_action(2)
 	check(s.crop_states[2] == GameState.CropState.WATERED and is_equal_approx(s.crop_timers[2], GameState.GROW_SECONDS), "rainy planting auto-waters")
-	s.tick(1.0)
+	s.tick(GameState.production_real_seconds(1.0))
 	check(is_equal_approx(s.crop_timers[0], GameState.GROW_SECONDS-1.0) and is_equal_approx(s.crop_timers[2], GameState.GROW_SECONDS-1.0), "subsequent growth progresses")
 	var restored := GameState.new()
 	check(restored.restore(JSON.parse_string(JSON.stringify(s.snapshot()))), "calendar roundtrip")
@@ -64,7 +64,7 @@ func test_sleep() -> void:
 	s.add_item("feed", 2)
 	s.perform_action(7)
 	s.perform_action(12)
-	s.tick(0.05)
+	s.tick(GameState.production_real_seconds(0.05))
 	var inventory_before: Dictionary = s.snapshot().inventory
 	s.sleep_until_morning()
 	check(s.day == 2 and s.minute_of_day == 360 and s.snapshot().clock_fraction == 0.0 and s.time_text() == "D2 06:00", "sleep advances to exact next morning")
@@ -86,7 +86,7 @@ func harvest_plot(s, i: int) -> void:
 	s.perform_action(i)
 
 func test_special_harvests() -> void:
-	var days := [2, 9, 15, 23]
+	var days := [2, 30, 57, 86]
 	var ids := ["rainroot", "sunfruit", "amber_carrot", "frost_carrot"]
 	var prices := [420, 440, 470, 500]
 	for i in range(days.size()):
@@ -99,7 +99,7 @@ func test_special_harvests() -> void:
 		s.perform_action(5)
 		check(s.coins == GameState.START_COINS + GameState.CROP_PRICE + prices[i] and s.item_count(ids[i]) == 0 and s.carrots == 0, "special sale price: " + ids[i])
 		check(GameState.SPECIAL_CROPS[ids[i]] == prices[i], "special catalog price: " + ids[i])
-	for d in [1, 4, 10, 16, 22]:
+	for d in [1, 4, 31, 58, 85]:
 		var s := GameState.new()
 		s.day = d
 		harvest_plot(s, 0)
@@ -184,7 +184,7 @@ func test_schema() -> void:
 	s.perform_action(13)
 	s.add_item("feed", 1)
 	s.perform_action(13)
-	s.tick(1.0)
+	s.tick(GameState.production_real_seconds(1.0))
 	var current := s.snapshot()
 	check(current.schema_version == GameState.SCHEMA_VERSION and current.completed_orders == [2], "current completion payload")
 	var copy := s.snapshot()

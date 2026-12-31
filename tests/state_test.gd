@@ -11,11 +11,11 @@ func _initialize() -> void:
 	for i in range(4):
 		state.perform_action(i)
 	check(state.seeds == 0, "all four seeds planted")
-	state.tick(20.0)
+	state.tick(GameState.production_real_seconds(20.0))
 	check(state.crop_states[0] == GameState.CropState.PLANTED, "dry crops do not grow")
 	for i in range(4):
 		state.perform_action(i)
-	state.tick(2.5)
+	state.tick(GameState.production_real_seconds(2.5))
 	check(state.crop_states[0] == GameState.CropState.WATERED and is_equal_approx(state.crop_timers[0], GameState.GROW_SECONDS - 2.5), "watering and growth")
 	state.perform_action(0)
 	check(state.carrots == 0, "premature harvest denied")
@@ -32,7 +32,7 @@ func _initialize() -> void:
 	var detached := restored.snapshot()
 	detached["crop_states"][0] = GameState.CropState.RIPE
 	check(restored.crop_states[0] == GameState.CropState.WATERED, "detached snapshot")
-	restored.tick(GameState.GROW_SECONDS - 2.5)
+	restored.tick(GameState.production_real_seconds(GameState.GROW_SECONDS - 2.5))
 	for i in range(4):
 		restored.perform_action(i)
 		restored.perform_action(i)
@@ -53,9 +53,9 @@ func _initialize() -> void:
 	check(restored.coins == GameState.MAX_COINS and restored.carrots == 1, "sale overflow rejected")
 	restored.day = 1
 	restored.minute_of_day = 1439
-	restored.tick(0.1)
+	restored.tick(GameState.production_real_seconds(0.1))
 	check(restored.day == 1 and restored.minute_of_day == 0, "midnight rollover")
-	restored.tick(-100.0)
+	restored.tick(GameState.production_real_seconds(-100.0))
 	check(restored.day == 1 and restored.minute_of_day == 0, "negative tick ignored")
 	if failures == 0:
 		print("STATE TEST PASS: inventory, four plots, clock rollover, JSON round-trip, atomic rejection, capped sale.")

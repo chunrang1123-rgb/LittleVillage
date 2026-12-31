@@ -283,7 +283,7 @@ func _overview() -> void:
 	_row("파종할 씨앗: %s" % selected.label, "보유 %d개 · %s" % [_state.item_count(selected.seed), "파종 가능" if _state.can_plant(_state.selected_crop) else "현재 계절 파종 불가"], "씨앗 고르기", _show_page.bind(7))
 	_section("하루의 기운")
 	_vitals_card()
-	_paragraph("06:00 기상 · 다음 날 04:00 자동 취침. 작업에는 기력, 전투·함정에는 체력, 기술에는 마나가 필요합니다. C로 쉬거나 보관함의 음식을 먹어 회복하세요.")
+	_paragraph("06:00 기상 · 다음 날 02:00 자동 취침. 작업에는 기력, 전투·함정에는 체력, 기술에는 마나가 필요합니다. C로 쉬거나 보관함의 음식을 먹어 회복하세요.")
 	_section("전문가 성장 · %s" % _state.progress.rank_name())
 	_paragraph("수확, 축산품 채취, 벌목, 채굴 등 실제 생산을 통해 경험치를 쌓습니다. 성장할수록 생산 효율이 향상됩니다.")
 	for skill in SKILLS:
@@ -464,14 +464,14 @@ func _animal_card(target: int) -> void:
 		details = "우유 · 사료 1개 · 기본 6초"
 	else:
 		var spec: Dictionary = GameState.LIVESTOCK[target]
-		details = "%s · 사료 %d개 · %d초" % [_item_name(spec.product), spec.feed, int(spec.seconds)]
+		details = "%s · 사료 %d개 · %d초" % [_item_name(spec.product), spec.feed, ceili(GameState.production_real_seconds(float(spec.seconds)))]
 	if not _state.animal_owned(target):
 		status = "우리 미건설"
 		details += " · 필요 목재 %d" % int(GameState.LIVESTOCK[target].wood)
 	else:
 		match state_value:
 			GameState.CowState.HUNGRY: status = "먹이 필요"
-			GameState.CowState.PROCESSING: status = "%d초 남음" % ceili(_state.animal_timer(target))
+			GameState.CowState.PROCESSING: status = "%d초 남음" % ceili(GameState.production_real_seconds(_state.animal_timer(target)))
 			GameState.CowState.READY: status = "수확 가능"
 	_row(name, details, status)
 
@@ -534,7 +534,7 @@ func _help() -> void:
 	_row("배경음악", "M 키로 언제든 음악을 켜거나 끌 수 있습니다.", "끄기" if _music_enabled else "켜기", func(): music_toggle_requested.emit())
 	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · 1~0 도구 선택 · R / 좌클릭 도구 사용 · Tab 도구 세트 전환 · B 배치 · 휠 확대·축소.")
 	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · I 안내 · J 수첩 · Esc 일시 정지 · K 저장 · L 불러오기 · M 음악. 집 앞 휴식 지점에서 잠을 자고 다음 날 06:00에 일어납니다.")
-	_paragraph("매일 04:00에는 자동으로 집에서 잠을 잡니다. 밭 갈기·벌목·채굴은 기력을, 전투·함정은 체력을, 기술은 마나를 소모합니다. 집 근처에서 C로 쉬면 기력·체력·마나가 조금 회복되고, 밖에서 쉬면 기력이 회복됩니다. 음식은 보관함에서 먹을 수 있어요.\n계절은 시험용 7일 단위이며 성장 일수와 금액은 게임 내 밸런스입니다.")
+	_paragraph("매일 02:00에는 자동으로 집에서 잠을 잡니다. 밭 갈기·벌목·채굴은 기력을, 전투·함정은 체력을, 기술은 마나를 소모합니다. 집 근처에서 C로 쉬면 기력·체력·마나가 조금 회복되고, 밖에서 쉬면 기력이 회복됩니다. 음식은 보관함에서 먹을 수 있어요.\n한 계절은 28일, 한 해는 112일이며 성장 일수와 금액은 게임 내 밸런스입니다.")
 
 func _confirm_quit() -> void:
 	if not _quit_confirm:
@@ -711,7 +711,7 @@ func _seed_card(id: String) -> void:
 		buy.pressed.connect(_buy_seed.bind(id, amount))
 		bottom.add_child(buy)
 	if not is_shop:
-		var where := "봄마다 들판의 냉이 채집지 2곳에서 하루 한 번씩 채집할 수 있어요." if id == "springbell" else "봄·가을 1·4·7일에 산더덕 채집지에서 하루 한 번 채집할 수 있어요."
+		var where := "봄마다 들판의 냉이 채집지 2곳에서 하루 한 번씩 채집할 수 있어요." if id == "springbell" else "봄·가을 매주 1·4·7일에 산더덕 채집지에서 하루 한 번 채집할 수 있어요."
 		var hint := _label(where, 10, MUTED)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lines.add_child(hint)

@@ -9,7 +9,7 @@ func _initialize() -> void:
 		s.sleep_until_morning()
 		s.perform_action(8)
 		s.perform_action(9)
-		s.tick(10.0)
+		s.tick(GameState.production_real_seconds(10.0))
 		s.perform_action(8)
 		s.perform_action(9)
 	check(s.item_count("wood") == 20, "renewable forestry yields all facility materials")
@@ -27,14 +27,14 @@ func _initialize() -> void:
 		s.perform_action(i)
 		if s.crop_states[i] == GameState.CropState.PLANTED:
 			s.perform_action(i)
-	s.tick(GameState.GROW_SECONDS)
+	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	for i in range(4):
 		s.perform_action(i)
 		s.perform_action(6)
 	s.perform_action(4)
 	s.perform_action(0)
 	s.perform_action(0)
-	s.tick(GameState.GROW_SECONDS)
+	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	s.perform_action(0)
 	s.perform_action(6)
 	check(s.item_count("feed") == 10 and s.coins == GameState.START_COINS-GameState.SEED_PRICE, "feed all 8 species within starter budget")
@@ -44,7 +44,7 @@ func _initialize() -> void:
 		s.perform_action(target)
 		check(s.animal_state(target) == GameState.CowState.PROCESSING, "animal was fed: %d" % target)
 	check(s.item_count("feed") == 0, "all feed consumed exactly")
-	s.tick(14.0)
+	s.tick(GameState.production_real_seconds(14.0))
 	s.perform_action(7)
 	for target in range(12, 19):
 		s.perform_action(target)
@@ -58,7 +58,7 @@ func _initialize() -> void:
 	s.perform_action(0)
 	s.fertilize_plot(0)
 	s.perform_action(0)
-	s.tick(GameState.GROW_SECONDS)
+	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	s.perform_action(0)
 	check(s.carrots == 2, "continued renewable farm production")
 	if failures == 0:

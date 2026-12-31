@@ -21,7 +21,7 @@ func check(condition: bool, label: String) -> void:
 		printerr("FAIL: ", label)
 
 func test_catalog() -> void:
-	var seasons_day := {"Spring":1, "Summer":8, "Autumn":15, "Winter":22}
+	var seasons_day := {"Spring":1, "Summer":29, "Autumn":57, "Winter":85}
 	check(GameState.CROPS.size() == 9 and GameState.PLOT_COUNT == 12, "catalog and field size")
 	for raw_id in GameState.CROPS:
 		var id: String = raw_id
@@ -57,7 +57,7 @@ func test_catalog() -> void:
 		check(is_equal_approx(state.crop_timers[4], float(spec.grow_seconds)), "species-specific timer " + id)
 		# The selected seed type cannot transform growing plants.
 		state.select_crop("carrot")
-		state.tick(10.0)
+		state.tick(GameState.production_real_seconds(10.0))
 		check(is_equal_approx(state.crop_growth_ratio(4), 10.0/float(spec.grow_seconds)), "growth ratio at L1 " + id)
 		for _i in range(int(spec.grow_days)):
 			state.sleep_until_morning()
@@ -92,7 +92,7 @@ func test_mixed_plots() -> void:
 		state.use_tool("water", target)
 	check(state.seeds == 0 and state.crop_ids.count("carrot") == 12, "all 12 plots planted")
 	check(GameState.plot_index(4) == -1 and GameState.plot_index(19) == -1 and GameState.plot_index(20) == -1 and GameState.plot_index(29) == -1 and GameState.plot_target(12) == -1, "nonplot target mapping")
-	state.tick(GameState.GROW_SECONDS)
+	state.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	for index in range(GameState.PLOT_COUNT):
 		state.use_tool("sickle", GameState.plot_target(index))
 	check(state.carrots == 12 and state.progress.xp("farm") == 12 and state.crop_ids.count("") == 12, "all 12 plots harvested")
@@ -116,14 +116,14 @@ func test_mixed_plots() -> void:
 	mixed.skill_harvest(21, true)
 	check(mixed.item_count("moonroot") == 3 and mixed.item_count("rainroot") == 1 and mixed.progress.xp("farm") == 2, "fertilization and skill stack on new crop; special drops carrot only")
 	var crossing := GameState.new()
-	crossing.day = 7
+	crossing.day = 28
 	crossing.minute_of_day = 1439
 	crossing.add_item("springbell_seed", 1)
 	crossing.select_crop("springbell")
 	crossing.use_tool("hoe",28)
 	crossing.use_tool("seed", 28)
 	crossing.use_tool("water", 28)
-	crossing.tick(GameState.GROW_SECONDS)
+	crossing.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	check(crossing.season_name() == "Summer" and not crossing.can_plant("springbell") and crossing.harvest_ready(28), "season transition retains previously planted crop")
 	crossing.use_tool("sickle", 28)
 	check(crossing.item_count("springbell") == 1, "harvest across seasons")
@@ -138,13 +138,13 @@ func test_professions() -> void:
 			s.use_tool("water", 21)
 		if i == 20:
 			check(is_equal_approx(s.crop_timers[4], GameState.GROW_SECONDS*0.85), "farm level 2 speeds new crop")
-		s.tick(GameState.GROW_SECONDS)
+		s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 		s.use_tool("sickle", 21)
 	check(s.progress.level("farm") == 3 and s.carrots == 60, "60 genuine harvests reach level 3")
 	s.use_tool("seed", 21)
 	if s.crop_states[4] == GameState.CropState.PLANTED:
 		s.use_tool("water", 21)
-	s.tick(GameState.GROW_SECONDS)
+	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	s.use_tool("sickle", 21)
 	check(s.carrots == 62 and s.progress.xp("farm") == 61, "+1 farm yield after mastery")
 	# Demonstrate mastery bonuses in all production sectors at level 3.
@@ -155,7 +155,7 @@ func test_professions() -> void:
 	s.use_tool("feed", 12)
 	s.use_tool("sapling", 8)
 	check(is_equal_approx(s.cow_timer, GameState.COW_SECONDS * 0.85) and is_equal_approx(s.animal_timer(12), 3.4) and is_equal_approx(s.tree_timers[0], 8.5), "ranch/forest production time buff")
-	s.tick(10.0)
+	s.tick(GameState.production_real_seconds(10.0))
 	s.use_tool("collect", 7)
 	s.skill_harvest(12, true)
 	s.use_tool("axe", 8)
@@ -169,7 +169,7 @@ func test_professions() -> void:
 	s.use_tool("seed", 21)
 	if s.crop_states[4] == GameState.CropState.PLANTED:
 		s.use_tool("water", 21)
-	s.tick(GameState.GROW_SECONDS)
+	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	s.add_item("carrot", GameState.MAX_ITEM_COUNT - s.carrots)
 	snapshot = s.snapshot()
 	s.use_tool("sickle", 21)
@@ -179,7 +179,7 @@ func test_schema() -> void:
 	var s := GameState.new()
 	s.use_tool("seed", 0)
 	s.use_tool("water", 0)
-	s.tick(1.5)
+	s.tick(GameState.production_real_seconds(1.5))
 	var v5 := s.snapshot()
 	for field in ["progress", "crop_ids", "selected_crop", "seasonal_claims","vitals","tilled","forage_claims"]:
 		v5.erase(field)
@@ -203,7 +203,7 @@ func test_schema() -> void:
 	migrated.use_tool("seed", 28)
 	migrated.use_tool("water", 28)
 	migrated.progress.record("farm", 21)
-	migrated.tick(0.5)
+	migrated.tick(GameState.production_real_seconds(0.5))
 	var saved := migrated.snapshot()
 	check(SaveStore.save_game(migrated, Vector2(1,2), path).is_empty() and FileAccess.file_exists(path + ".bak"), "v5 rotation to v6")
 	var loaded := GameState.new()

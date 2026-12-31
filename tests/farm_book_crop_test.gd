@@ -137,7 +137,7 @@ func _run() -> void:
 	check(_contains(content, "기력  %d / %d" % [state.vitals.stamina, Vitals.MAX_STAMINA]), "stamina shown")
 	check(_contains(content, "체력  %d / %d" % [state.vitals.health, Vitals.MAX_HEALTH]), "health shown")
 	check(_contains(content, "마나  %d / %d" % [state.vitals.mana, Vitals.MAX_MANA]), "mana shown")
-	check(_contains(content, "06:00 기상") and _contains(content, "04:00 자동 취침"), "daily rhythm shown")
+	check(_contains(content, "06:00 기상") and _contains(content, "02:00 자동 취침"), "daily rhythm shown")
 	check(_contains(content, "탐험  Lv.4"), "explore mastery reflected")
 	check(_contains(content, "광물 +1 · 기본 공격력 +2"), "explore bonuses displayed")
 	check(_contains(content, "추가 수확 +1 · 준비 시간 85%"), "farm bonuses displayed")
