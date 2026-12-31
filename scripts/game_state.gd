@@ -12,7 +12,12 @@ const MILK_PRICE := 270
 const WOOD_PRICE := 100
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 8
+const SCHEMA_VERSION := 9
+const CALENDAR_SCHEMA_VERSION := 8
+const Kitchen = preload("res://scripts/seasonal_kitchen.gd")
+const StreamFishing = preload("res://scripts/stream_fishing.gd")
+var kitchen := Kitchen.new()
+var fishing := StreamFishing.new()
 const VITALS_SCHEMA_VERSION := 7
 const CROP_SCHEMA_VERSION := 6
 const MINE_SCHEMA_VERSION := 5
@@ -559,6 +564,8 @@ func sale_prices() -> Dictionary:
 		prices[id] = SPECIAL_CROPS[id]
 	for spec in LIVESTOCK.values():
 		prices[spec.product] = int(spec.price)
+	for id in StreamFishing.FISH:
+		prices[id] = StreamFishing.FISH[id].price
 	return prices
 
 func sell_goods(request: Dictionary) -> String:
@@ -891,10 +898,33 @@ func rest_outside() -> String:
 	vitals.recover(10, 0, 0)
 	return "야외에서 한 시간 휴식 · 스태미너 +10 (최대치 적용)"
 
+func food_catalog() -> Dictionary:
+	var catalog := FOODS.duplicate(true)
+	for id in Kitchen.RECIPES:
+		catalog[id] = Kitchen.RECIPES[id]
+	return catalog
+
+func cook_meal(id: String) -> String:
+	if not Kitchen.RECIPES.has(id):
+		return "알 수 없는 요리입니다."
+	if not Kitchen.can_cook(id, day, _inventory):
+		return "요리할 재료가 부족하거나 제철이 아닙니다."
+	if not _exchange(Kitchen.RECIPES[id].needs, {id:1}):
+		return "요리를 보관할 공간이 없습니다."
+	kitchen.mark_cooked(id)
+	return "%s 완성!" % Kitchen.RECIPES[id].label
+
+func can_cook_meal(id: String) -> bool:
+	return Kitchen.can_cook(id, day, _inventory)
+
+func meal_recommendation() -> String:
+	return kitchen.take_recommendation(day, _inventory)
+
 func eat_food(id: String) -> String:
-	if not FOODS.has(id):
+	var catalog := food_catalog()
+	if not catalog.has(id):
 		return "먹을 수 없는 물품입니다."
-	var food: Dictionary = FOODS[id]
+	var food: Dictionary = catalog[id]
 	if item_count(id) < 1:
 		return "보유한 음식이 없습니다."
 	if (food.stamina <= 0 or vitals.stamina >= Vitals.MAX_STAMINA) and (food.health <= 0 or vitals.health >= Vitals.MAX_HEALTH) and (food.mana <= 0 or vitals.mana >= Vitals.MAX_MANA):
@@ -938,6 +968,8 @@ func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"kitchen": kitchen.snapshot(),
+		"fishing": fishing.snapshot(),
 		"vitals": vitals.snapshot(),
 		"tilled": tilled.duplicate(),
 		"forage_claims":{"day":_forage_day,"sites":_forage_claimed.duplicate()},
@@ -991,8 +1023,15 @@ func restore(data: Dictionary) -> bool:
 			return false
 	if not _whole_in_range(data["coins"], 0, MAX_COINS):
 		return false
-	var current_schema := _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION)
+	var current_schema := _whole_in_range(data.get("schema_version"), CALENDAR_SCHEMA_VERSION, SCHEMA_VERSION)
 	if not _whole_in_range(data["day"], 1, MAX_DAY if current_schema else LEGACY_MAX_DAY):
+		return false
+	var next_kitchen := Kitchen.new()
+	var next_fishing := StreamFishing.new()
+	if _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION):
+		if not next_kitchen.restore(data.get("kitchen"), int(data.day)) or not next_fishing.restore(data.get("fishing"), int(data.day)):
+			return false
+	elif data.has("kitchen") or data.has("fishing"):
 		return false
 	if not _whole_in_range(data["minute_of_day"], 0, MINUTES_PER_DAY - 1):
 		return false
@@ -1261,6 +1300,8 @@ func restore(data: Dictionary) -> bool:
 				if (animal_status == CowState.PROCESSING and timer <= 0.0) or (animal_status != CowState.PROCESSING and timer != 0.0):
 					return false
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
+	kitchen = next_kitchen
+	fishing = next_fishing
 	mine = next_mine
 	progress = next_progress
 	vitals = next_vitals

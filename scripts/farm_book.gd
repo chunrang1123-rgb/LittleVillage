@@ -36,7 +36,7 @@ const POULTRY := [12, 15, 32, 33]
 const ORDER_NAMES := ["마을 채소 꾸러미", "정겨운 아침 식탁", "목재 배달", "마을 텃밭 지원", "초원의 장터", "호숫가 장터", "산자락 장터", "우리 마을 축제"]
 const WEATHER := {"Clear":"맑음","Rain":"비","Wind":"바람","Snow":"눈","Cloudy":"흐림"}
 const SEASONS := {"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}
-const TABS := ["농장 수첩", "보관함", "가축", "마을 주문", "설정", "판매소", "공방", "씨앗"]
+const TABS := ["농장", "보관함", "가축", "주문", "설정", "판매소", "공방", "씨앗", "요리"]
 const SKILLS := ["farm", "ranch", "forest", "explore"]
 
 var _state
@@ -44,6 +44,7 @@ var _page := 0
 var _music_enabled := true
 var _market_allowed := false
 var _seed_shop_allowed := false
+var _kitchen_allowed := false
 var _bulk_confirm := false
 var _quit_confirm := false
 var _content: VBoxContainer
@@ -94,7 +95,7 @@ func _ready() -> void:
 	tabs.add_theme_constant_override("separation", 3)
 	frame.add_child(tabs)
 	for i in range(TABS.size()):
-		var tab := _button(TABS[i], Vector2(65, 29))
+		var tab := _button(TABS[i], Vector2(56, 29))
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_show_page.bind(i))
@@ -179,6 +180,9 @@ func set_seed_shop_allowed(allowed: bool) -> void:
 	if visible and _page == 7:
 		_show_page(7)
 
+func set_kitchen_allowed(allowed: bool) -> void:
+	_kitchen_allowed = allowed
+
 func set_music_enabled(enabled: bool) -> void:
 	_music_enabled = enabled
 	if visible and _page == 4:
@@ -212,6 +216,7 @@ func _show_page(index: int) -> void:
 		5: _market()
 		6: _workshop()
 		7: _seed_catalog()
+		8: _kitchen()
 	_scroll.scroll_vertical = 0
 
 func _section(value: String) -> void:
@@ -232,6 +237,10 @@ func _item_name(id: String) -> String:
 			return str(crop.label)
 		if id == crop.seed:
 			return "%s 씨앗" % crop.label
+	if GameState.Kitchen.RECIPES.has(id):
+		return str(GameState.Kitchen.RECIPES[id].label)
+	if GameState.StreamFishing.FISH.has(id):
+		return str(GameState.StreamFishing.FISH[id].label)
 	if GameState.FOODS.has(id):
 		return str(GameState.FOODS[id].label)
 	return ITEMS.get(id, id)
@@ -387,8 +396,9 @@ func _inventory() -> void:
 	_section("보관함 · 먹을거리")
 	_vitals_card()
 	_paragraph("음식은 하나씩 먹을 수 있어요. 회복할 수 있는 능력치가 없으면 음식은 소비되지 않습니다.")
-	for id in GameState.FOODS:
-		var food: Dictionary = GameState.FOODS[id]
+	var catalog: Dictionary = _state.food_catalog()
+	for id in catalog:
+		var food: Dictionary = catalog[id]
 		var stock: int = _state.item_count(id)
 		var can_eat: bool = stock > 0 and _food_helpful(food)
 		var action := "먹기" if can_eat else ("회복 불필요" if stock > 0 else "없음")
@@ -406,15 +416,16 @@ func _inventory() -> void:
 	_inventory_group("그 밖의 축산품", ["milk","wool","goat_milk","angora_wool","alpaca_fiber","truffle"])
 	_inventory_group("특수 수확", ["rainroot","sunfruit","amber_carrot","frost_carrot"])
 	_inventory_group("광물", ["copper","iron","quartz","prism"])
+	_inventory_group("계곡 어종", GameState.StreamFishing.FISH.keys())
 
 func _food_helpful(food: Dictionary) -> bool:
 	return (int(food.stamina) > 0 and _state.vitals.stamina < Vitals.MAX_STAMINA) or (int(food.health) > 0 and _state.vitals.health < Vitals.MAX_HEALTH) or (int(food.mana) > 0 and _state.vitals.mana < Vitals.MAX_MANA)
 
 func _eat_food(id: String, generation: int) -> void:
 	# Reject an old detached button after a refresh, close or page switch.
-	if not visible or _page != 1 or generation != _page_generation or not GameState.FOODS.has(id):
+	if not visible or _page != 1 or generation != _page_generation or not _state.food_catalog().has(id):
 		return
-	var food: Dictionary = GameState.FOODS[id]
+	var food: Dictionary = _state.food_catalog()[id]
 	if _state.item_count(id) <= 0 or not _food_helpful(food):
 		return
 	var message: String = _state.eat_food(id)
@@ -745,3 +756,43 @@ func _buy_seed(id: String, amount: SpinBox) -> void:
 	var message := "%s 씨앗 %d개 구매 완료! (-%d원)" % [crop.label, gained, gained * int(crop.seed_price)] if gained > 0 else info
 	set_notice(message)
 	toast_requested.emit(message)
+
+func _kitchen() -> void:
+	_section("제철 밥상 · 요리 수첩")
+	_row("마을의 제철 밥상 소식", "재료가 준비된 날에만 가끔 추천합니다.", "끄기" if _state.kitchen.enabled else "켜기", _toggle_meal_recommendations.bind(_page_generation))
+	if not _state.kitchen.last_recommended.is_empty():
+		var last: Dictionary = GameState.Kitchen.RECIPES[_state.kitchen.last_recommended]
+		_paragraph("최근 소식 · " + last.tip)
+	_paragraph("집 앞에서 수첩을 열면 보유 재료를 사용해 요리할 수 있어요." if not _kitchen_allowed else "집 앞 부엌 · 요리를 먹으면 기력과 체력, 마나가 회복됩니다.")
+	for id in GameState.Kitchen.recipe_ids(_state.day):
+		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]
+		var ingredients := PackedStringArray()
+		for item in recipe.needs:
+			ingredients.append("%s %d/%d" % [_item_name(item),_state.item_count(item),recipe.needs[item]])
+		var details := "%s\n%s · 기력 +%d / 체력 +%d / 마나 +%d" % [recipe.tip, ", ".join(ingredients), recipe.stamina, recipe.health, recipe.mana]
+		_row(recipe.label, details, "요리하기", _cook_one.bind(str(id), _page_generation), _kitchen_allowed and _state.can_cook_meal(id))
+	_section("요리 발견 기록  %d / %d" % [_state.kitchen.discovered().size(), GameState.Kitchen.RECIPES.size()])
+	for id in GameState.Kitchen.RECIPES:
+		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]
+		_row(recipe.label, "", "발견" if id in _state.kitchen.discovered() else "미발견")
+	_section("계곡 어종 도감  %d / %d" % [_state.fishing.discovered().size(), GameState.StreamFishing.FISH.size()])
+	_paragraph("계절과 날씨, 시간에 따라 다른 물고기가 나타납니다.")
+	for id in GameState.StreamFishing.FISH:
+		var fish: Dictionary = GameState.StreamFishing.FISH[id]
+		var seasons := PackedStringArray()
+		for season in fish.seasons:
+			seasons.append(SEASONS.get(season, season))
+		_row(fish.label, "출현 계절: %s · 판매가 %d원" % [", ".join(seasons), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if id in _state.fishing.discovered() else "미발견")
+
+func _cook_one(id: String, generation: int) -> void:
+	if not visible or _page != 8 or generation != _page_generation or not _kitchen_allowed:
+		return
+	var message: String = _state.cook_meal(id)
+	_show_page(8)
+	set_notice(message)
+	toast_requested.emit(message)
+
+func _toggle_meal_recommendations(generation: int) -> void:
+	if visible and _page == 8 and generation == _page_generation:
+		_state.kitchen.enabled = not _state.kitchen.enabled
+		_show_page(8)

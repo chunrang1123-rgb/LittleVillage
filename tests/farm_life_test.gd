@@ -93,6 +93,8 @@ func test_forage_and_migration() -> void:
 	s.use_tool("seed",0)
 	s.use_tool("water",0)
 	var old := s.snapshot()
+	old.erase("kitchen")
+	old.erase("fishing")
 	old.schema_version = 6
 	old.industry.livestock.erase("32")
 	old.industry.livestock.erase("33")
@@ -120,6 +122,8 @@ func test_v7_calendar_migration() -> void:
 		source.add_item(id, source.seasonal_orders()[0].needs[id])
 	source.complete_seasonal_order(0)
 	var prior := source.snapshot()
+	prior.erase("kitchen")
+	prior.erase("fishing")
 	prior.schema_version = 7
 	prior.day = 15
 	prior.minute_of_day = 180 # 03:00 legal in v7, after new 02:00 bedtime.

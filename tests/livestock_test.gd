@@ -170,6 +170,8 @@ func test_migrations_and_validation() -> void:
 	source.tick(GameState.production_real_seconds(4.0))
 	var current := source.snapshot()
 	var v3 := current.duplicate(true)
+	v3.erase("kitchen")
+	v3.erase("fishing")
 	v3.schema_version = 3
 	v3.industry.livestock.erase("32")
 	v3.industry.livestock.erase("33")
@@ -186,6 +188,8 @@ func test_migrations_and_validation() -> void:
 	v3.erase("mine")
 	v3.erase("completed_orders")
 	var v2 := v3.duplicate(true)
+	v2.erase("kitchen")
+	v2.erase("fishing")
 	v2.schema_version = 2
 	v2.industry.erase("livestock")
 	v2.inventory["sapling"] = 1
@@ -198,6 +202,8 @@ func test_migrations_and_validation() -> void:
 	check(migrated.cow_state == source.cow_state and is_equal_approx(migrated.cow_timer, source.cow_timer), "v2 existing cow preserved")
 	check(migrated.snapshot().schema_version == GameState.SCHEMA_VERSION, "migration re-saves current schema")
 	var v1 := v2.duplicate(true)
+	v1.erase("kitchen")
+	v1.erase("fishing")
 	v1.erase("schema_version")
 	v1.erase("industry")
 	v1.inventory.erase("sapling")
@@ -246,6 +252,8 @@ func test_migrations_and_validation() -> void:
 	bad.industry.livestock["13"].erase("timer")
 	reject(migrated, bad, "missing timer")
 	bad = migrated.snapshot()
+	bad.erase("kitchen")
+	bad.erase("fishing")
 	bad.schema_version = 2
 	bad.erase("mine")
 	bad.erase("completed_orders")

@@ -279,13 +279,13 @@ func _move(direction: Vector2i) -> void:
 func _quick_food() -> void:
 	_held_key = 0
 	var preferred := ["rice_ball", "carrot", "milk"]
-	for food_id in _farm.FOODS:
+	for food_id in _farm.food_catalog():
 		if not preferred.has(food_id):
 			preferred.append(food_id)
 	for id in preferred:
 		if _farm.item_count(id) <= 0:
 			continue
-		var food: Dictionary = _farm.FOODS[id]
+		var food: Dictionary = _farm.food_catalog()[id]
 		var v = _farm.vitals
 		if (v.stamina < Vitals.MAX_STAMINA and int(food.stamina) > 0) or (v.health < Vitals.MAX_HEALTH and int(food.health) > 0) or (v.mana < Vitals.MAX_MANA and int(food.mana) > 0):
 			_mine.message = _farm.eat_food(id)
@@ -327,7 +327,7 @@ func _fight(action: String) -> void:
 	if action == "heal":
 		var food: String = _mine.healing_food(_farm)
 		if not food.is_empty():
-			heal_amount = mini(Vitals.MAX_HEALTH - hp, int(_farm.FOODS[food].health))
+			heal_amount = mini(Vitals.MAX_HEALTH - hp, int(_farm.food_catalog()[food].health))
 	_mine.battle(_farm, action)
 	if not _mine.fighting:
 		_reset_fx()

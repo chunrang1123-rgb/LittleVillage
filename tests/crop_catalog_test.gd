@@ -183,6 +183,8 @@ func test_schema() -> void:
 	var v5 := s.snapshot()
 	for field in ["progress", "crop_ids", "selected_crop", "seasonal_claims","vitals","tilled","forage_claims"]:
 		v5.erase(field)
+	v5.erase("kitchen")
+	v5.erase("fishing")
 	v5.schema_version = 5
 	v5.industry.livestock.erase("32")
 	v5.industry.livestock.erase("33")

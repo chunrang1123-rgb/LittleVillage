@@ -21,7 +21,7 @@ func _run() -> void:
 	book.save_requested.connect(func(): signal_count += 1)
 	book.load_requested.connect(func(): signal_count += 1)
 	book.quit_requested.connect(func(): quit_count += 1)
-	for page in range(8):
+	for page in range(9):
 		book.open_book(state, page)
 		await process_frame
 		await process_frame
@@ -101,7 +101,7 @@ func _run() -> void:
 		bulk.pressed.emit()
 		check(state.carrots == 0 and state.item_count("wood") == 0, "explicit second press sells rest")
 	if failures == 0:
-		print("BOOK TEST PASS: eight tabs, Korean font/layout metrics, order UI transaction, menu, close signals and guarded selective/bulk sale.")
+		print("BOOK TEST PASS: nine tabs, Korean font/layout metrics, order UI transaction, menu, close signals and guarded selective/bulk sale.")
 		quit(0)
 	else:
 		quit(1)

@@ -42,7 +42,7 @@ const GUARDIAN_POINTS := [Vector2(1400,350), Vector2(45,350), Vector2(740,580), 
 const GUARDIAN_NAMES := ["동쪽 청룡", "서쪽 백호", "남쪽 주작", "북쪽 현무"]
 const GUARDIAN_LORE := ["청룡의 돌 · 산골에 물길을 열고 새싹을 깨운다는 이야기가 전해진다.", "백호의 돌 · 숲을 아끼고 산짐승과 더불어 살라는 뜻을 새겼다.", "주작의 돌 · 따뜻한 불빛 아래 이웃과 수확의 기쁨을 나누었다.", "현무의 돌 · 겨울에도 땅과 샘을 지키며 기다림을 가르친다."]
 const GUARDIAN_COLORS := ["#417f78", "#eee3ce", "#b85746", "#454d5e"]
-const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP, MINE_GATE, WEST_PLOTS[0], WEST_PLOTS[1], WEST_PLOTS[2], WEST_PLOTS[3], WEST_PLOTS[4], WEST_PLOTS[5], WEST_PLOTS[6], WEST_PLOTS[7], FORAGE_POINTS[0], FORAGE_POINTS[1], FORAGE_POINTS[2], POULTRY_PLOTS[0], POULTRY_PLOTS[1], GUARDIAN_POINTS[0], GUARDIAN_POINTS[1], GUARDIAN_POINTS[2], GUARDIAN_POINTS[3]]
+const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, ANIMAL_PLOTS[0], ANIMAL_PLOTS[1], ANIMAL_PLOTS[2], ANIMAL_PLOTS[3], ANIMAL_PLOTS[4], ANIMAL_PLOTS[5], ANIMAL_PLOTS[6], SLEEP, MINE_GATE, WEST_PLOTS[0], WEST_PLOTS[1], WEST_PLOTS[2], WEST_PLOTS[3], WEST_PLOTS[4], WEST_PLOTS[5], WEST_PLOTS[6], WEST_PLOTS[7], FORAGE_POINTS[0], FORAGE_POINTS[1], FORAGE_POINTS[2], POULTRY_PLOTS[0], POULTRY_PLOTS[1], GUARDIAN_POINTS[0], GUARDIAN_POINTS[1], GUARDIAN_POINTS[2], GUARDIAN_POINTS[3], Vector2(742, 398)]
 const HOUSE := Rect2(296, 132, 152, 72)
 const BARN := Rect2(190, 210, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
@@ -52,6 +52,7 @@ const FENCES := [
 	Rect2(196, 309, 5, 69), Rect2(323, 309, 5, 69)
 ]
 const POND := Rect2(650, 250, 184, 126)
+const FISHING_SPOT := Vector2(742, 398)
 const TREES := [Vector2(114, 156), Vector2(192, 240), Vector2(101, 342), Vector2(232, 101), Vector2(582, 123), Vector2(745, 142), Vector2(866, 190), Vector2(865, 440), Vector2(743, 508), Vector2(260, 555), Vector2(306, 530), Vector2(527, 532)]
 var state := GameState.new()
 var toolbelt := Toolbelt.new()
@@ -86,6 +87,7 @@ var hud_tip: Label
 var hud_message: Label
 var message := "작은 마을에 오신 것을 환영합니다. J로 농장 수첩을 열 수 있어요."
 var message_time := 4.0
+var meal_check_timer := 0.0
 
 func _ready() -> void:
 	world_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
@@ -155,6 +157,14 @@ func _physics_process(delta: float) -> void:
 	_advance_clock(delta)
 	ambience_phase = fmod(ambience_phase + delta, 3600.0)
 	message_time = maxf(0.0, message_time - delta)
+	meal_check_timer += delta
+	if meal_check_timer >= 3.0:
+		meal_check_timer = 0.0
+		if message_time == 0.0 and state.minute_of_day >= 420 and state.minute_of_day < 1200:
+			var suggested: String = state.meal_recommendation()
+			if not suggested.is_empty():
+				_notify("마을 소식 · 오늘 %s 어때요?  [J → 요리 수첩]" % GameState.Kitchen.RECIPES[suggested].label)
+				message_time = 12.0
 	camera.position = player.round()
 	impact.advance(delta)
 	camera.offset = impact.shake()
@@ -274,6 +284,7 @@ func _toggle_music() -> void:
 func _open_book(page: int) -> void:
 	book.set_market_allowed(_target() == 5)
 	book.set_seed_shop_allowed(_target() == 4)
+	book.set_kitchen_allowed(_target() == 19)
 	book.open_book(state, page)
 	walking = false
 
@@ -296,6 +307,7 @@ func _book_load(path: String = "") -> void:
 	var ok := _load_game(path)
 	book.set_market_allowed(_target() == 5)
 	book.set_seed_shop_allowed(_target() == 4)
+	book.set_kitchen_allowed(_target() == 19)
 	book.refresh()
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
@@ -498,6 +510,10 @@ func _play_work_effect(target: int, tool: String) -> void:
 
 func _interact() -> void:
 	var target := _target()
+	if target == 38:
+		var result: Dictionary = state.fishing.attempt(state)
+		_notify(result.message)
+		return
 	if target >= 34 and target <= 37:
 		_notify(GUARDIAN_LORE[target - 34])
 		return
@@ -591,7 +607,7 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.2")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.3")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
@@ -624,9 +640,11 @@ func _make_hud() -> void:
 	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
 	hud_action.size.x = 594.0
 	hud_action.clip_text = true
-	hud_message = _label(root, Vector2(23, 329), 10, Color("#bde3b3"), "")
+	hud_message = _label(root, Vector2(23, 325), 10, Color("#bde3b3"), "")
 	hud_message.size.x = 594.0
 	hud_message.clip_text = true
+	hud_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hud_message.size.y = 24.0
 	toolbelt_view = ToolbeltView.new()
 	root.add_child(toolbelt_view)
 	toolbelt_view.setup(toolbelt)
@@ -673,7 +691,7 @@ func _make_title(root: Control) -> void:
 		else:
 			button.pressed.connect(_start_from_title.bind(i == 1))
 		title_screen.add_child(button)
-	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.2")
+	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.3")
 	title_notice.size.x = 350
 	title_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_screen.hide()
@@ -776,12 +794,13 @@ func _update_hud() -> void:
 	hud_message.text = message if message_time > 0.0 else "06:00 기상 · 새벽 02:00 자동 취침 · C 휴식 · J 보관함에서 음식 먹기"
 
 func _world_hint(target: int) -> String:
+	if target == 38: return "E: 계곡물 낚시 · 기력 6 · 오늘 %d/3회 남음" % state.fishing.remaining(state.day)
 	if target >= 34 and target <= 37: return "E: %s 이야기 읽기" % GUARDIAN_NAMES[target - 34]
 	if state.plot_index(target) >= 0: return state.action_hint(target)
 	if target == 4: return "E: 씨앗 상점 · 씨앗 종류와 수량 선택"
 	if target in [29,30,31]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
-	if target == 19: return "E: 취침 · C: 집에서 휴식 · 오전 6시 기상"
+	if target == 19: return "E: 취침 · C: 휴식 · J → 요리: 집에서 조리"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
@@ -813,6 +832,7 @@ func _draw() -> void:
 	_draw_cottage()
 	_draw_sleep_spot()
 	_draw_pond()
+	_draw_fishing_spot()
 	_draw_pasture()
 	_draw_barn()
 	_draw_forestry()
@@ -1409,13 +1429,33 @@ func _draw_cottage() -> void:
 		_at(p,x-1,43-i%2*3,10,3,"#513c36")
 		_at(p,x+2,42-i%2*3,4,2,"#79604b")
 
+func _draw_fishing_spot() -> void:
+	var p := FISHING_SPOT
+	_at(p, -18,-20,36,18,"#6d513d")
+	_at(p, -17,-19,34,15,"#b28b59")
+	for x in range(-14, 16, 7):
+		_at(p, x,-18,1,13,"#795b43")
+	_at(p,-20,-23,4,21,"#584635")
+	_at(p,16,-23,4,21,"#584635")
+	_at(p,-13,-28,2,14,"#695640")
+	_at(p,-13,-29,17,2,"#cebc83")
+	_at(p,3,-29,1,11,"#eee0b4")
+	_at(p,2,-19,3,3,"#ec796e")
+	_station_label(p + Vector2(0, 12), "낚시터")
+
 func _draw_pond() -> void:
 	var p := POND.position
 	_at(p, -4, -4, 192, 134, "#6c9b6e")
 	_at(p, 0, 0, 184, 126, "#9ab675")
 	_at(p, 6, 6, 172, 114, "#5f9cbc")
 	_at(p, 11, 11, 162, 104, "#77b4c8")
-	_at(p, 16, 16, 152, 94, "#85c1cd")
+	_at(p, 16, 16, 152, 94, "#85c1cd" if state.season_name() != "Winter" else "#9abfce")
+	# Original pixel water: slight moving glints, never alter collision.
+	for i in range(8):
+		var glint_x := 19 + posmod(i * 29 + floori(ambience_phase * 5.0), 138)
+		var glint_y := 23 + posmod(i * 17, 78)
+		_at(p, glint_x, glint_y, 5 + (i % 3) * 3, 1, "#deebe1")
+	_at(p, 90, 111, 4, 2, "#d6e6dc")
 	for i in range(12):
 		var x := 16 + ((i * 41) % 142)
 		var y := 20 + ((i * 19) % 86)
@@ -1689,7 +1729,7 @@ func _targets_accessible() -> bool:
 func _run_self_test() -> void:
 	state = GameState.new()
 	var failures := PackedStringArray()
-	if not _targets_accessible() or TARGET_POINTS.size() != 38:
+	if not _targets_accessible() or TARGET_POINTS.size() != 39:
 		failures.append("map target reachability")
 	if not _is_blocked(HOUSE.get_center()) or not _is_blocked(POND.get_center()) or _is_blocked(START_POSITION):
 		failures.append("collision")
@@ -1738,7 +1778,7 @@ func _run_self_test() -> void:
 		if FileAccess.file_exists(path + end):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + end))
 	if failures.is_empty():
-		print("LittleVillage integration self-test PASS: 38 targets, collision, planting, growth, harvest, forage, tillage, store, save.")
+		print("LittleVillage integration self-test PASS: 39 targets, collision, planting, growth, harvest, forage, tillage, store, save.")
 	else:
 		for failure in failures:
 			printerr("FAIL: ", failure)

@@ -23,7 +23,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var content: VBoxContainer = book.get("_content")
-	check(book.get("_tab_buttons").size() == 8, "eight tabs")
+	check(book.get("_tab_buttons").size() == 9, "nine tabs")
 	_check_tab_geometry(book)
 	_check_width(book)
 	var spring_card := _card(content, "냉이")
@@ -182,7 +182,7 @@ func _run() -> void:
 	check(_contains(content, "이번 계절 주문 · 여름"), "seasonal orders rotate on new season")
 
 	if failures == 0:
-		print("FARM BOOK CROP TEST PASS: eight tabs, guarded catalog/purchase/sale and food transactions, Korean crop labels, poultry groups and sales, vitals, seasonal orders, mastery and layout.")
+		print("FARM BOOK CROP TEST PASS: nine tabs, guarded catalog/purchase/sale and food transactions, Korean crop labels, poultry groups and sales, vitals, seasonal orders, mastery and layout.")
 		quit(0)
 	else:
 		quit(1)
@@ -229,7 +229,7 @@ func _check_tab_geometry(book: Control) -> void:
 	var tabs: Array = book.get("_tab_buttons")
 	var left: float = tabs[0].position.x
 	var right: float = tabs[-1].position.x + tabs[-1].size.x
-	check(right - left <= 573, "all eight tabs fit horizontally: %.1f" % (right - left))
+	check(right - left <= 573, "all nine tabs fit horizontally: %.1f" % (right - left))
 
 func _check_width(book: Control) -> void:
 	var content: VBoxContainer = book.get("_content")

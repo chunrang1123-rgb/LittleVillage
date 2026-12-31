@@ -125,6 +125,8 @@ func test_save() -> void:
 	var v5 := saved.duplicate(true)
 	for key in ["crop_ids","selected_crop","progress"]:
 		v5.erase(key)
+	v5.erase("kitchen")
+	v5.erase("fishing")
 	v5.schema_version = 5
 	v5.day = 8
 	v5.industry.livestock.erase("32")
