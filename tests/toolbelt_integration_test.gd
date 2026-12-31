@@ -105,7 +105,7 @@ func _run() -> void:
 	if not world.book.visible:
 		root.push_input(enter, true)
 	check(world.state.guardians.pet_count() == 1, "first-game guardian selected")
-	check(world.book.visible and not world.title_screen.visible, "new start opens orientation after guardian")
+	check(not world._modal_open(), "new start shows the yard after guardian")
 	world._close_book()
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

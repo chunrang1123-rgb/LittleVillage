@@ -69,7 +69,7 @@ def main():
             tests.append(("pack_art", pack + ["--script", str(project / "tests/minhwa_art_test.gd")]))
             tests.append(("pack_housing", pack + ["--script", str(project / "tests/ranch_housing_test.gd")]))
             tests.append(("pack_housing_view", pack + ["--script", str(project / "tests/ranch_housing_view_test.gd")]))
-            for feature in ("home_growth", "home_view", "quiet_journal", "home_world", "boot_trail", "ranch_visit", "fishing_rod", "homestead_year", "region_people", "seasonal_scenery", "individual_care"):
+            for feature in ("hillside", "shore_life", "hearth_sounds", "supper_world", "porch_meal", "stall_world", "farm_progress", "pack_view", "market_stall", "courtyard", "work_tools", "snow_play", "orchard_play", "creek_play", "outing_integration", "toolbelt_tools", "outing_sounds", "home_growth", "home_view", "quiet_journal", "home_world", "boot_trail", "ranch_visit", "fishing_rod", "homestead_year", "region_people", "seasonal_scenery", "individual_care"):
                 tests.append(("pack_" + feature, pack + ["--script", str(project / ("tests/" + feature + "_test.gd"))]))
             tests.append(("pack_world_art", pack + ["--script", str(project / "tests/world_art_test.gd")]))
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:

@@ -2,6 +2,9 @@ extends Control
 ## Drawing and editing only. The farm or mine owns input dispatch and tool use.
 
 const Belt = preload("res://scripts/toolbelt.gd")
+const Art = preload("res://scripts/minhwa_art.gd")
+const COLUMNS := 5
+const SHORT := {"egg_basket":"알바구니","basket":"채집통","grain_scoop":"바가지"}
 const INK := Color("#203a30")
 const DARK := Color("#29483c")
 const SLOT := Color("#e9dfc8")
@@ -31,16 +34,23 @@ const EDIT_BUTTON := Rect2(566, 263, 56, 34)
 const COMPACT_BAR := Rect2(10, 320, 430, 32)
 const COMPACT_SET := Rect2(17, 323, 57, 26)
 const COMPACT_EDIT := Rect2(383, 323, 50, 26)
-const CLOSE_BUTTON := Rect2(533, 58, 78, 24)
+const CLOSE_BUTTON := Rect2(533, 26, 78, 24)
 const SET_A := Rect2(29, 90, 104, 26)
 const SET_B := Rect2(139, 90, 104, 26)
 var _belt
 var _font := SystemFont.new()
+var farm
+var grade := 1
+
+func _tool_name(id: String) -> String:
+	return farm.tool_label(id) if farm!=null else Belt.name_for(id)
+
 var _layout_path := Belt.DEFAULT_PATH
 var editor_open := false
 var compact := false
 var _notice := ""
 var _skin_cache: Dictionary = {}
+var _cursor := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -77,21 +87,35 @@ func close_editor() -> void:
 	_notice = ""
 	refresh()
 
+func _sync_cursor() -> void:
+	_cursor = maxi(0, Belt.TOOL_IDS.find(_belt.selected_tool()))
+	_notice = ""
+	refresh()
+
+func _assign(index: int) -> void:
+	var id: String = Belt.TOOL_IDS[index]
+	if not _belt.assign(_belt.active_row, _belt.selected_index, id): return
+	_cursor = index
+	var slot: int = (_belt.selected_index+1)%10
+	if _belt.save_layout(_layout_path):
+		_notice = "%d번 칸에 %s 배치 · 저장 완료" % [slot,_tool_name(id)] if id!="" else "%d번 칸 비움 · 저장 완료" % slot
+	else:
+		_notice = "배치했지만 설정을 저장하지 못했어요."
+	refresh()
+
 func handle_key(key: int) -> bool:
 	if not is_visible_in_tree() or _belt == null:
 		return false
 	if key == KEY_B:
 		editor_open = not editor_open
-		_notice = ""
-		refresh()
+		_sync_cursor()
 		return true
 	if editor_open and key == KEY_ESCAPE:
 		close_editor()
 		return true
 	if key == KEY_TAB:
 		_belt.swap()
-		_notice = ""
-		refresh()
+		_sync_cursor()
 		return true
 	var index := -1
 	if key >= KEY_1 and key <= KEY_9:
@@ -102,11 +126,25 @@ func handle_key(key: int) -> bool:
 		index = 9
 	if index >= 0:
 		_belt.select(index)
-		_notice = ""
-		refresh()
+		_sync_cursor()
 		return true
-	# The editor is modal; other keys cannot act on the farm underneath it.
-	return editor_open
+	if not editor_open: return false
+	# Navigation moves a preview cursor. Only explicit assignment changes a slot.
+	match key:
+		KEY_LEFT, KEY_A: _cursor = posmod(_cursor-1,Belt.TOOL_IDS.size())
+		KEY_RIGHT, KEY_D: _cursor = posmod(_cursor+1,Belt.TOOL_IDS.size())
+		KEY_UP, KEY_W: _cursor = posmod(_cursor-COLUMNS,Belt.TOOL_IDS.size())
+		KEY_DOWN, KEY_S: _cursor = posmod(_cursor+COLUMNS,Belt.TOOL_IDS.size())
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			_assign(_cursor)
+			return true
+		KEY_DELETE, KEY_BACKSPACE:
+			_assign(Belt.TOOL_IDS.find(""))
+			return true
+		_: return true
+	_notice = ""
+	refresh()
+	return true
 
 func _slot_rect(index: int) -> Rect2:
 	if _is_compact():
@@ -114,7 +152,7 @@ func _slot_rect(index: int) -> Rect2:
 	return Rect2(76 + index * 49, 262, 44, 36)
 
 func _palette_rect(index: int) -> Rect2:
-	return Rect2(28 + (index % 8) * 73, 137 + floori(float(index) / 8.0) * 45, 69, 41)
+	return Rect2(28 + (index % COLUMNS) * 118, 121 + floori(float(index) / COLUMNS) * 26, 113, 24)
 
 func handle_click(pos: Vector2) -> bool:
 	if not is_visible_in_tree() or _belt == null:
@@ -125,31 +163,20 @@ func handle_click(pos: Vector2) -> bool:
 			return true
 		if SET_A.has_point(pos) or SET_B.has_point(pos):
 			_belt.select_row(0 if SET_A.has_point(pos) else 1)
-			_notice = ""
-			refresh()
+			_sync_cursor()
 			return true
 		for index in range(Belt.TOOL_IDS.size()):
 			if _palette_rect(index).has_point(pos):
-				var id: String = Belt.TOOL_IDS[index]
-				_belt.assign(_belt.active_row, _belt.selected_index, id)
-				_notice = ("배치 완료: " + Belt.name_for(id)) if _belt.save_layout(_layout_path) else "배치했지만 설정을 저장하지 못했어요."
-				refresh()
+				_assign(index)
 				return true
 	if _set_bounds().has_point(pos):
-		_belt.swap()
-		_notice = ""
-		refresh()
-		return true
+		return handle_key(KEY_TAB)
 	if _edit_bounds().has_point(pos):
-		editor_open = not editor_open
-		_notice = ""
-		refresh()
-		return true
+		return handle_key(KEY_B)
 	for index in range(Belt.SLOT_COUNT):
 		if _slot_rect(index).has_point(pos):
 			_belt.select(index)
-			_notice = ""
-			refresh()
+			_sync_cursor()
 			return true
 	return editor_open or bar_bounds().has_point(pos)
 
@@ -170,7 +197,7 @@ func _box(bounds: Rect2, tint: Color, border: Color, radius: int = 4, border_wid
 		_skin_cache[key] = skin
 	draw_style_box(skin, bounds)
 
-func _poly(canvas: CanvasItem,p: Vector2, coords: Array, tint: Color) -> void:
+func _poly(canvas,p: Vector2, coords: Array, tint: Color) -> void:
 	var points := PackedVector2Array()
 	for coord in coords:
 		points.append(p + Vector2(coord[0], coord[1]))
@@ -178,21 +205,65 @@ func _poly(canvas: CanvasItem,p: Vector2, coords: Array, tint: Color) -> void:
 	points.append(points[0])
 	canvas.draw_polyline(points, OUTLINE, 1.0, true)
 
-func _stroke(canvas: CanvasItem,p: Vector2, coords: Array, tint: Color, width: float) -> void:
+func _stroke(canvas,p: Vector2, coords: Array, tint: Color, width: float) -> void:
 	var points := PackedVector2Array()
 	for coord in coords:
 		points.append(p + Vector2(coord[0], coord[1]))
 	canvas.draw_polyline(points, OUTLINE, width + 1.2, true)
 	canvas.draw_polyline(points, tint, width, true)
 
-func _spot(canvas: CanvasItem,p: Vector2, center: Vector2, radius: float, tint: Color) -> void:
+func _spot(canvas,p: Vector2, center: Vector2, radius: float, tint: Color) -> void:
 	canvas.draw_circle(p+center, radius+0.45, OUTLINE, true, -1.0, true)
 	canvas.draw_circle(p+center, radius, tint, true, -1.0, true)
 
 # Original miniature ink glyphs with warm wooden handles, metal blades,
 # seed pouches and glazed vessel shapes. All fit the existing clickable slots.
-func _icon(id: String, p: Vector2, canvas: CanvasItem = self) -> void:
+func _icon(id: String, p: Vector2, canvas = self) -> void:
+	if canvas==null: return
+	var index := Belt.art_index(id)
+	if id in ["hoe","sickle"] and Art.sprite(canvas,"market_life",8+(grade-1)*2+index,Rect2(p,Vector2(20,16))):
+		return
+	if index>=0 and canvas is CanvasItem and Art.sprite(canvas,"implements",index,Rect2(p,Vector2(20,16))):
+		return
 	match id:
+		"milk_pail":
+			_stroke(canvas,p,[[4,7],[6,2],[14,2],[16,7]],METAL,1.7)
+			_poly(canvas,p,[[3,6],[17,6],[15,15],[5,15]],METAL)
+			_stroke(canvas,p,[[5,7],[15,7]],Color.WHITE,1.9)
+		"shears":
+			_poly(canvas,p,[[5,1],[12,10],[11,13],[9,10]],METAL)
+			_poly(canvas,p,[[16,1],[10,11],[7,12],[9,8]],METAL)
+			_spot(canvas,p,Vector2(6,13),2.5,WOOD)
+			_spot(canvas,p,Vector2(14,13),2.5,WOOD)
+		"egg_basket","basket":
+			_stroke(canvas,p,[[4,9],[7,2],[13,2],[16,9]],WOOD,1.5)
+			for x in [6,10,14]:
+				_spot(canvas,p,Vector2(x,7 if x!=10 else 6),2.7,PAPER if id=="egg_basket" else LEAF)
+			_poly(canvas,p,[[2,8],[18,8],[15,15],[5,15]],WOOD)
+			_stroke(canvas,p,[[5,11],[15,11]],GOLD,1.1)
+		"saw":
+			_poly(canvas,p,[[3,11],[16,1],[19,4],[16,6],[15,5],[14,8],[13,7],[11,10],[10,9],[9,12],[6,13]],METAL)
+			_stroke(canvas,p,[[3,11],[7,15]],WOOD,3)
+		"rod":
+			_stroke(canvas,p,[[3,15],[9,6],[14,2],[18,1]],METAL,1.5)
+			_stroke(canvas,p,[[3,15],[7,10]],WOOD,2.5)
+			_spot(canvas,p,Vector2(9,12),2,METAL)
+			canvas.draw_line(p+Vector2(18,1),p+Vector2(18,13),OUTLINE)
+			_spot(canvas,p,Vector2(18,13),1,BLUE)
+		"shovel":
+			_stroke(canvas,p,[[6,12],[15,2]],WOOD,2.4)
+			_poly(canvas,p,[[2,13],[5,8],[10,12],[6,15],[2,15]],METAL)
+			_stroke(canvas,p,[[13,1],[17,4]],WOOD,1.7)
+		"knife":
+			_stroke(canvas,p,[[3,15],[8,10]],WOOD,2.7)
+			_poly(canvas,p,[[7,9],[18,1],[16,7],[10,12]],METAL)
+		"woodpack":
+			for x in [6,14]: _stroke(canvas,p,[[x,1],[x,15]],WOOD,2)
+			for y in [5,9,13]: _stroke(canvas,p,[[4,y],[16,y]],GOLD,1.6)
+		"grain_scoop":
+			_stroke(canvas,p,[[9,10],[18,2]],WOOD,2.4)
+			_poly(canvas,p,[[2,8],[13,8],[10,15],[5,15]],WOOD)
+			_stroke(canvas,p,[[4,8],[11,8]],GOLD,2.0)
 		"hoe":
 			_stroke(canvas,p, [[4,15],[13,3]], WOOD, 2.5)
 			_poly(canvas,p, [[12,2],[18,4],[19,8],[16,9],[14,5],[12,5]], METAL)
@@ -279,27 +350,34 @@ func _slot_skin(bounds: Rect2, selected: bool) -> void:
 		_box(bounds.grow(-2.0),Color(0,0,0,0),Color("#fff4d8"),maxi(3,radius-2),1)
 
 func _draw_editor() -> void:
-	draw_rect(Rect2(0, 0, 640, 360), Color(0.03, 0.07, 0.04, 0.78))
-	_box(Rect2(16, 54, 608, 202), Color("#101c1780"), Color(0,0,0,0), 12, 0)
-	_box(Rect2(16, 50, 608, 202), PAPER, LINE, 12, 1)
-	_box(Rect2(18, 52, 604, 33), DARK, DARK, 10, 0)
-	_text("도구 배치", Vector2(29, 76), 230, 18, TEXT)
+	draw_rect(Rect2(0,0,640,360),Color(0.03,0.07,0.04,0.78))
+	_box(Rect2(16,22,608,234),Color("#101c1780"),Color(0,0,0,0),12,0)
+	_box(Rect2(16,18,608,234),PAPER,LINE,12,1)
+	_box(Rect2(18,20,604,36),DARK,DARK,10,0)
+	_text("도구 배치",Vector2(30,45),110,18,TEXT)
+	_text("1~0 칸 선택     방향키 이동     Enter 배치     Del 비우기",Vector2(147,43),375,11,FAINT)
 	_action_pill(CLOSE_BUTTON)
-	_text("닫기  Esc", Vector2(533, 75), 78, 11, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("닫기  Esc",CLOSE_BUTTON.position+Vector2(0,17),78,11,TEXT,HORIZONTAL_ALIGNMENT_CENTER)
+	var tip := "아래 단축칸을 고른 뒤 도구를 누르세요. 변경한 배치는 자동으로 저장됩니다."
+	_text(_notice if not _notice.is_empty() else tip,Vector2(30,78),578,12,LABEL_FAINT if _notice.is_empty() else INK)
 	for row in range(2):
 		var bounds := SET_A if row == 0 else SET_B
 		_box(bounds, ACTION if row == _belt.active_row else SLOT, GOLD if row == _belt.active_row else LINE, 13)
 		_text("세트 %s   Tab" % ("A" if row == 0 else "B"), bounds.position + Vector2(0,17), bounds.size.x, 12, TEXT if row == _belt.active_row else LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_text("선택: %s번 칸 · %s" % [str((_belt.selected_index + 1) % 10), Belt.name_for(_belt.selected_tool())],
-		Vector2(259, 107), 350, 12, LABEL_INK)
-	_text("아래 단축칸을 선택하고 도구를 눌러 배치하세요.", Vector2(29, 130), 575, 11, LABEL_FAINT)
+	var slot: int = (_belt.selected_index+1)%10
+	var current: String = _belt.selected_tool()
+	var target: String = Belt.TOOL_IDS[_cursor]
+	var preview := "%d번 칸    %s" % [slot,_tool_name(current)]
+	if current!=target: preview += "    →    "+_tool_name(target)
+	_text(preview,Vector2(260,108),349,12,LABEL_INK)
 	for i in range(Belt.TOOL_IDS.size()):
 		var bounds := _palette_rect(i)
 		var id: String = Belt.TOOL_IDS[i]
-		_slot_skin(bounds, _belt.selected_tool() == id)
-		_icon(id, bounds.position + Vector2(24,3))
-		_text(Belt.name_for(id), bounds.position + Vector2(0,34), bounds.size.x, 11, LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(_notice if not _notice.is_empty() else "배치 변경은 자동으로 저장됩니다.", Vector2(29, 242), 575, 11, LABEL_INK)
+		var focused := i==_cursor
+		_box(bounds, FILL if focused else (Color("#dae6c8") if id==current else Color("#fff6df")),
+			ACTION if focused else LINE,7,2 if focused else 1)
+		_icon(id,bounds.position+Vector2(8,4))
+		_text(_tool_name(id),bounds.position+Vector2(33,16),78,11,LABEL_INK)
 
 func _draw_compact() -> void:
 	# Rounded lacquer rail, individually framed pale slots, and a compact
@@ -308,7 +386,7 @@ func _draw_compact() -> void:
 	_action_pill(COMPACT_SET)
 	var active := "A" if _belt.active_row == 0 else "B"
 	_text("%s · Tab" % active, COMPACT_SET.position + Vector2(0,10), COMPACT_SET.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(Belt.name_for(_belt.selected_tool()), COMPACT_SET.position + Vector2(0,22), COMPACT_SET.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(SHORT.get(_belt.selected_tool(),_tool_name(_belt.selected_tool())), COMPACT_SET.position + Vector2(0,22), COMPACT_SET.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	var slots: Array = _belt.row_slots(_belt.active_row)
 	for i in range(Belt.SLOT_COUNT):
 		var bounds := _slot_rect(i)
@@ -339,7 +417,7 @@ func _draw() -> void:
 		_slot_skin(bounds, selected)
 		_text(str((i + 1) % 10), bounds.position + Vector2(5,11), 11, 9, LABEL_INK if selected else LABEL_FAINT)
 		_icon(slots[i], bounds.position + Vector2(12,3))
-		_text(Belt.name_for(slots[i]), bounds.position + Vector2(0,31), bounds.size.x, 9, LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(SHORT.get(slots[i],_tool_name(slots[i])), bounds.position + Vector2(0,31), bounds.size.x, 9, LABEL_INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_action_pill(EDIT_BUTTON,editor_open)
 	_text("도구 배치", EDIT_BUTTON.position + Vector2(0,14), EDIT_BUTTON.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_text("B", EDIT_BUTTON.position + Vector2(0,28), EDIT_BUTTON.size.x, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)

@@ -211,6 +211,65 @@ enum CowState { HUNGRY, PROCESSING, READY }
 
 var coins: int = START_COINS
 var home_level: int = 1
+var snowman_stage := 0
+var tool_grade := 1
+var mushroom_day := 0
+var auto_reap := false
+const Belt = preload("res://scripts/toolbelt.gd")
+const TOOL_UPGRADES := {
+	1:{"price":800,"needs":{"wood":2,"iron":2}},
+	2:{"price":3200,"needs":{"wood":4,"iron":4,"copper":3}}
+}
+
+func tool_label(id: String) -> String:
+	if id=="hoe": return ["작은 호미","강철 호미","동력 관리기"][tool_grade-1]
+	if id=="sickle": return ["손낫","강철 낫","전동 수확기"][tool_grade-1]
+	return Belt.name_for(id)
+
+func upgrade_tools() -> String:
+	if not TOOL_UPGRADES.has(tool_grade): return "동력 장비까지 갖추었습니다."
+	var upgrade: Dictionary = TOOL_UPGRADES[tool_grade]
+	if coins < int(upgrade.price): return "개량 비용이 부족합니다."
+	if not _exchange(upgrade.needs,{}): return "개량에 필요한 재료가 부족합니다."
+	coins -= int(upgrade.price)
+	tool_grade += 1
+	return "%s · %s 장착 완료" % [tool_label("hoe"),tool_label("sickle")]
+
+func mushroom_action() -> String:
+	if mushroom_day==0:
+		if day>MAX_DAY-3: return "표고를 키울 날이 부족합니다."
+		if not _exchange({"wood":2},{}): return "표고 원목을 만들려면 목재 2개가 필요합니다."
+		mushroom_day=day
+		return "표고 종균을 심었습니다. 사흘 뒤 수확하세요."
+	if day<mushroom_day+3: return "표고버섯 수확까지 %d일" % (mushroom_day+3-day)
+	if not _exchange({},{"shiitake":2}): return "가방에 표고버섯을 담을 자리가 부족합니다."
+	mushroom_day=0
+	return "표고버섯 2개를 수확했습니다."
+
+func toggle_auto_reap() -> String:
+	if tool_grade!=3 or item_count("irrigator")==0: return "동력 장비와 구리 물길이 필요합니다."
+	auto_reap=not auto_reap
+	return "새벽 자동 수확을 켰습니다. 익은 작물은 가방에 담습니다." if auto_reap else "새벽 자동 수확을 껐습니다."
+
+func mechanize(target: int) -> String:
+	var plot := plot_index(target)
+	if plot<0: return "작업할 밭에 가까이 서세요."
+	if tool_grade!=3: return "수첩의 공방에서 동력 장비를 마련하세요."
+	var task := contextual_tool(target)
+	var labels := {"hoe":"밭갈이","water":"물주기","sickle":"수확"}
+	if not labels.has(task): return "갈 땅이나 물 줄 작물, 다 익은 작물 앞에서 사용하세요."
+	var first := 0 if plot<LEGACY_PLOT_COUNT else LEGACY_PLOT_COUNT
+	var size := LEGACY_PLOT_COUNT if first==0 else PLOT_COUNT-first
+	var count := 0
+	for offset in range(size):
+		var t := plot_target(first + (plot-first+offset)%size)
+		if contextual_tool(t)!=task: continue
+		if not vitals.can_spend(work_cost(t),0): break
+		perform_action(t)
+		if contextual_tool(t)!=task: count+=1
+	if count==0: return "작업할 수 없습니다. 기력과 가방을 확인하세요."
+	return "동력 %s · %d칸 완료" % [labels[task],count]
+
 var crop_states: Array[int] = [CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY]
 var crop_timers: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 # One-based cycle for repeating crops, zero for one-off crops and empty plots.
@@ -219,6 +278,7 @@ var selected_crop: String = CROP_ID
 var tilled: Array[bool] = [true, true, true, true, false, false, false, false, false, false, false, false]
 var auto_sleep_serial := 0
 var _forage_day := 0
+var _hillside_day := 0
 var _forage_claimed: Array[int] = []
 var crop_ids: Array[String] = ["", "", "", "", "", "", "", "", "", "", "", ""]
 var day: int = 1
@@ -850,7 +910,7 @@ func fertilize_plot(index: int) -> String:
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
-	var prices := {CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
+	var prices := {"shiitake":420, CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
 	for id in CROPS:
 		prices[id] = CROPS[id].price
 	for id in SPECIAL_CROPS:
@@ -861,10 +921,25 @@ func sale_prices() -> Dictionary:
 		prices[id] = StreamFishing.FISH[id].price
 	return prices
 
+func stall_prices() -> Dictionary:
+	if day%5!=0: return {}
+	var base := sale_prices()
+	var prices := {}
+	var eligible := CROPS.keys()+SPECIAL_CROPS.keys()+[MILK_ID,"shiitake"]
+	for spec in LIVESTOCK.values(): eligible.append(spec.product)
+	for id in eligible: prices[id] = roundi(int(base[id])*1.20)
+	return prices
+
+func stall_sell(id: String, qty: int) -> String:
+	if day%5!=0: return "오일장이 서는 날에만 좌판을 열 수 있습니다."
+	return _sell_at({id:qty},stall_prices())
+
 func sell_goods(request: Dictionary) -> String:
+	return _sell_at(request,sale_prices())
+
+func _sell_at(request: Dictionary, prices: Dictionary) -> String:
 	if request.is_empty():
 		return "판매할 작물이나 축산물, 목재가 없습니다."
-	var prices := sale_prices()
 	var sale: Dictionary = {}
 	var earned := 0
 	for raw_id in request:
@@ -956,7 +1031,8 @@ func perform_action(target: int) -> String:
 
 func work_cost(target: int) -> int:
 	var tool := contextual_tool(target)
-	return maxi(0,int(WORK_COST.get(tool,0)) - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target)))
+	var discount := tool_grade-1 if tool in ["hoe","sickle","axe"] else 0
+	return maxi(0,int(WORK_COST.get(tool,0)) - discount - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target)))
 
 func _guardian_note(message: String, note: String) -> String:
 	return message if note.is_empty() else message+" · "+note
@@ -1154,12 +1230,17 @@ func _complete_sleep(forced: bool) -> bool:
 	var previous_day := day
 	_advance_production(remaining / PRODUCTION_GAME_MINUTES_PER_UNIT)
 	day += 1
+	snowman_stage = 0
 	minute_of_day = WAKE_MINUTE
 	_clock_fraction = 0.0
 	vitals.refill()
 	if forced:
 		auto_sleep_serial += 1
 	_rain_on_day_change(previous_day)
+	if auto_reap and tool_grade==3 and item_count("irrigator")>0:
+		for plot in range(PLOT_COUNT):
+			if crop_states[plot]==CropState.RIPE:
+				_apply_action(plot_target(plot),0)
 	return true
 
 func tick(delta: float) -> void:
@@ -1282,6 +1363,24 @@ func eat_food(id: String) -> String:
 	vitals.recover(food.stamina, food.health, food.mana)
 	return "%s 먹기 · 스태미너 +%d / 체력 +%d / 마나 +%d" % [food.label, vitals.stamina-old_stamina, vitals.health-old_health, vitals.mana-old_mana]
 
+const HILLSIDE_GOODS := {"Spring":"springbell","Summer":"honeybean","Autumn":"shiitake","Winter":"wood"}
+const HILLSIDE_NAMES := {"springbell":"냉이","honeybean":"풋콩","shiitake":"표고버섯","wood":"마른 장작"}
+
+func hillside_id() -> String:
+	return HILLSIDE_GOODS[season_name()]
+
+func hillside_ready() -> bool:
+	return _hillside_day!=day
+
+func gather_hillside() -> String:
+	if not hillside_ready(): return "오늘은 이만큼이면 됐다. 내일 다시 들르자."
+	if not vitals.can_spend(FORAGE_STAMINA_COST): return "기력이 모자라요. 잠깐 쉬어 갈까요?"
+	var id:=hillside_id()
+	if not add_item(id,1): return "가방에 빈자리가 부족해요."
+	vitals.spend(FORAGE_STAMINA_COST)
+	_hillside_day=day
+	return "%s 한 아름을 바구니에 담았다.  ·  %s +1" % [HILLSIDE_NAMES[id],HILLSIDE_NAMES[id]]
+
 func forage_available(site: int) -> bool:
 	if site < 0 or site >= FORAGE_CROPS.size():
 		return false
@@ -1343,6 +1442,11 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if _hillside_day==day: data["hillside_picked"]=true
+	if tool_grade>1: data["tool_grade"]=tool_grade
+	if auto_reap: data["auto_reap"]=true
+	if mushroom_day>0: data["mushroom_day"]=mushroom_day
+	if snowman_stage > 0 and weather_name()=="Snow": data["snowman_stage"] = snowman_stage
 	if home_level > 1:
 		data["home_level"] = home_level
 	if not _housing.is_empty():
@@ -1389,6 +1493,17 @@ func restore(data: Dictionary) -> bool:
 	var current_schema := _whole_in_range(data.get("schema_version"), CALENDAR_SCHEMA_VERSION, SCHEMA_VERSION)
 	if not _whole_in_range(data["day"], 1, MAX_DAY if current_schema else LEGACY_MAX_DAY):
 		return false
+	if typeof(data.get("hillside_picked",false))!=TYPE_BOOL: return false
+	if data.has("hillside_picked") or data.has("tool_grade") or data.has("auto_reap") or data.has("mushroom_day"):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION): return false
+	if not _whole_in_range(data.get("tool_grade",1),1,3): return false
+	if not _whole_in_range(data.get("mushroom_day",0),0,mini(int(data.day),MAX_DAY-3)): return false
+	if typeof(data.get("auto_reap",false))!=TYPE_BOOL: return false
+	var next_snowman := 0
+	if data.has("snowman_stage"):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION): return false
+		if not _whole_in_range(data.snowman_stage,1,3) or weather_for_day(int(data.day))!="Snow": return false
+		next_snowman = int(data.snowman_stage)
 	var next_home_level := 1
 	if data.has("home_level"):
 		if not _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION):
@@ -1441,6 +1556,7 @@ func restore(data: Dictionary) -> bool:
 	var vitals_schema := _whole_in_range(data.get("schema_version"), VITALS_SCHEMA_VERSION, SCHEMA_VERSION)
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
 	var next_vitals := Vitals.new()
+	if data.get("auto_reap",false) and (int(data.get("tool_grade",1))!=3 or not next_inventory.has("irrigator")): return false
 	var next_tilled: Array[bool] = []
 	var next_forage_day := 0
 	var next_forage_claimed: Array[int] = []
@@ -1722,6 +1838,11 @@ func restore(data: Dictionary) -> bool:
 			maximums[target] = float(LIVESTOCK[target].seconds)
 		if not next_housing.restore(data.ranch_housing,baseline,maximums):
 			return false
+	_hillside_day = int(data.day) if data.get("hillside_picked",false) else 0
+	tool_grade = int(data.get("tool_grade",1))
+	auto_reap = data.get("auto_reap",false)
+	mushroom_day = int(data.get("mushroom_day",0))
+	snowman_stage = next_snowman
 	home_level = next_home_level
 	_housing = next_housing
 	_repeat_rounds = next_rounds

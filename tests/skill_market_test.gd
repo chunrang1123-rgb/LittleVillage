@@ -145,10 +145,10 @@ func test_capacity() -> void:
 
 func test_market() -> void:
 	var s := GameState.new()
-	var expected := {"carrot":300,"milk":270,"wood":100,"egg":95,"wool":330,"goat_milk":300,"duck_egg":115,"angora_wool":350,"alpaca_fiber":250,"truffle":540,"rainroot":420,"sunfruit":440,"amber_carrot":470,"frost_carrot":500,"copper":180,"iron":240,"quartz":320,"springbell":380,"honeybean":420,"ember_pumpkin":550,"frostleaf":420,"moonroot":750,"potato":300,"corn":420,"buckwheat":420,"silkie_egg":150,"pheasant_egg":220}
+	var expected := {"shiitake":420,"carrot":300,"milk":270,"wood":100,"egg":95,"wool":330,"goat_milk":300,"duck_egg":115,"angora_wool":350,"alpaca_fiber":250,"truffle":540,"rainroot":420,"sunfruit":440,"amber_carrot":470,"frost_carrot":500,"copper":180,"iron":240,"quartz":320,"springbell":380,"honeybean":420,"ember_pumpkin":550,"frostleaf":420,"moonroot":750,"potato":300,"corn":420,"buckwheat":420,"silkie_egg":150,"pheasant_egg":220}
 	expected.merge({"fish_minnow":90, "fish_pale_chub":120, "fish_dark_chub":145, "fish_shiner":230, "fish_gudgeon":260, "fish_mountain_trout":320})
 	expected.merge({"tomato":420, "cucumber":300, "pepper":420, "lettuce":180, "zucchini":300})
-	check(s.sale_prices() == expected and expected.size() == 38, "all 38 sale goods and prices")
+	check(s.sale_prices() == expected and expected.size() == 39, "all 39 sale goods and prices")
 	var detached := s.sale_prices()
 	detached["wood"] = 1
 	check(s.sale_prices()["wood"] == 100, "catalog detached")

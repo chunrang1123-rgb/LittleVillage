@@ -36,7 +36,7 @@ const ITEMS := {
 	"egg": "달걀", "wool": "양털", "goat_milk": "염소 우유", "duck_egg": "오리알",
 	"silkie_egg": "오골계 알", "pheasant_egg": "꿩 알",
 	"angora_wool": "앙고라 털", "alpaca_fiber": "알파카 섬유", "truffle": "송로버섯",
-	"manure": "분뇨", "compost": "퇴비", "sapling": "묘목", "wood": "목재",
+	"manure": "분뇨", "compost": "퇴비", "sapling": "묘목", "wood": "목재", "shiitake": "표고버섯",
 	"rainroot": "빗물 당근", "sunfruit": "햇살 당근", "amber_carrot": "황금 당근",
 	"frost_carrot": "서리 당근", "rice_ball": "보리주먹밥"
 }
@@ -374,6 +374,8 @@ func _thumbnail(sheet: String, index: int, side: float, faded: bool = false) -> 
 	return picture
 
 func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
+	if id in ["shiitake","truffle"]:
+		return _thumbnail("market_life", 2, side, faded)
 	for crop in CROP_ART:
 		if crop == id or GameState.CROPS[crop].seed == id:
 			return _thumbnail("crops", CROP_ART.find(crop), side, faded)
@@ -382,7 +384,7 @@ func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRec
 		return _thumbnail("fishes", fish_index, side, faded)
 	return null
 
-func _row(title: String, details: String, status: String = "", action: Callable = Callable(), enabled: bool = true, picture: TextureRect = null) -> void:
+func _row(title: String, details: String, status: String = "", action: Callable = Callable(), enabled: bool = true, picture: TextureRect = null, second_picture: TextureRect = null) -> void:
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -392,6 +394,8 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 	box.add_child(h)
 	if picture != null:
 		h.add_child(picture)
+	if second_picture != null:
+		h.add_child(second_picture)
 	var labels := VBoxContainer.new()
 	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	labels.add_theme_constant_override("separation", 2)
@@ -559,6 +563,10 @@ func _overview() -> void:
 			completed += 1
 	var selected: Dictionary = GameState.CROPS[_state.selected_crop]
 	_section("강원 산골마을의 오늘")
+	var remaining := posmod(-int(_state.day),5)
+	_row("솔내마을 오일장  ·  " + ("오늘 장이 열려요" if remaining==0 else "%d일 뒤에 열려요" % remaining),
+		"닷새마다 중앙시장 앞에서 F로 좌판을 펴면 작물과 축산물, 표고버섯을 20% 더 비싸게 팔아요.")
+	_row("N 나들이  ·  I 가방  ·  X 밭일", "계절 놀이를 즐기거나 가방을 열어 보세요. 도구를 3단계로 올리면 여러 밭을 한 번에 돌볼 수 있어요.", "공방 보기", _show_page.bind(6))
 	_row("농장으로", "%d개 경작지 · %d종 계절 작물" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
 	_row("파종할 씨앗: %s" % selected.label, "보유 %d개 · %s" % [_state.item_count(selected.seed), "파종 가능" if _state.can_plant(_state.selected_crop) else "현재 계절 파종 불가"], "씨앗 고르기", _show_page.bind(7))
 	if settling_in:
@@ -735,7 +743,7 @@ func _inventory() -> void:
 		seeds.append(GameState.CROPS[crop_id].seed)
 	_inventory_group("씨앗", seeds)
 	_inventory_group("농작물", crops)
-	_inventory_group("농장 재료", ["feed","sapling","wood","manure","compost"])
+	_inventory_group("농장 재료", ["feed","sapling","wood","manure","compost","shiitake"])
 	_inventory_group("가금류 생산물", ["egg","duck_egg","silkie_egg","pheasant_egg"])
 	_inventory_group("그 밖의 축산품", ["milk","wool","goat_milk","angora_wool","alpaca_fiber","truffle"])
 	_inventory_group("특수 수확", ["rainroot","sunfruit","amber_carrot","frost_carrot"])
@@ -900,12 +908,16 @@ func _help() -> void:
 	_row("화면 흔들림", "끄면 작업 시 화면이 흔들리지 않고 확대·축소가 즉시 적용됩니다.", "켜기" if _gentle else "끄기", func(): motion_toggle_requested.emit())
 	_row("배경음악", "M 키로 언제든 음악을 켜거나 끌 수 있습니다.", "끄기" if _music_enabled else "켜기", func(): music_toggle_requested.emit())
 	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · 1~0 도구 선택 · R / 좌클릭 도구 사용 · Tab 도구 세트 전환 · B 배치 · 휠 확대·축소.")
-	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · G 지도 · I 안내 · J 수첩 · Esc 일시 정지 · K 수동 저장 · L 수동 기록 불러오기 · M 음악.")
+	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · G 지도 · F1 안내 · I 가방 · J 수첩 · Esc 일시 정지 · K 수동 저장 · L 수동 기록 불러오기 · M 음악.")
+	_row("I 가방  ·  Tab 분류 전환", "가방에서 씨앗과 먹거리를 고르고 수확 바구니에서 생산물을 살펴보세요. 도구함에서는 1~0으로 칸을 고른 뒤 Enter로 도구를 넣어요.")
+	_row("X 같은 밭일 한 번에 하기", "농기구 3단계부터 쓸 수 있어요. 밭 앞에서 누르면 같은 구역에서 갈 수 있는 땅을 갈거나 물이 필요한 곳에 물을 줘요. 다 익은 작물 앞에선 한꺼번에 수확해요.")
 	_section("산골 나들이")
+	_row("솔내마을 중앙시장  ·  F 좌판", "오일장은 닷새마다 열려요. 장날에는 작물과 축산물, 표고버섯을 농장 판매소보다 20% 높은 값에 팔 수 있어요.")
 	_row("계곡 낚시", "물가에서 E로 시작해요. Space로 던지고 찌가 잠기면 다시 눌러 낚아채세요. 누르고 있으면 릴이 감기고 손을 떼면 장력이 줄어요. S 느리게 · 던지기 전 Esc 취소")
 	_row("황금 다람쥐", "가을에 맑거나 바람 부는 날 아침 6시부터 정오 전까지 북쪽 채집지에서 Q를 눌러 보세요. 다른 날 다시 찾아가면 조금씩 가까워집니다.")
 	_row("할머니 전화", "춘분·하지·추분·동지에 할머니가 제철 음식을 보내세요. Esc로 미루고 그날 안에 T로 다시 받아도 돼요.")
 	_section("하루의 리듬")
+	_row("N 나들이 · Space 놀이 · Esc 돌아오기","봄엔 바람개비, 여름엔 계곡 물장구, 가을엔 낙엽놀이, 눈 오는 겨울엔 눈사람을 만들어요. 여름과 겨울엔 F로 놀이를 바꿔요.")
 	_row("집 앞 Y 툇마루 · V 집 증축", "Y로 툇마루에 앉고 Y / Esc로 일어나요. 시간은 그대로 흐르고 따로 보상은 없어요.")
 	_paragraph("집 앞 휴식 지점에서 잠을 자고 다음 날 06:00에 일어납니다.")
 	_paragraph("매일 02:00에는 자동으로 집에서 잠을 잡니다. 밭 갈기·벌목·채굴은 기력을, 전투·함정은 체력을, 기술은 마나를 소모합니다. 집 근처에서 C로 쉬면 기력·체력·마나가 조금 회복되고, 밖에서 쉬면 기력이 회복됩니다. 음식은 보관함에서 먹을 수 있어요.\n한 계절은 28일, 한 해는 112일이며 성장 일수와 금액은 게임 내 밸런스입니다.")
@@ -992,22 +1004,76 @@ func _sell_all(button: Button) -> void:
 	set_notice("전량 판매 완료: +%d원" % gain if gain > 0 else message)
 
 func _workshop() -> void:
+	_workshop_tasks()
 	_section("대장간 공방  ·  농장 영구 강화")
-	_paragraph("판매소 북쪽 광산에서 광석 위에 서서 E를 누르세요. 광맥과 수호자는 다음 날 돌아옵니다. 수호자 전투는 선택이며, 무지개 결정은 판매하지 않습니다.")
+	_paragraph("광산에서 광석 위에 서서 E를 누르세요. 광맥과 수호자는 다음 날 돌아옵니다. 수호자 전투는 선택이며, 무지개 결정은 판매하지 않습니다.")
 	for id in GameState.EQUIPMENT:
 		var gear: Dictionary = GameState.EQUIPMENT[id]
 		var parts := PackedStringArray()
 		for key in gear.needs:
 			parts.append("%s %d/%d" % [ITEMS[key], _state.item_count(key), gear.needs[key]])
 		var owned: bool = _state.item_count(id) > 0
-		_row(gear.title + "  ·  " + gear.effect, "항상 적용됩니다" if owned else "    ".join(parts), "사용 중" if owned else "제작", _forge.bind(id), _state.can_forge(id))
+		var icon := _thumbnail("market_life",14,38) if id=="irrigator" else null
+		_row(gear.title + "  ·  " + gear.effect, "항상 적용됩니다" if owned else "    ".join(parts), "사용 중" if owned else "제작", _forge.bind(id,_page_generation), _state.can_forge(id),icon)
 
-func _forge(id: String) -> void:
+func _workshop_tasks() -> void:
+	var grade: int = _state.tool_grade
+	var wood: int = _state.item_count("wood")
+	var ready := false
+	var details := "밭 앞에서 X로 같은 구역을 한 번에 돌봐요."
+	if GameState.TOOL_UPGRADES.has(grade):
+		var upgrade: Dictionary = GameState.TOOL_UPGRADES[grade]
+		ready = _state.coins >= upgrade.price
+		var parts := PackedStringArray(["%d원" % upgrade.price])
+		for id in upgrade.needs:
+			var stock: int = _state.item_count(id)
+			ready = ready and stock>=upgrade.needs[id]
+			parts.append("%s %d/%d" % [_item_name(id),stock,upgrade.needs[id]])
+		details = "   ·   ".join(parts)
+	_section("농가 공방  ·  재료 보유량 / 필요량")
+	var tool_frame := 8+2*(grade-1)
+	_row("농기구 %d단계  ·  %s와 %s" % [grade,_state.tool_label("hoe"),_state.tool_label("sickle")],details,
+		"%d단계로 강화" % (grade+1) if grade<3 else "최고 단계",
+		_workshop_action.bind("tools",_page_generation),ready,_thumbnail("market_life",tool_frame,37),_thumbnail("market_life",tool_frame+1,37))
+	var planted: int = _state.mushroom_day
+	var days_left := maxi(0,planted+3-int(_state.day))
+	var status := "버섯 심기"
+	details = "목재 %d/2   ·   사흘 뒤 표고버섯 두 개를 거둬요." % wood
+	var frame := 4
+	if planted>0:
+		frame = 5 if days_left>0 else 6
+		status = "자라는 중" if days_left>0 else "수확하기"
+		details = "%d일 뒤면 버섯을 딸 수 있어요." % days_left if days_left>0 else "표고버섯 두 개가 다 자랐어요."
+	_row("표고버섯 원목  ·  표고버섯 %d개 보유" % _state.item_count("shiitake"),details,status,
+		_workshop_action.bind("mushrooms",_page_generation),(wood>=2 and _state.day<=GameState.MAX_DAY-3) if planted==0 else days_left==0,_thumbnail("market_life",frame,40))
+	var unlocked: bool = grade==3 and _state.item_count("irrigator")>0
+	var active: bool = _state.auto_reap
+	details = "아침마다 잘 익은 작물을 거둬 가방에 담아요." if unlocked else "농기구 3단계와 아래 공방의 구리 물길이 필요해요."
+	_row("아침 자동 수확  ·  "+("켜짐" if active else "꺼짐"),details,
+		("끄기" if active else "켜기") if unlocked else "준비 필요",
+		_workshop_action.bind("reap",_page_generation),unlocked,_thumbnail("market_life",15,40,not unlocked))
+
+func _workshop_action(action: String, generation: int) -> void:
+	if not visible or _page!=6 or _page_generation!=generation: return
+	var info := ""
+	match action:
+		"tools": info = _state.upgrade_tools()
+		"mushrooms": info = _state.mushroom_action()
+		"reap": info = _state.toggle_auto_reap()
+		_: return
+	_refresh_workshop(info)
+
+func _forge(id: String, generation := -1) -> void:
+	if not visible or _page!=6 or (generation!=-1 and _page_generation!=generation): return
 	var info: String = _state.forge(id)
+	_refresh_workshop(info)
+
+func _refresh_workshop(info: String) -> void:
 	var offset := _scroll.scroll_vertical
 	_show_page(6)
 	_scroll.set_deferred("scroll_vertical", offset)
 	set_notice(info)
+	toast_requested.emit(info)
 
 func _seed_catalog() -> void:
 	_section("씨앗 고르기 · 종자 장터")

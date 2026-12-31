@@ -1,5 +1,6 @@
 extends Control
 ## A dawn above the stream. The menu lives entirely outside the simulation.
+signal preview_requested
 signal start_new
 signal resume_manual
 signal resume_night
@@ -15,6 +16,8 @@ var confirm_until := 0
 var has_night := false
 var reduced := false
 var art: Texture2D
+var preview_button: Button
+var _previous: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -49,11 +52,37 @@ func _ready() -> void:
 		b.pressed.connect(_select.bind(i))
 		options.append(b)
 		add_child(b)
+	preview_button=Button.new()
+	preview_button.text="N    사계절 나들이 체험"
+	preview_button.position=Vector2(449,309)
+	preview_button.size=Vector2(166,33)
+	preview_button.add_theme_font_size_override("font_size",13)
+	preview_button.add_theme_color_override("font_color",HONEY)
+	preview_button.add_theme_stylebox_override("normal",_flat(Color("#153e38ef"),HONEY))
+	preview_button.add_theme_stylebox_override("hover",_flat(Color("#395d4b"),HONEY))
+	preview_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	preview_button.pressed.connect(_preview)
+	add_child(preview_button)
 	notice = _label(Vector2(36,294), Vector2(315,43), "", 11, LIGHT)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label(Vector2(36,338), Vector2(310,18), "개발 체험판  ·  v0.2.2", 10, Color("#c3dad2"))
+	_label(Vector2(36,338), Vector2(310,18), "개발 체험판  ·  v0.2.3", 10, Color("#c3dad2"))
 	visibility_changed.connect(_on_visibility)
 	set_process(false)
+
+func _input(event: InputEvent) -> void:
+	if not visible or not event is InputEventKey or not event.pressed or event.echo: return
+	if (event.physical_keycode if event.physical_keycode else event.keycode)==KEY_N:
+		get_viewport().set_input_as_handled()
+		_preview()
+
+func _preview() -> void:
+	_previous=get_viewport().gui_get_focus_owner()
+	if _previous!=null: _previous.release_focus()
+	preview_requested.emit()
+
+func restore_focus() -> void:
+	if is_instance_valid(_previous) and _previous.is_visible_in_tree(): _previous.grab_focus()
+	else: options[0].grab_focus()
 
 func _flat(fill: Color, border: Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()

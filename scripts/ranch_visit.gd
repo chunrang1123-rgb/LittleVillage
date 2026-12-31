@@ -5,6 +5,8 @@ signal left
 signal manage(id: String)
 const State = preload("res://scripts/game_state.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
+const Tools = preload("res://scripts/work_tools.gd")
+const Belt = preload("res://scripts/toolbelt.gd")
 const Actor = preload("res://scripts/rural_actor.gd")
 const Sun = preload("res://scripts/seasonal_light.gd")
 const ICON := {7:0,12:1,13:2,14:3,15:4,17:6,32:8,33:9}
@@ -30,6 +32,7 @@ var chosen := -1
 var notice := ""
 var notice_left := 0.0
 var cared := -1
+var care_implement := ""
 var gentle := false
 var snow_trail := preload("res://scripts/boot_trail.gd").new()
 var panel := StyleBoxFlat.new()
@@ -58,6 +61,7 @@ func enter(state: State,id: String,reduced_motion := false) -> bool:
 	chosen = -1
 	notice_left = 0.0
 	cared = -1
+	care_implement = ""
 	occupants.clear()
 	snow_trail.clear()
 	for target in State.Housing.SPECS[id].targets:
@@ -115,11 +119,13 @@ func _member(i: int) -> Dictionary:
 
 func _care(i: int) -> void:
 	cared = -1
+	care_implement = ""
 	if i<0 or i>=occupants.size() or avatar.distance_to(approach(i))>REACH:
 		notice = "가축에게 한 걸음 더 다가가세요."
 	else:
 		var ref: Vector2i = occupants[i]
 		var before: int = _member(i).state
+		care_implement = Tools.care_tool(ref.x,before)
 		notice = farm.housing_care(ref.x,ref.y)
 		if _member(i).state != before: cared = i
 		var delta := _foot(i)-avatar
@@ -255,10 +261,16 @@ func _draw() -> void:
 	_line("Esc 나가기",545,27,84,12,IVORY)
 	draw_style_box(panel,Rect2(10,315,620,36))
 	var hint := "방향키로 걷거나 가축을 클릭해 보세요." if occupants.size()>0 else "아직 비어 있어요. V로 가축을 들여오세요."
+	var implement := care_implement if notice_left>0 else ""
 	if selected>=0:
 		var ref: Vector2i = occupants[selected]
 		var m := _member(selected)
+		if notice_left<=0: implement = Tools.care_tool(ref.x,m.state)
 		var action := "E 먹이 주기" if m.state==0 else ("E %s 받기" % State.HOUSING_PRODUCTS[ref.x] if m.state==2 else "%s 준비 중 · %d초" % [State.HOUSING_PRODUCTS[ref.x],ceili(State.production_real_seconds(m.timer))])
 		hint = "%s %d  ·  %s" % [State.Housing.NAMES[ref.x],ref.y+1,action]
+	if implement not in ["","hand"]:
+		draw_style_box(panel,Rect2(218,9,242,27))
+		Art.sprite(self,"implements",Belt.art_index(implement),Rect2(232,11,24,22))
+		_line("자동 도구  ·  "+Belt.name_for(implement),257,27,189,12,GOLD)
 	_line(notice if notice_left>0 else hint,21,337,435,13,GOLD if notice_left>0 or selected>=0 else IVORY)
 	_line("사료 %d개   ·   기력 %d" % [farm.item_count("feed"),farm.vitals.stamina],465,337,154,12,IVORY)

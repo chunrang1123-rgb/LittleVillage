@@ -11,7 +11,7 @@ const Toolbelt = preload("res://scripts/toolbelt.gd")
 const ToolbeltView = preload("res://scripts/toolbelt_view.gd")
 const ImpactFX = preload("res://scripts/impact_fx.gd")
 const MineView = preload("res://scripts/mine_view.gd")
-const MINE_GATE := Vector2(610, 212)
+const MINE_GATE := Vector2(772, 194)
 var mine_view: Control
 const GuardianView = preload("res://scripts/guardian_view.gd")
 const GuardianArt = preload("res://scripts/guardian_art.gd")
@@ -35,10 +35,18 @@ const HomeView = preload("res://scripts/home_view.gd")
 const Porch = preload("res://scripts/porch.gd")
 var home_view: HomeView
 var porch: Porch
+const SeasonOuting = preload("res://scripts/season_outing.gd")
+var outing: SeasonOuting
+const Pack = preload("res://scripts/pack_view.gd")
+const Stall = preload("res://scripts/market_stall.gd")
+const WorkTools = preload("res://scripts/work_tools.gd")
+var pack: Pack
+var stall: Stall
 var guardian_orientation := false
 var regional_mine := false
 var angling_region := false
 var hud_pet: Label
+const Courtyard = preload("res://scripts/courtyard.gd")
 const MAP := Vector2(1460, 640)
 const WALK_SPEED := 86.0
 const RUN_SPEED := 144.0
@@ -47,18 +55,18 @@ const GameState = preload("res://scripts/game_state.gd")
 const SaveStore = preload("res://scripts/save_store.gd")
 const FarmBook = preload("res://scripts/farm_book.gd")
 const WorkChallenge = preload("res://scripts/work_challenge.gd")
-const START_POSITION := Vector2(494, 358)
-const PLOTS := [Vector2(424, 280), Vector2(472, 280), Vector2(424, 328), Vector2(472, 328)]
+const START_POSITION := Vector2(372, 264)
+const PLOTS := [Vector2(458, 247), Vector2(506, 247), Vector2(458, 295), Vector2(506, 295)]
 # Original four plots keep their legacy IDs; the west field uses targets 21–28.
 const WEST_PLOTS := [Vector2(75,450), Vector2(123,450), Vector2(171,450), Vector2(219,450), Vector2(75,498), Vector2(123,498), Vector2(171,498), Vector2(219,498)]
-const FORAGE_POINTS := [Vector2(72,235), Vector2(145,275), Vector2(802,100)]
-const SELL := Vector2(572, 332)
-const SEEDS := Vector2(572, 282)
-const FEED := Vector2(360, 310)
-const COW := Vector2(266, 346)
+const FORAGE_POINTS := [Vector2(72,235), Vector2(128,271), Vector2(802,100)]
+const SELL := Vector2(671, 487)
+const SEEDS := Vector2(591, 487)
+const FEED := Vector2(752, 500)
+const COW := Vector2(866, 564)
 const FOREST_PLOTS := [Vector2(425, 466), Vector2(510, 466)]
 const COMPOST := Vector2(334, 466)
-const BARN_STATION := Vector2(256, 294)
+const BARN_STATION := Vector2(856, 512)
 const SLEEP := Vector2(372, 223)
 # Five shared ranch properties. Legacy animal targets retain their IDs but
 # resolve to one entrance per building rather than a separate animal pen.
@@ -74,16 +82,15 @@ const GUARDIAN_LORE := ["청룡의 돌 · 산골에 물길을 열고 새싹을 �
 const GUARDIAN_COLORS := ["#417f78", "#eee3ce", "#b85746", "#454d5e"]
 const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, RANCH_ENTRANCES.coop, RANCH_ENTRANCES.grazing, RANCH_ENTRANCES.grazing, RANCH_ENTRANCES.coop, RANCH_ENTRANCES.rabbit, RANCH_ENTRANCES.grazing, RANCH_ENTRANCES.pig, SLEEP, MINE_GATE, WEST_PLOTS[0], WEST_PLOTS[1], WEST_PLOTS[2], WEST_PLOTS[3], WEST_PLOTS[4], WEST_PLOTS[5], WEST_PLOTS[6], WEST_PLOTS[7], FORAGE_POINTS[0], FORAGE_POINTS[1], FORAGE_POINTS[2], RANCH_ENTRANCES.coop, RANCH_ENTRANCES.coop, GUARDIAN_POINTS[0], GUARDIAN_POINTS[1], GUARDIAN_POINTS[2], GUARDIAN_POINTS[3], Vector2(742, 398)]
 const HOUSE := Rect2(296, 132, 152, 72)
-const BARN := Rect2(190, 210, 132, 68)
+const BARN := Rect2(790, 428, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
 const FENCES := [
-	Rect2(196, 309, 40, 5), Rect2(284, 309, 44, 5),
-	Rect2(196, 373, 40, 5), Rect2(284, 373, 44, 5),
-	Rect2(196, 309, 5, 69), Rect2(323, 309, 5, 69)
+	Rect2(796,527,40,5), Rect2(884,527,44,5), Rect2(796,591,40,5),
+	Rect2(884,591,44,5), Rect2(796,527,5,69), Rect2(923,527,5,69)
 ]
 const POND := Rect2(650, 250, 184, 126)
 const FISHING_SPOT := Vector2(742, 398)
-const TREES := [Vector2(114, 156), Vector2(192, 240), Vector2(101, 342), Vector2(232, 101), Vector2(582, 123), Vector2(745, 142), Vector2(866, 190), Vector2(865, 440), Vector2(743, 508), Vector2(260, 555), Vector2(306, 530), Vector2(527, 532)]
+const TREES := [Vector2(114, 156), Vector2(103, 272), Vector2(101, 342), Vector2(206, 74), Vector2(603, 92), Vector2(745, 142), Vector2(866, 190), Vector2(966, 170), Vector2(713, 562), Vector2(260, 555), Vector2(306, 530), Vector2(527, 532)]
 var state := GameState.new()
 var toolbelt := Toolbelt.new()
 var toolbelt_view: Control
@@ -143,6 +150,7 @@ func _ready() -> void:
 	world_font.allow_system_fallback = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Feet-based collision, independent of the taller visual sprites.
+	Courtyard.add_solids(obstacles)
 	obstacles.append(POND)
 	for fence in FENCES:
 		obstacles.append(fence)
@@ -174,10 +182,12 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		unfocused = true
 		if porch != null and porch.visible: porch.set_listening(false)
+		if outing != null and outing.visible: outing.set_listening(false)
 		move_velocity = Vector2.ZERO
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		unfocused = false
 		if porch != null and porch.visible: porch.set_listening(music_enabled)
+		if outing != null and outing.visible: outing.set_listening(music_enabled)
 
 func _physics_process(delta: float) -> void:
 	if unfocused:
@@ -186,6 +196,11 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
+	if pack.visible or stall.visible: return
+	if outing.visible:
+		if not outing.preview: _advance_clock(delta)
+		if outing.visible: outing.advance(delta)
+		return
 	if porch.visible:
 		_advance_clock(delta)
 		if porch.visible: porch.advance(delta)
@@ -212,7 +227,7 @@ func _physics_process(delta: float) -> void:
 		move_velocity = Vector2.ZERO
 		impact.advance(delta)
 		camera.offset = Vector2.ZERO
-		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible)
+		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible)
 		return
 	toolbelt_view.show()
 	var direction := Vector2(
@@ -260,6 +275,7 @@ func _advance_clock(delta: float) -> void:
 		_return_home_after_sleep()
 
 func _return_home_after_sleep() -> void:
+	outing.leave()
 	porch.leave()
 	ranch_visit.leave()
 	regional_mine = false
@@ -288,12 +304,12 @@ func _take_rest() -> void:
 		if regions.visible: regions.message = result
 
 func _modal_open() -> bool:
-	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible
+	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible
 
 func _input(event: InputEvent) -> void:
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
-	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible:
+	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible:
 		return
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -446,15 +462,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible:
+	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible:
 		return
-	if key == KEY_I:
+	if key == KEY_F1:
 		guide_panel.visible = not guide_panel.visible
 		get_viewport().set_input_as_handled()
 		return
 	if guide_panel.visible:
 		return
 	match key:
+		KEY_I:
+			move_velocity=Vector2.ZERO
+			walking=false
+			toolbelt_view.hide()
+			pack.open_pack(state,toolbelt,book,toolbelt_view._layout_path)
+		KEY_X:
+			var target := _target()
+			var task := state.contextual_tool(target)
+			var before := state.snapshot()
+			_notify(state.mechanize(target))
+			if before!=state.snapshot() and target>=0: _play_work_effect(target,task,before)
+		KEY_N:
+			_go_out(false)
 		KEY_P:
 			guardians_view.open_view(state,state.guardians.starter.is_empty())
 		KEY_U:
@@ -586,13 +615,13 @@ func _home_bounds() -> Rect2:
 func _housing_body(id: String) -> Rect2:
 	var extended := state.housing_level(id)>1
 	if id == "cow":
-		return BARN if extended else Rect2(204,226,104,52)
+		return BARN if extended else Rect2(804,444,104,52)
 	var p: Vector2 = RANCH_ENTRANCES[id]
 	var size := Vector2(138,60) if extended else Vector2(104,47)
 	return Rect2(p-Vector2(size.x*0.5,size.y+23),size)
 
 func _housing_yard(id: String) -> Rect2:
-	if id == "cow": return Rect2(196,309,132,69)
+	if id == "cow": return Rect2(796,527,132,69)
 	var p: Vector2 = RANCH_ENTRANCES[id]
 	return Rect2(p-Vector2(96,20),Vector2(192,91))
 
@@ -660,11 +689,10 @@ func _adjust_zoom(direction: int) -> void:
 
 func _use_selected() -> void:
 	var target := _target()
-	var house := _house_for_target(target)
-	if not house.is_empty():
-		_open_house(house)
-		return
 	var tool: String = toolbelt.selected_tool()
+	if target==38 and tool=="rod":
+		_open_angling("산골 연못")
+		return
 	if tool == "hand":
 		_interact()
 		return
@@ -672,7 +700,7 @@ func _use_selected() -> void:
 
 func _apply_work(target: int, tool: String, contextual: bool) -> void:
 	var before: Dictionary = state.snapshot()
-	var result: String = state.perform_action(target) if contextual else state.use_tool(tool, target)
+	var result: String = state.perform_action(target) if contextual else WorkTools.use(state,tool,target)
 	var localized := {
 		"Select a tool first.": "도구를 먼저 선택하세요.",
 		"This tool cannot be used here right now.": "지금은 이곳에서 해당 도구를 사용할 수 없어요.",
@@ -774,7 +802,7 @@ func _interact() -> void:
 		var before: Dictionary = state.snapshot()
 		_notify(state.collect_seed(target - 29))
 		if before != state.snapshot():
-			_play_work_effect(target, "seed", before)
+			_play_work_effect(target, "basket", before)
 		return
 	if target == 4:
 		_open_book(7)
@@ -794,7 +822,49 @@ func _interact() -> void:
 	if not house.is_empty():
 		_open_house(house)
 		return
-	_apply_work(target, state.contextual_tool(target), true)
+	_apply_work(target, WorkTools.recommended(state,target), true)
+
+func _open_stall() -> void:
+	if not regions.visible or regions.suspended or regions.id!="village": return
+	if not regions.market_day() or not regions._near(RegionMap.SHOPS[3][1]): return
+	regions.suspended=true
+	stall.open_stall(state,book)
+
+func _close_stall() -> void:
+	regions.suspended=false
+	regions.queue_redraw()
+	_update_hud()
+
+func _sale_message(note: String) -> void:
+	regions.message=note
+	_notify(note)
+
+func _go_out(demo: bool) -> void:
+	if outing.visible: return
+	if not demo and state.season_name()=="Winter" and state.weather_name()!="Snow":
+		_notify("눈 오는 날엔 마당에서 눈을 굴려 보자. 오늘은 뽀드득한 눈이 부족하다.")
+		return
+	if not demo:
+		move_velocity=Vector2.ZERO
+		walking=false
+		state.rider.dismount()
+		if regions.visible: regions.suspended=true
+	toolbelt_view.hide()
+	outing.enter(state,demo,gentle,music_enabled and not unfocused)
+	music.volume_db=-13.0
+
+func _finish_outing() -> void:
+	music.volume_db=-3.0
+	if title_screen.visible:
+		title_screen.restore_focus()
+	elif regions.visible:
+		regions.suspended=false
+	else:
+		_housing_closed()
+
+func _outing_music() -> void:
+	_toggle_music()
+	outing.set_listening(music_enabled and not unfocused)
 
 func _at_home(sitting: bool) -> void:
 	walking = false
@@ -999,9 +1069,8 @@ func _choose_guardian(id: String) -> void:
 func _first_orientation() -> void:
 	pin = Vector2.ZERO
 	pin_name = ""
-	_notify("산 너머로 해가 올라온다. 저 길로 조금 걸어 볼까.")
+	_notify("돌담 안이 우리 집이다. 남쪽 대문 너머로 길이 이어진다.   N 나들이")
 	message_time = 5.0
-	_open_book(0)
 
 func _make_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -1109,6 +1178,8 @@ func _make_hud() -> void:
 	regions.mining_requested.connect(_region_mine)
 	regions.fishing_requested.connect(_open_angling)
 	regions.rest_requested.connect(_take_rest)
+	regions.picnic_requested.connect(_go_out.bind(false))
+	regions.stall_requested.connect(_open_stall)
 	root.move_child(mine_view,root.get_child_count()-1)
 	angling = CreekAngling.new()
 	root.add_child(angling)
@@ -1132,6 +1203,25 @@ func _make_hud() -> void:
 	porch.closed.connect(_on_rise)
 	porch.toggle_sound.connect(_porch_music)
 	_make_title(root)
+	outing = SeasonOuting.new()
+	root.add_child(outing)
+	outing.closed.connect(_finish_outing)
+	outing.toggle_sound.connect(_outing_music)
+	title_screen.preview_requested.connect(_go_out.bind(true))
+	pack=Pack.new()
+	root.add_child(pack)
+	pack.closed.connect(_housing_closed)
+	pack.changed.connect(_notify)
+	stall=Stall.new()
+	root.add_child(stall)
+	stall.closed.connect(_close_stall)
+	stall.changed.connect(_sale_message)
+
+func _waypoint() -> Vector2:
+	var inside := Courtyard.YARD.has_point(player)
+	if inside != Courtyard.YARD.has_point(pin) and (absf(player.x-372)>18 or absf(player.y-349)>20):
+		return Courtyard.GATE
+	return pin
 
 func _set_pin(destination: Vector2, place: String) -> void:
 	pin_name = place
@@ -1194,7 +1284,7 @@ func _make_guide(root: Control) -> void:
 	root.add_child(guide_panel)
 	_panel(guide_panel, Rect2(83, 101, 474, 198), Color("#243c32"), Color("#b0b789"))
 	_label(guide_panel, Vector2(100, 109), 16, Color("#f7e7af"), "작은 농장에서 시작하는 마을 생활")
-	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "농업: 서쪽 밭은 괭이로 갈기 · 씨앗 상점에서 품종 선택")
+	_label(guide_panel, Vector2(100, 133), 12, Color("#c6e5a3"), "농업: 서쪽 밭은 호미로 갈기 · 씨앗 상점에서 품종 선택")
 	_label(guide_panel, Vector2(100, 151), 12, Color("#c6e5a3"), "강원도 산나물: 숲에서 냉이·산더덕 씨앗 채집")
 	_label(guide_panel, Vector2(100, 169), 12, Color("#f7e7af"), "축산: 우사와 동쪽 닭장 · 목재로 축사 건설/증축")
 	_label(guide_panel, Vector2(100, 187), 12, Color("#f7e7af"), "축사 입구 E · 여러 가축 입식 / 먹이 / 수집")
@@ -1202,7 +1292,7 @@ func _make_guide(root: Control) -> void:
 	_label(guide_panel, Vector2(100, 223), 12, Color("#f7e7af"), "퇴비통: 분뇨로 퇴비 제작 → 작물 수확량 증가")
 	_label(guide_panel, Vector2(100, 241), 12, Color("#c6e5a3"), "도구: 1~0 선택 · R 사용 · Tab 전환 · B 배치")
 	_label(guide_panel, Vector2(100, 259), 12, Color("#f7e7af"), "C 휴식 · J 보관함 음식 · 06:00 기상 / 02:00 자동 취침")
-	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "I / Esc 닫기 · J 농장 수첩 · 안내 중 시간 정지")
+	_label(guide_panel, Vector2(100, 280), 10, Color("#bde3b3"), "F1 / Esc 닫기 · I 가방 · N 나들이 · J 농장 수첩 · 안내 중 시간 정지")
 	guide_panel.hide()
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
@@ -1241,6 +1331,10 @@ func _stock(id: String) -> String:
 	return _quantity(state.item_count(id))
 
 func _update_hud() -> void:
+	if toolbelt_view!=null and toolbelt_view.farm!=state: toolbelt_view.farm=state
+	if toolbelt_view!=null and toolbelt_view.grade!=state.tool_grade:
+		toolbelt_view.grade=state.tool_grade
+		toolbelt_view.refresh()
 	var term_name := SeasonalLight.term(state.day)
 	var date_text := "%d년 %s %d일" % [floori(float(state.day - 1) / GameState.DAYS_PER_YEAR) + 1, FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()]
 	if not term_name.is_empty():
@@ -1250,18 +1344,19 @@ func _update_hud() -> void:
 	hud_tip.text = "일출 %s   일몰 %s     G 지도" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
+	if state.day%5==0: hud_tip.text="오일장 · 동쪽 마을 좌판 +20%     G 지도"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
 		hud_tip.text = "T  할머니 전화  ·  음식 받기     G 지도"
 	if not pin_name.is_empty():
-		var delta_pin := pin - player
+		var delta_pin := _waypoint() - player
 		if delta_pin.length() < REACH and _target_at(pin) == _target():
 			_notify("%s에 도착했어요." % pin_name)
 			pin_name = ""
 		else:
 			var octant := posmod(roundi(delta_pin.angle() / (PI / 4.0)), 8)
 			var direction_name: String = ["동","남동","남","남서","서","북서","북","북동"][octant]
-			hud_route.text = "%s  ·  %s쪽  %d걸음" % [pin_name,direction_name,ceili(delta_pin.length() / 16.0)]
+			hud_route.text = "%s  ·  %s쪽  %d걸음" % [pin_name+" · 대문" if _waypoint()!=pin else pin_name,direction_name,ceili(delta_pin.length() / 16.0)]
 	var values: Array = [state.vitals.stamina,state.vitals.health,state.vitals.mana]
 	for i in range(3):
 		hud_vital_bars[i].value = values[i]
@@ -1279,7 +1374,7 @@ func _update_hud() -> void:
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
 	var contextual := target >= 0 or not _near_exit().is_empty()
 	hud_action.visible = contextual
-	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 안내 · G 지도 · J 수첩"
+	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · N 나들이 · G 지도 · J 수첩"
 	if _measured_message!=hud_message.text:
 		_measured_message = hud_message.text
 		var pixels := 12
@@ -1307,7 +1402,7 @@ func _world_hint(target: int) -> String:
 		return "%s  ·  Q 황금 다람쥐  ·  인연 %d/4" % [seed, state.squirrel.stage]
 	if target in [29,30]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
-	if target == 19: return "Y 툇마루 · V 집 증축 · C 휴식 · E 취침 · J 요리"
+	if target == 19: return "Y 툇마루와 밥상 · V 증축 · C 휴식 · E 취침 · J 요리"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료 · H 조랑말" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
@@ -1466,14 +1561,20 @@ func _draw() -> void:
 	var half_view := get_viewport_rect().size / camera.zoom * 0.5
 	var visible_world := Rect2(camera.get_screen_center_position() - half_view, half_view * 2.0).grow(32.0)
 	_draw_land()
+	if visible_world.intersects(Courtyard.YARD.grow(100)): Courtyard.ground(self)
 	seasonal_scenery.draw_ground(self, visible_world)
 	if state.season_name()=="Winter": snow_trail.draw_underfoot(self)
 	seasonal_scenery.draw_air(self, visible_world)
-	_draw_sleep_spot()
+	# The front walk includes the doorstep.
 	_draw_pond()
 	_draw_fishing_spot()
 	_draw_pasture()
 	_draw_forestry()
+	if state.mushroom_day>0:
+		var ready := state.day>=state.mushroom_day+3
+		MinhwaArt.sprite(self,"market_life",6 if ready else 5,Rect2(543,470,58,39),Color.WHITE,true)
+		if player.distance_to(Vector2(572,495))<60:
+			_station_label(Vector2(572,467),"J 공방 · 표고 수확" if ready else "표고 · %d일 뒤" % (state.mushroom_day+3-state.day),"#fff3b7")
 	_draw_feed_mill()
 	_draw_compost_bin()
 	_draw_barn_station()
@@ -1499,6 +1600,7 @@ func _draw() -> void:
 		{"y":SEEDS.y,"position":SEEDS,"building":"seeds","player":false},
 		{"y":SELL.y,"position":SELL,"building":"sales","player":false},
 	]
+	if visible_world.intersects(Courtyard.YARD.grow(160)): Courtyard.queue_entities(entities)
 	for tree in TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
 	for id in RANCH_ART:
@@ -1522,6 +1624,8 @@ func _draw() -> void:
 			_draw_player(entity["position"])
 		elif entity.get("pet",false):
 			GuardianArt.draw_pet(self,entity.position,state.guardians.active,state.guardians.stage(state.guardians.active),ambience_phase*2.0,1 if facing.x>=0 else -1,1.0)
+		elif entity.has("yard") or entity.has("grove"):
+			Courtyard.prop(self,entity)
 		elif entity.has("front_rail"):
 			var id: String = entity.front_rail
 			for rail in _housing_rails(id):
@@ -1543,7 +1647,7 @@ func _draw() -> void:
 			_draw_tree(entity["position"])
 	_draw_atmosphere()
 	if not pin_name.is_empty():
-		var tip := pin + Vector2(0,-43 + roundi(2.5*sin(ambience_phase*4.0)))
+		var tip := _waypoint() + Vector2(0,-43 + roundi(2.5*sin(ambience_phase*4.0)))
 		for row in range(8):
 			_at(tip,row-8,row,17-2*row,1,"#614730")
 			_at(tip,row-7,row,15-2*row,1,"#ffdb73")
@@ -1569,12 +1673,6 @@ func _draw() -> void:
 		# Readable interaction badge follows the closest station, not the player.
 		if _house_for_target(target).is_empty():
 			_station_label(location + Vector2(18, -25), "E", "#ffe29a",0.0)
-
-func _draw_sleep_spot() -> void:
-	_at(SLEEP, -11, -4, 22, 8, "#a37953")
-	_at(SLEEP, -9, -3, 18, 6, "#d9ac6c")
-	for x in [-6, 0, 6]:
-		_at(SLEEP, x, -2, 2, 4, "#9b794f")
 
 func _draw_atmosphere() -> void:
 	var darkness := SeasonalLight.darkness(state.day, state.minute_of_day)
@@ -1680,31 +1778,24 @@ func _draw_land() -> void:
 				if posmod(v, 37) == 0:
 					_r(x + 10, y + 3, 2, 2, flower)
 	# Paths with dark edging and a light worn center.
-	_path(Rect2(351,204,44,175),3.0)
+	_path(Rect2(348,338,48,45),3.0)
 	_path(Rect2(0,375,MAP.x,46),2.0)
-	_path(Rect2(516,234,41,145),3.0)
+	_path(Rect2(569,417,41,73),3.0)
+	_path(Rect2(569,473,198,31),2.0)
 	if not textured:
 		for x in range(12,int(MAP.x),36):
 			_r(x,389+(x%19),3,2,"#c5b178")
-	# Granite stepping stones lead from the market to the mine.
-	if textured:
-		draw_rect(Rect2(603,218,21,156),Color("#a49d7e"))
-		_surface(6,Rect2(603,218,21,156),Color("#eaddc4"),44.0)
-	else:
-		for i in range(16):
-			var x := 608 + (i % 3) * 3
-			var y := 219 + 10 * i
-			_r(x, y, 12, 6, "#8e866e")
-			_r(x, y, 11, 4, "#c8bd98")
-			_r(x + 13, y + 2, 5, 4, "#d4c9aa")
+	# A footpath winds north beside the pond towards the ore cave.
+	_path(Rect2(596,179,28,203),1.5)
+	_path(Rect2(608,179,166,28),1.5)
 	# Wide shared gates link each building to the central ranch road.
 	for id in RANCH_ART:
 		var p: Vector2 = RANCH_ENTRANCES[id]
 		if p.y < 400.0: _path(Rect2(p.x-19,p.y+66,38,382-p.y-66),1.0)
 		else: _path(Rect2(p.x-19,418,38,p.y-83-418+13),1.0)
 	# Compact dirt lanes connect the barn, feed mill, compost bin and forest.
-	_path(Rect2(246,278,22,99),1.0)
-	_path(Rect2(316,311,37,23),1.0)
+	_path(Rect2(757,500,105,20),1.0)
+	_path(Rect2(850,506,21,38),1.0)
 	_path(Rect2(321,419,26,59),1.0)
 	_path(Rect2(347,454,191,31),1.0)
 	# West field connects to the road by a small gravel track.
@@ -1713,7 +1804,6 @@ func _draw_land() -> void:
 		# A shared soft ground seam around the clearly separated farmland
 		# parcels. The plot edges themselves remain visible for exact work.
 		_ground_wash(Vector2(147,474),Vector2(111,61),4,Color("#d0c7a0"),0.64)
-		_ground_wash(Vector2(448,302),Vector2(66,65),4,Color("#d6cba8"),0.62)
 	else:
 		_r(50,425,194,98,"#688e52")
 		_r(53,428,188,92,"#8ca66a")
@@ -2098,19 +2188,20 @@ func _draw_pasture() -> void:
 	draw_rect(yard,Color("#997a53"))
 	_surface(1,yard.grow(-1),Color("#ead5b7"),78)
 	# Open through-lane, flanked by concrete feed curbs and loose straw.
-	var lane := Rect2(244,309,34,69)
+	var lane := Rect2(yard.position+Vector2(48,0),Vector2(34,69))
 	_surface(1,lane,Color("#ecdfc5"),63)
-	for x in [249,272]:
-		_r(x,310,3,68,"#8965423f")
-		_r(x+1,310,1,68,"#f5d09c80")
-	for x in [238,278]:
-		_r(x,309,6,69,"#766749")
-		_r(x+1,309,4,69,"#bdac88")
-		_r(x+1,309,1,69,"#e3d5b0")
-		var edge: int = x-4 if x<260 else x+9
-		_r(edge-3,313,7,60,"#c79651")
+	for x in [int(lane.position.x)+5,int(lane.end.x)-6]:
+		_r(x,int(lane.position.y)+1,3,68,"#8965423f")
+		_r(x+1,int(lane.position.y)+1,1,68,"#f5d09c80")
+	for x in [int(lane.position.x)-6,int(lane.end.x)]:
+		var top := int(yard.position.y)
+		_r(x,top,6,69,"#766749")
+		_r(x+1,top,4,69,"#bdac88")
+		_r(x+1,top,1,69,"#e3d5b0")
+		var edge: int = x-4 if x<lane.position.x else x+9
+		_r(edge-3,top+4,7,60,"#c79651")
 		for j in range(28):
-			var straw := Vector2(edge+(j*7)%11-5,314+(j*13)%57)
+			var straw := Vector2(edge+(j*7)%11-5,top+5+(j*13)%57)
 			_at(straw,0,0,3,2,"#f0ce7f" if j%3 else "#987342")
 	for rail in FENCES:
 		if rail.position.y < yard.end.y-5: _paint_fence(rail,"cow")
@@ -2304,10 +2395,10 @@ func _draw_mine_gate() -> void:
 
 func _draw_station_labels() -> void:
 	_station_label(Vector2(147, 415), "서쪽 경작지", "#c9ea9d",112.0)
-	_station_label(Vector2(447, 241), "텃밭", "#c9ea9d",102.0)
-	_station_label(Vector2(619, 346), "광산 ↑", "#a1e9ee",115.0)
+	_station_label(Vector2(482, 213), "텃밭", "#c9ea9d",102.0)
+	_station_label(Vector2(610, 324), "광산 ↑", "#a1e9ee",115.0)
 	_station_label(MINE_GATE + Vector2(0, 11), "광산", "#9ceadf",136.0)
-	_station_label(SLEEP + Vector2(0, 12), GameState.HOME_STAGES[state.home_level].label, "#ffe29a")
+	if _target()==19: _station_label(SLEEP + Vector2(52,-5), GameState.HOME_STAGES[state.home_level].label, "#ffe29a")
 	_station_label(SEEDS + Vector2(0, 12), "씨앗 상점", "#c9ea9d")
 	_station_label(SELL + Vector2(0, 12), "판매소", "#ffcd8f")
 	_station_label(FEED + Vector2(0, 12), "사료 작업대")
@@ -2764,10 +2855,10 @@ func _draw_player(p: Vector2) -> void:
 		var handle := p-Vector2(0,15)+Vector2.from_angle(tilt)*6
 		# One set of ink drawings is shared by the slot and the held tool.
 		var work := impact.tool
-		if work in ["axe","sickle","build","pickaxe","hoe","water","seed","feed","collect","sapling","fertilizer","compost","mill","hand"]:
+		if Toolbelt.art_index(work)>=0 or work in ["axe","sickle","build","pickaxe","hoe","water","seed","feed","collect","sapling","fertilizer","compost","mill","hand"]:
 			var flip := -1.0 if facing.x<0.0 else 1.0
 			var rotation := tilt+1.04 if flip>0.0 else tilt-1.04-PI
-			if work in ["water","seed","feed","collect","sapling","fertilizer","compost","mill","hand"]:
+			if work in ["milk_pail","grain_scoop","basket","woodpack","egg_basket","water","seed","feed","collect","sapling","fertilizer","compost","mill","hand"]:
 				rotation = (swing*0.36+0.16)*flip
 			draw_set_transform(handle,rotation,Vector2(flip,1.0)*1.1)
 			toolbelt_view._icon(work,Vector2(-5,-14) if work in ["axe","sickle","build","pickaxe","hoe"] else Vector2(-6,-9),self)

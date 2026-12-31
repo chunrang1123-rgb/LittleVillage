@@ -1,6 +1,8 @@
 extends Control
 ## Small, walkable rural districts. Each edge's trail marker is a deliberate
 ## transition point. Farm resources and the simulation clock remain with the host.
+signal picnic_requested
+signal stall_requested
 signal returned(exit_id: String)
 signal mining_requested
 signal fishing_requested(location: String)
@@ -10,6 +12,7 @@ const Actor = preload("res://scripts/rural_actor.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
 const PetArt = preload("res://scripts/guardian_art.gd")
 const Light = preload("res://scripts/seasonal_light.gd")
+const Shore = preload("res://scripts/shore_life.gd")
 
 const INK := Color("#182b30")
 const CREAM := Color("#fff2d2")
@@ -92,7 +95,7 @@ const GATES := {
 # Obstacle rectangles mirror drawn solid houses, forests, water and fields.
 const BLOCKERS := {
 	"village":[Rect2(92,68,106,51),Rect2(266,68,105,51),Rect2(438,68,106,51),Rect2(120,241,116,42)],
-	"coast":[Rect2(441,53,175,246),Rect2(544,55,72,244)],
+	"coast":[Rect2(441,53,175,246),Shore.HOUSE,Shore.SHED,Shore.RACK,Shore.NET],
 	"creek":[Rect2(24,191,253,43),Rect2(362,191,254,43)],
 	"reservoir":[Rect2(144,104,448,133),Rect2(24,267,124,32)],
 	"backmountain":[Rect2(49,76,195,89),Rect2(402,77,188,92),Rect2(45,216,145,64),Rect2(462,220,109,59)],
@@ -182,8 +185,14 @@ const SHOPS := [
 	["편의점·먹거리",Vector2(488,135),"food"],
 	["중앙시장 오일장",Vector2(463,244),"market"],
 ]
+const STALL_BUTTON := Rect2(338,80,182,24)
 const FISHING := {"creek":Vector2(442,172),"reservoir":Vector2(450,86)}
 const MINE := Vector2(320,122)
+const HILLSIDE := Vector2(286,218)
+const HILLSIDE_ART := {
+	"springbell":["crops",4], "honeybean":["crops",5],
+	"shiitake":["market_life",2], "wood":["market_life",4],
+}
 var id := ""
 var avatar := Vector2(45,180)
 var facing := Vector2.DOWN
@@ -299,12 +308,14 @@ func move(amount: Vector2) -> void:
 			avatar.y = py.y
 	if amount.length_squared() > 0.0:
 		facing = amount.normalized()
+	_clear_shore_line()
 	queue_redraw()
 
 func _process(delta: float) -> void:
 	if not _active or suspended:
 		return
 	_clock += delta
+	_clear_shore_line()
 	var direction := Vector2(
 		int(_held([KEY_D,KEY_RIGHT]))-int(_held([KEY_A,KEY_LEFT])),
 		int(_held([KEY_S,KEY_DOWN]))-int(_held([KEY_W,KEY_UP])))
@@ -333,6 +344,20 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_keys.clear()
 
+func _request_stall() -> void:
+	if not _active or suspended or id!="village" or not _near(SHOPS[3][1]): return
+	if _shop not in ["","market"]: return
+	if not market_day():
+		message = "다음 오일장까지 %d일 남았어요." % (5-_farm.day%5)
+		queue_redraw()
+		return
+	_shop = ""
+	_keys.clear()
+	walking = false
+	message = "장날에는 직접 내놓은 물건에 덤값을 받아요."
+	queue_redraw()
+	stall_requested.emit()
+
 func _input(event: InputEvent) -> void:
 	if not visible or not _active or suspended:
 		return
@@ -341,6 +366,9 @@ func _input(event: InputEvent) -> void:
 		var key: int = event.physical_keycode if event.physical_keycode else event.keycode
 		_keys[key] = event.pressed
 		if not event.pressed or event.echo:
+			return
+		if key==KEY_F:
+			_request_stall()
 			return
 		if not _shop.is_empty():
 			match key:
@@ -364,12 +392,18 @@ func _input(event: InputEvent) -> void:
 			KEY_H: message = _farm.rider.toggle_mount()
 			KEY_U: message = _farm.guardians.care(_farm.day)
 			KEY_C: rest_requested.emit()
+			KEY_N:
+				if id=="creek" and _farm.season_name()=="Summer":
+					picnic_requested.emit()
 	elif event is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
 		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 			return
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		if not _shop.is_empty():
+			if _shop=="market" and STALL_BUTTON.has_point(point):
+				_request_stall()
+				return
 			if Rect2(120,258,400,27).has_point(point):
 				_shop = ""
 			else:
@@ -385,6 +419,13 @@ func _input(event: InputEvent) -> void:
 
 func _near(point: Vector2) -> bool:
 	return avatar.distance_to(point) <= REACH
+
+func _near_fisher() -> bool:
+	return id=="coast" and _farm!=null and _near(Shore.FISHER) and Shore.awake(_farm.minute_of_day)
+
+func _clear_shore_line() -> void:
+	if id=="coast" and message.begins_with(Shore.GREETING) and not _near_fisher():
+		message = ""
 
 func interact() -> void:
 	if not _active or suspended or not _shop.is_empty():
@@ -417,6 +458,13 @@ func interact() -> void:
 		return
 	if FISHING.has(id) and _near(FISHING[id]):
 		fishing_requested.emit(id)
+		return
+	if _near_fisher():
+		message = Shore.line(_farm.minute_of_day,_farm.weather_name())
+		return
+	if id=="backmountain" and _near(HILLSIDE):
+		message = _farm.gather_hillside()
+		queue_redraw()
 		return
 	if NPC.has(id) and _near(NPC[id][1]):
 		var resident: Array = NPC[id]
@@ -506,7 +554,15 @@ func hint() -> String:
 	if id == "village":
 		for shop in SHOPS:
 			if _near(shop[1]):
+				if shop[2]=="market" and market_day():
+					return "E  오일장 장보기   ·   F  우리 집 좌판 열기   ·   장날 덤 20%"
 				return "E  %s" % shop[0]
+	if _near_fisher():
+		return "E  대화 · 어부 영수 아저씨"
+	if id=="backmountain" and _near(HILLSIDE):
+		if not _farm.hillside_ready():
+			return "뒷산 오솔길 · 오늘 채집한 자리"
+		return "E  %s 채집 · 기력 %d 소모" % [_farm.HILLSIDE_NAMES[_farm.hillside_id()],_farm.FORAGE_STAMINA_COST]
 	if NPC.has(id) and _near(NPC[id][1]):
 		return "E  대화 · %s" % NPC[id][0]
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
@@ -835,6 +891,7 @@ func _foliage_clear(p: Vector2) -> bool:
 		for station in SHOPS:
 			if Vector2(station[1]).distance_to(p)<45.0: return false
 	if id=="range" and MINE.distance_to(p)<39.0: return false
+	if id=="backmountain" and HILLSIDE.distance_to(p)<30.0: return false
 	return true
 
 func _scatter_foliage() -> void:
@@ -929,6 +986,24 @@ func _village_supply_item(p: Vector2, good: String) -> void:
 		"iron":
 			Art.sprite(self,"mine_props",1,Rect2(p+Vector2(-4,-7),Vector2(9,8)))
 
+func _draw_hillside() -> void:
+	var p := HILLSIDE
+	_ellipse_shadow(p,33,10)
+	# A tiny shoot and scattered leaf litter stay after the day's harvest.
+	Art.sprite(self,"crops",14,Rect2(p+Vector2(-15,-8),Vector2(11,9)))
+	for offset in [Vector2(6,1),Vector2(11,-2),Vector2(-1,2)]:
+		_r(Rect2(p+offset,Vector2(4,2)),"#c7a05f")
+	if not _farm.hillside_ready(): return
+	var good: String = _farm.hillside_id()
+	var item: Array = HILLSIDE_ART[good]
+	Art.sprite(self,item[0],item[1],Rect2(p-Vector2(15,26),Vector2(30,26)))
+	var shimmer := sin(_clock*3.3)
+	var glint := p+Vector2(12,-22+roundf(2.0*shimmer))
+	var size_px := 2+roundi(shimmer)
+	draw_line(glint-Vector2(size_px,0),glint+Vector2(size_px,0),GOLD,1)
+	draw_line(glint-Vector2(0,size_px+1),glint+Vector2(0,size_px+1),CREAM,1)
+	if _near(p): _tag(p-Vector2(3,30),_farm.HILLSIDE_NAMES[good],51,true)
+
 func _draw_village_supplies() -> void:
 	var completed := _completed_village_orders()
 	if completed.is_empty():
@@ -986,6 +1061,10 @@ func _draw() -> void:
 		else:
 			_rock(b,int(b.position.x))
 		obstacle_index += 1
+	if id=="coast":
+		Shore.draw(self,_farm.minute_of_day,_farm.weather_name(),_clock,Light.darkness(_farm.day,_farm.minute_of_day))
+	if id=="backmountain":
+		_draw_hillside()
 	if id=="creek":
 		_box(Rect2(280,190,81,45),"#af8a59","#755b44")
 		for y in range(194,235,5):
@@ -1011,7 +1090,8 @@ func _draw() -> void:
 				_tag(shop[1]+Vector2(0,-43),shop[0],62,_near(shop[1]))
 		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
 		_ellipse_shadow(Vector2(463,237),78,15)
-		if not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
+		var painted := market_day() and Art.sprite(self,"market_life",0,Rect2(420,174,86,64))
+		if not painted and not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
 			_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
 			_r(Rect2(440,227,46,10),"#806747")
 		if market_day(): _person(SHOPS[3][1],"market")
@@ -1044,7 +1124,7 @@ func _draw() -> void:
 		draw_rect(PLAY,Color(0.12,0.21,0.38,darkness*0.23))
 	# Shared palette with quieter chrome. Show only actionable information.
 	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
-	_t(TITLES[id],Vector2(22,28),245,17)
+	_t(TITLES[id]+("   ·   N 피서" if id=="creek" and _farm.season_name()=="Summer" else ""),Vector2(22,28),245,17)
 	_t("%s · %s원  ·  기력 %d" % [_farm.time_text(),_farm.coins,_farm.vitals.stamina],Vector2(276,28),341,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
 	_box(Rect2(10,304,620,48),"#203b33","#788e70")
@@ -1068,7 +1148,10 @@ func _draw_shop() -> void:
 	_r(Rect2(0,0,640,360),"#0b211bb8")
 	_box(Rect2(108,74,424,221),"#244635","#d9bf84")
 	var header: String = "오늘의 오일장" if _shop=="market" else {"seeds":"동네 마트·씨앗","feed":"철물점·사료","food":"편의점·먹거리"}.get(_shop,"상점")
-	_t(header,Vector2(126,100),380,16,GOLD)
+	_t(header,Vector2(126,100),204,16,GOLD)
+	if _shop=="market" and market_day():
+		_box(STALL_BUTTON,"#f2d58e","#fdecc6")
+		_t("F   우리 집 좌판 열기",STALL_BUTTON.position+Vector2(0,16),STALL_BUTTON.size.x,12,INK,HORIZONTAL_ALIGNMENT_CENTER)
 	_t("보유금 %d원" % _farm.coins,Vector2(126,117),380,11,CREAM)
 	if _shop in ["seeds","market"]:
 		_t("← → 씨앗 종류",Vector2(315,117),196,11,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)

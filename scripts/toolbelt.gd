@@ -10,13 +10,25 @@ const DEFAULT_ROWS := [
 	["mill", "compost", "build", "pickaxe", "hand", "hoe", "", "", "", ""]
 ]
 const NAMES := {
-	"hand":"손", "seed":"씨앗", "water":"물뿌리개", "sickle":"낫",
+	"hand":"손", "seed":"씨앗", "water":"물뿌리개", "sickle":"손낫",
 	"feed":"사료", "collect":"수확통", "axe":"도끼", "sapling":"묘목",
 	"fertilizer":"비료", "pickaxe":"곡괭이", "mill":"사료기", "compost":"퇴비통",
-	"build":"망치", "hoe":"괭이", "":"빈 칸"
+	"build":"망치", "hoe":"작은 호미", "":"빈 칸",
+	"milk_pail":"착유통", "shears":"털가위", "egg_basket":"달걀 바구니",
+	"saw":"철제 톱", "basket":"채집 바구니", "rod":"낚싯대",
+	"shovel":"삽", "knife":"수확칼", "woodpack":"지게", "grain_scoop":"사료 바가지"
 }
 const TOOL_IDS := ["hand", "seed", "water", "sickle", "feed", "collect", "axe",
-	"sapling", "fertilizer", "pickaxe", "mill", "compost", "build", "", "hoe"]
+	"sapling", "fertilizer", "pickaxe", "mill", "compost", "build", "", "hoe",
+	"milk_pail", "shears", "egg_basket", "grain_scoop", "rod",
+	"saw", "woodpack", "basket", "shovel", "knife"]
+# The atlas is independent of slot ordering and saved layouts. A missing art
+# index falls through to a hand-drawn glyph in the tool strip.
+const IMPLEMENTS := ["hoe","sickle","water","axe","saw","milk_pail","shears","egg_basket",
+	"basket","woodpack","shovel","grain_scoop","rod","pickaxe","knife","seed"]
+
+static func art_index(id: String) -> int:
+	return IMPLEMENTS.find(id)
 
 var _rows: Array = DEFAULT_ROWS.duplicate(true)
 var active_row := 0

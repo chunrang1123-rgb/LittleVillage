@@ -229,7 +229,7 @@ func _run() -> void:
 	check(cook != null and _contains(noodles,"메밀 1/1"),"summer noodles show actual ingredients")
 	if cook:
 		cook.pressed.emit()
-		check(garden.item_count("cook_zucchini_noodles") == 1 and _contains(content,"요리 발견 기록  1 / 28"),"cook and discover seasonal recipe")
+		check(garden.item_count("cook_zucchini_noodles") == 1 and _contains(content,"요리 발견 기록  1 / 29"),"cook and discover seasonal recipe")
 	check(_contains(content,"S 느리게") and _contains(content,"맑음·눈"),"fishing keys and habitats")
 	book.open_book(garden, 4)
 	await process_frame

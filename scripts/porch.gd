@@ -12,6 +12,21 @@ const NOTES := ["바람이 한 번 불 때마다 꽃잎이 장독에 내려앉�
 	"덩굴손이 처마 끝까지 올라왔다. 어제는 한 뼘 아래였는데.",
 	"줄에 꿴 감들이 하루가 다르게 작아진다.",
 	"건넛집 굴뚝에 연기가 오른다. 저 집도 불을 땠나 보다."]
+const Supper = preload("res://scripts/porch_meal.gd")
+const Sounds = preload("res://scripts/hearth_sounds.gd")
+const MEAL_BUTTON := Rect2(174,13,128,24)
+const PREV := Rect2(116,32,42,47)
+const NEXT := Rect2(482,32,42,47)
+const ACTION := Rect2(148,317,344,30)
+enum { REST, CHOOSE, CUT, SIMMER, SERVED, FULL }
+var supper := Supper.new()
+var effect := AudioStreamPlayer.new()
+var phase := REST
+var since := 0.0
+var choice := 0
+var dishes: Array[String]=[]
+var dish := ""
+var reply := ""
 var farm: State
 var age := 0.0
 var reveal := 0.0
@@ -34,9 +49,14 @@ func _ready() -> void:
 	card.set_border_width_all(1)
 	card.set_corner_radius_all(7)
 	add_child(ambience)
+	effect.volume_db=-7.0
+	add_child(effect)
 
 func enter(state: State, quiet: bool, music_on: bool) -> void:
 	farm = state
+	supper.setup(farm)
+	phase=REST
+	since=0.0
 	age = 0.0
 	reveal = 4.2
 	gentle = quiet
@@ -54,6 +74,9 @@ func enter(state: State, quiet: bool, music_on: bool) -> void:
 func leave() -> void:
 	if not visible: return
 	hide()
+	phase=REST
+	effect.stop()
+	supper.setup(null)
 	ambience.stop()
 	ambience.stream = null
 	sound = ""
@@ -66,6 +89,7 @@ func has_ambience() -> bool:
 func set_listening(on: bool) -> void:
 	listening = on
 	ambience.stream_paused = not on
+	if not on: effect.stop()
 
 func _night() -> bool:
 	return Sun.darkness(farm.day,farm.minute_of_day) > 0.48
@@ -89,24 +113,33 @@ func _update_sound() -> void:
 func advance(delta: float) -> void:
 	if not visible: return
 	age += delta
+	var previous := since
+	since += delta
+	if phase==SIMMER and previous<0.76 and since>=0.76: _sound("boil")
 	reveal = maxf(reveal-delta,0.0)
 	_update_sound()
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
 	if not visible: return
+	if phase!=REST:
+		_meal_input(event)
+		return
 	if event is InputEventMouseMotion:
 		if event.relative.length()>1.0: reveal = 2.6
 		return
 	if event is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
-		if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]: leave()
+		if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and reveal>0.0 and MEAL_BUTTON.has_point(event.position):
+			_choose_supper()
+		elif event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]: leave()
 	elif event is InputEventKey:
 		get_viewport().set_input_as_handled()
 		if not event.pressed or event.echo: return
 		var code: int = event.physical_keycode if event.physical_keycode else event.keycode
 		if code in [KEY_Y,KEY_ESCAPE,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_A,KEY_D,KEY_W,KEY_S]:
 			leave()
+		elif code==KEY_F: _choose_supper()
 		elif code==KEY_M:
 			toggle_sound.emit()
 		else: reveal = 3.0
@@ -155,6 +188,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2(515,9),sin(t*1.92)* (0.12 if weather=="Wind" else 0.047))
 	Art.sprite(self,"porch_objects",2,Rect2(-16,0,32,72),warm)
 	draw_set_transform(Vector2.ZERO)
+	if phase!=REST:
+		_draw_supper(t,warm)
+		return
 	for i in range(3):
 		draw_set_transform(Vector2(289,315),0,Vector2(1,0.2))
 		draw_circle(Vector2.ZERO,43-i*5,Color(0.13,0.07,0.09,0.18))
@@ -173,6 +209,163 @@ func _draw() -> void:
 		Art.sprite(self,"porch_objects",3,Rect2(504,230,103,96),warm)
 	if reveal>0.0:
 		_caption(Rect2(16,13,151,24),"%s %d일    %s   ·   툇마루" % [SEASONS[season],farm.season_day(),farm.time_text().right(5)],Color("#ffe8b3"),11)
+		_caption(MEAL_BUTTON,"F   "+supper.meal_time()+"상 차리기",Color("#fff2b3"),11)
 		_caption(Rect2(507,322,117,24),"Y  /  Esc   일어나기",Color("#fff6df"),11)
 	if age<4.2:
 		_caption(Rect2(126,321,368,25),note,Color("#fff6df"),11)
+
+func _sound(id: String) -> void:
+	if not listening or DisplayServer.get_name()=="headless": return
+	effect.stream=Sounds.sound(id)
+	effect.play()
+
+func _choose_supper() -> void:
+	phase=CHOOSE
+	choice=0
+	since=0.0
+	reply=""
+	dishes=supper.options()
+	dish=dishes[0] if not dishes.is_empty() else ""
+	queue_redraw()
+
+func _rest_again() -> void:
+	effect.stop()
+	phase=REST
+	reveal=3.5
+	queue_redraw()
+
+func _cycle(delta: int) -> void:
+	if phase!=CHOOSE or dishes.is_empty(): return
+	choice=posmod(choice+delta,dishes.size())
+	dish=dishes[choice]
+	reply=""
+	queue_redraw()
+
+func _no_fire() -> bool:
+	return dish in ["cook_cucumber_soup","cook_lettuce_salad"]
+
+func _do_meal() -> void:
+	if dish.is_empty() or phase==FULL:
+		_rest_again()
+		return
+	if phase==SERVED:
+		var stock:=farm.item_count(dish)
+		reply=supper.eat(dish)
+		if farm.item_count(dish)<stock: phase=FULL
+		return
+	if phase==CHOOSE and supper.needs_fire(dish):
+		phase=CUT
+		since=0.0
+		_sound("chop")
+		return
+	if phase==CUT and not _no_fire():
+		phase=SIMMER
+		since=0.0
+		_sound("fire")
+		return
+	if phase==SIMMER and since<1.35: return
+	# This is the only cooking commit. Walking away earlier is free.
+	var answer:=supper.prepare(dish)
+	if farm.item_count(dish)<1:
+		_choose_supper()
+		reply=answer
+		return
+	phase=SERVED
+	since=0.0
+	_sound("serve")
+	reply=""
+
+func _meal_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		get_viewport().set_input_as_handled()
+		if event.echo or not event.pressed: return
+		var key: int=event.physical_keycode if event.physical_keycode else event.keycode
+		match key:
+			KEY_Y: leave()
+			KEY_ESCAPE,KEY_F: _rest_again()
+			KEY_M: toggle_sound.emit()
+			KEY_LEFT,KEY_A: _cycle(-1)
+			KEY_RIGHT,KEY_D: _cycle(1)
+			KEY_ENTER,KEY_SPACE,KEY_KP_ENTER: _do_meal()
+	elif event is InputEventMouseButton:
+		get_viewport().set_input_as_handled()
+		if not event.pressed: return
+		if event.button_index==MOUSE_BUTTON_RIGHT: _rest_again()
+		elif event.button_index==MOUSE_BUTTON_LEFT:
+			if PREV.has_point(event.position): _cycle(-1)
+			elif NEXT.has_point(event.position): _cycle(1)
+			elif ACTION.has_point(event.position): _do_meal()
+			elif Rect2(531,13,99,27).has_point(event.position): _rest_again()
+	queue_redraw()
+
+func _icon_for_food() -> int:
+	if dish=="cook_shiitake_rice": return 8
+	if dish=="rice_ball": return 14
+	if dish=="redbean_porridge": return 15
+	if dish=="cook_trout_grill": return 12
+	if dish in ["cook_zucchini_noodles","cook_cucumber_soup"]: return 13
+	if dish.ends_with("pancake"): return 11
+	if dish in ["cook_carrot_omelette","cook_tomato_egg"]: return 9
+	if "soup" in dish or "stew" in dish or "porridge" in dish or "steamed" in dish: return 10
+	return 5
+
+func _steam(p: Vector2,t: float) -> void:
+	for i in range(16):
+		var f:=fposmod(i*0.219+t*0.51,1.0)
+		draw_circle(p+Vector2(i%3*9-10+sin(f*6+i)*5,-34*f),1.3+f*3,Color(1.0,0.98,0.93,0.41*(1-f)))
+
+func _draw_supper(t: float,warm: Color) -> void:
+	var ink:=Color("#fff3d4")
+	var honey:=Color("#ffdd90")
+	var action:="Space   툇마루로"
+	var heading:=supper.meal_time()+"상"
+	var sub:="가방에 바로 차릴 음식이 없네요. 바람이나 쐴까요?"
+	var served:=phase in [SERVED,FULL]
+	if not dish.is_empty():
+		heading+="   ·   "+supper.title(dish)
+		sub=supper.detail(dish)
+		if phase==CHOOSE:
+			heading+="     %d / %d" % [choice+1,dishes.size()]
+			action="Space   재료 손질하기" if supper.needs_fire(dish) else "Space   상에 올리기"
+		if phase==CUT:
+			action="Space   버무려 상에 올리기" if _no_fire() else "Space   아궁이에 불 지피기"
+			sub="도마에 내려앉는 칼끝 소리가 경쾌하다."
+		if phase==SIMMER:
+			sub="타닥타닥, 잔가지에 붙은 불이 솥 아래로 번진다." if since<0.85 else "뚜껑 사이로 고소한 냄새가 새어 나온다."
+			action="조금만 더 익히자" if since<1.35 else "Space   한 그릇 만들기  ·  "+supper.detail(dish)
+		if served:
+			sub="할머니    “"+supper.line(dish)+"”"
+			if phase==SERVED: action="Space   먹기      ·      Esc   가방에 두기"
+			else: action="Space   툇마루로"
+	if not reply.is_empty() and phase!=FULL: sub=reply
+	draw_rect(Rect2(0,0,640,360),Color(0.08,0.10,0.08,0.10))
+	if served:
+		Art.sprite(self,"bapsang",6,Rect2(149,173+1.3*sin(t*1.8),128,132),warm)
+		Art.sprite(self,"bapsang",7,Rect2(364,172+1.4*sin(t*2.1),125,132),warm)
+		Art.sprite(self,"bapsang",5,Rect2(242,198,155,122),warm)
+		if phase==SERVED and _icon_for_food()!=5:
+			Art.sprite(self,"bapsang",_icon_for_food(),Rect2(289,205,60,44),warm)
+			if not _no_fire() and dish!="rice_ball": _steam(Vector2(320,207),t)
+		if phase==FULL: _caption(Rect2(103,102,434,25),reply,ink,11)
+	else:
+		var icon:=0 if phase!=SIMMER else (1 if since<0.85 else 2)
+		if phase==SIMMER:
+			for j in range(6): draw_circle(Vector2(252,272),26+j*10,Color(1,0.55,0.09,0.065+0.02*sin(t*5+j)))
+		Art.sprite(self,"bapsang",icon,Rect2(177,158,156,153),warm)
+		if icon==2: _steam(Vector2(255,185),t)
+		Art.sprite(self,"bapsang",4,Rect2(337,214,142,96),warm)
+		var food:=3 if phase!=CHOOSE or dish.is_empty() else _icon_for_food()
+		Art.sprite(self,"bapsang",food,Rect2(362,174,94,81),warm)
+		if phase==CUT:
+			Art.sprite(self,"implements",14,Rect2(410,158+7*sin(t*15),54,54),warm)
+		if phase==CHOOSE and dishes.size()>1:
+			_caption(Rect2(116,46,42,25),"◀",honey,13)
+			_caption(Rect2(482,46,42,25),"▶",honey,13)
+	if not farm.guardians.active.is_empty():
+		Companion.draw_pet(self,Vector2(535,299),farm.guardians.active,farm.guardians.stage(farm.guardians.active),t*1.5,-1,1.45)
+	_caption(Rect2(18,13,90,24),farm.time_text().right(5),ink,11)
+	_caption(Rect2(531,13,94,24),"Esc   툇마루",ink,11)
+	draw_style_box(card,Rect2(162,17,316,71))
+	draw_string(get_theme_default_font(),Vector2(168,45),heading,HORIZONTAL_ALIGNMENT_CENTER,304,15,honey)
+	draw_string(get_theme_default_font(),Vector2(166,71),sub,HORIZONTAL_ALIGNMENT_CENTER,308,11,ink)
+	_caption(Rect2(148,319,344,26),action,honey,11)

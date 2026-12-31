@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="LittleVillage"
-config/version="0.2.2"
+config/version="0.2.3"
 config/description="Original rural life, livestock, farming and forestry adventure"
 config/icon="res://assets/icon.png"
 run/main_scene="res://scenes/main.tscn"

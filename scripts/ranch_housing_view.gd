@@ -7,6 +7,8 @@ signal visit_requested(id: String)
 
 const GameState = preload("res://scripts/game_state.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
+const Tools = preload("res://scripts/work_tools.gd")
+const Belt = preload("res://scripts/toolbelt.gd")
 const FarmBook = preload("res://scripts/farm_book.gd")
 const FRAME := Rect2(18, 12, 604, 336)
 const INK := Color("#372f28")
@@ -35,6 +37,7 @@ var _subtitle: Label
 var _resources: Label
 var _occupancy: Label
 var _capacity_note: Label
+var _implements: Array[String] = []
 var _notice: Label
 var _build: Button
 var _visit_button: Button
@@ -221,6 +224,7 @@ func _refresh(keep_focus := true) -> void:
 		_build.text = "최대 확장 완료"
 		_build.disabled = true
 	_build.tooltip_text = "건설 또는 확장 비용은 임업으로 얻은 목재로 지불합니다."
+	_implements.clear()
 	for i in range(ROWS):
 		var row: Dictionary = _rows[i]
 		var show_row := i < _targets.size()
@@ -238,16 +242,27 @@ func _refresh(keep_focus := true) -> void:
 		row.product.text = "%s · 사료%d" % [product,int(animal.feed)]
 		row.product.tooltip_text = "%s 생산 · 한 마리당 사료 %d개 사용" % [product,int(animal.feed)]
 		row.states.text = ("배고픔 %d · 생산 %d · 완료 %d" % [c.hungry,c.processing,c.ready]) if n > 0 else "아직 입식하지 않았어요"
-		row.timer.text = ("다음 생산 %d초 후" % ceili(GameState.production_real_seconds(c.timer))) if c.processing > 0 else ("생산품 수집 가능" if c.ready > 0 else ("먹이를 주면 생산 시작" if n > 0 else "빈자리에서 사육 가능"))
+		# This label describes the same automatic implement as an E action
+		# on a ready or hungry animal. Keep the production timer when waiting.
+		var implement := Tools.collect_tool(target) if c.ready>0 else ("grain_scoop" if c.hungry>0 else "")
+		_implements.append(implement)
+		row.timer.position.x = 204 if not implement.is_empty() else 183
+		row.timer.size.x = 128 if not implement.is_empty() else 150
+		if not implement.is_empty():
+			row.timer.text = "자동 도구 · "+Belt.name_for(implement)
+		elif c.processing>0:
+			row.timer.text = "다음 생산 %d초 후" % ceili(GameState.production_real_seconds(c.timer))
+		else:
+			row.timer.text = "빈자리에서 사육 가능"
 		row.buy.text = "입식 %d원" % price
 		row.buy.disabled = not built or count >= capacity or farm.coins < price
 		row.buy.tooltip_text = "%s 한 마리를 입식합니다. 가격 %d원." % [name,price]
 		row.feed.text = "먹이 %d개" % feed_need if c.hungry > 0 else "먹이"
 		row.feed.disabled = not built or c.hungry == 0 or feed < feed_need
-		row.feed.tooltip_text = "%s %d마리에게 필요한 사료 %d개를 한꺼번에 줍니다." % [name,c.hungry,feed_need]
+		row.feed.tooltip_text = "%s %d마리에게 사료 바가지로 사료 %d개를 나눠 줍니다." % [name,c.hungry,feed_need]
 		row.collect.text = "수확 %d" % c.ready if c.ready > 0 else "수확"
 		row.collect.disabled = not built or c.ready == 0
-		row.collect.tooltip_text = "%s 생산이 완료된 %d마리의 생산품과 분뇨를 수집합니다." % [name,c.ready]
+		row.collect.tooltip_text = "자동 도구 · %s  /  %s %d마리의 생산품과 분뇨를 수집합니다." % [Belt.name_for(Tools.collect_tool(target)),name,c.ready]
 	queue_redraw()
 	if keep_focus:
 		var focused := get_viewport().gui_get_focus_owner()
@@ -324,6 +339,8 @@ func _draw() -> void:
 		var target: int = int(_targets[i])
 		var tint := Color.WHITE if farm.animal_count(target) > 0 else Color(0.7,0.72,0.65,0.75)
 		Art.sprite(self,"animals",ANIMAL_ART[target],Rect2(40,y+1,34,35),tint)
+		if i<_implements.size() and not _implements[i].is_empty():
+			Art.sprite(self,"implements",Belt.art_index(_implements[i]),Rect2(183,y+19,17,17))
 		draw_line(Vector2(177,y+6),Vector2(177,y+32),EDGE,1.0)
 	if house_id == "cow":
 		_draw_cattle()

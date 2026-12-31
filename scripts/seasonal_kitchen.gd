@@ -42,6 +42,7 @@ const RECIPES := {
 	"cook_river_fish_stew": {"label":"민물고기탕","needs":{"fish_dark_chub":1,"carrot":1},"seasons":ALL_SEASONS,"stamina":42,"health":23,"mana":8,"tip":"계곡에서 잡은 갈겨니와 텃밭 당근으로 민물고기탕을 끓여 보렴."},
 	"cook_trout_grill": {"label":"산천어구이","needs":{"fish_mountain_trout":1,"carrot":1},"seasons":ALL_SEASONS,"stamina":48,"health":28,"mana":10,"tip":"산천어를 얻었네! 노릇하게 구운 산천어 한 접시 어떠니?"},
 	"cook_river_fish_pancake": {"label":"민물생선전","needs":{"fish_pale_chub":1,"egg":1},"seasons":ALL_SEASONS,"stamina":39,"health":22,"mana":5,"tip":"피라미와 닭이 낳은 달걀로 민물생선전을 부쳐 보자."},
+	"cook_shiitake_rice": {"label":"표고버섯밥","needs":{"shiitake":1,"rice_ball":1},"seasons":ALL_SEASONS,"stamina":41,"health":9,"mana":11,"tip":"보리주먹밥을 풀고 얇게 저민 표고를 얹어 뜸을 들이면 밥알마다 향이 배어."},
 }
 
 var enabled := true
