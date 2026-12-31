@@ -2,7 +2,8 @@ extends RefCounted
 ## Original minhwa atlas renderer. No authoritative state is modified.
 ## Textures are imported by Godot; use precomputed content boxes so every
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
-const SHEETS := ["characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const FOUR := ["housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
+const SHEETS := ["homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 const BACKDROPS := ["fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
@@ -10,6 +11,7 @@ const BACKDROPS := ["fishing","cavern","ranch_cow","ranch_coop","ranch_grazing",
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
 const WORLD_SCALE := {
+	"homesteads":0.38,"ranch_extensions":0.34,"porch":0.82,"porch_objects":0.25,
 	"characters":0.20,"animals":0.39,"crops":0.23,"world_objects":0.40,
 	"grazing_summer":0.64,"grazing_autumn":0.64,"grazing_winter":0.64,
 	"neighbors":0.31,"pond":0.52,"reservoir":0.52,
@@ -78,8 +80,8 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var cols := 2 if sheet in ["housing","ranch_front"] else 4
-	var rows := 2 if sheet in ["terrain","mounts","fishes","housing","ranch_front"] else 4
+	var cols := 2 if sheet in FOUR else 4
+	var rows := 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes"] else 4
 	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]
@@ -155,3 +157,15 @@ static func backdrop(c,sheet: String,bounds: Rect2,tint: Color = Color.WHITE,ver
 	var crop := Rect2((w-crop_w)*0.5,(h-crop_h)*clampf(vertical_bias,0.0,1.0),crop_w,crop_h)
 	c.draw_texture_rect_region(tex,bounds,crop,tint,false,true)
 	return true
+
+
+# The same elevation appears on the farm and in the animal house register.
+static func ranch_sprite(c: CanvasItem, id: String, level: int, bounds: Rect2) -> bool:
+	var expanded := {"cow":0,"coop":1,"rabbit":2,"pig":3}
+	if level > 1:
+		if id == "grazing" and sprite(c,"ranch_front",2,bounds): return true
+		if expanded.has(id) and sprite(c,"ranch_extensions",expanded[id],bounds): return true
+	if id in ["cow","coop"] and sprite(c,"ranch_front",0 if id=="cow" else 1,bounds):
+		return true
+	var small := {"coop":0,"grazing":1,"rabbit":2,"pig":3}
+	return small.has(id) and sprite(c,"housing",small[id],bounds)

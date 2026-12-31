@@ -11,7 +11,7 @@ const INK := Color("#213e42")
 const CREAM := Color("#fff2cc")
 const GOLD := Color("#ffcf70")
 const LANDMARKS := [
-	["집", Vector2(372,223), Vector2(183,105), "집 앞에서 쉬거나 잠을 자고, 수첩으로 요리해요."],
+	["집", Vector2(372,223), Vector2(183,105), "Y 툇마루 · V 집 증축 · C 휴식 · E 취침 · J 요리"],
 	["텃밭", Vector2(424,280), Vector2(198,184), "집 옆 네 칸에 씨앗을 심고 물을 주세요."],
 	["씨앗 상점", Vector2(572,282), Vector2(304,153), "이번 계절에 심을 씨앗을 골라 보세요."],
 	["판매소", Vector2(572,332), Vector2(251,195), "수확물과 물고기, 광물을 골라 팔 수 있어요."],

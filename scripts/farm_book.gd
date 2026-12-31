@@ -47,6 +47,25 @@ const WEATHER := {"Clear":"맑음","Rain":"비","Wind":"바람","Snow":"눈","Cl
 const SEASONS := {"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}
 const TABS := ["농장", "보관함", "가축", "주문", "설정", "판매소", "공방", "씨앗", "요리"]
 const SKILLS := ["farm", "ranch", "forest", "explore"]
+# Small details for the sixteen weekly illustrations, independent of progress.
+const VILLAGE_NOTES := [
+	"옆집에서 빌려 온 빗자루에 솔잎 두 개가 꽂혀 있다.",
+	"아랫집에서 냉이 다듬는 동안 고양이도 옆에 앉아 있다.",
+	"씨감자 자르는 칼 옆에 사과 한 쪽이 놓였다.",
+	"정자에 바둑판이 그대로다. 아직 승부가 안 났나 보다.",
+	"평상을 펴는 소리에 동네 아이들이 먼저 모인다.",
+	"마을회관 입구에 꽃무늬 장화가 나란히 두 켤레.",
+	"여울가 바윗돌에 작은 고무신 한 짝이 말라 간다.",
+	"장터가 파한 뒤에도 국수집에선 웃음소리가 난다.",
+	"메밀전 부치는 집 앞을 지나면 옷에 들기름 냄새가 밴다.",
+	"담장 너머로 잣 까는 소리가 톡, 한참 있다 또 톡.",
+	"아랫집 할머니가 제일 큰 호박에 손주 이름을 써 두셨다.",
+	"버스 기다리는 사람들 손에 하나둘 장갑이 보인다.",
+	"눈길에 난 썰매 자국이 마을 어귀에서 빙 돌아온다.",
+	"이웃집 팥죽 그릇을 감싼 보자기가 아직 따뜻하다.",
+	"우사 앞에서 두런두런 얘기하는 소리에 소도 귀를 세운다.",
+	"정류장 옆 버드나무 끝이 어제보다 조금 푸르다.",
+]
 
 var _state
 var _page := 0
@@ -417,6 +436,9 @@ func _diary() -> void:
 	var ahead := _button("다음 주", Vector2(70, 27))
 	for button in [back, now, ahead]:
 		header.add_child(button)
+	var hints := _button("일손 힌트", Vector2(86, 27))
+	_tab_style(hints)
+	header.add_child(hints)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 5))
 	spread.add_child(panel)
@@ -438,6 +460,7 @@ func _diary() -> void:
 	var dawn := _label("", 12, GOLD)
 	var entry := _label("", 12)
 	var plan := _label("", 12, MUTED)
+	plan.hide()
 	var today := _label("", 12, JADE)
 	for line in [heading, dawn, entry, plan, today]:
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -453,13 +476,16 @@ func _diary() -> void:
 		date.text = "농가 일기    %s" % page.date
 		heading.text = page.title
 		entry.text = page.note
-		plan.text = page.plan
+		plan.text = page.plan if plan.visible else ""
+		hints.text = "일기만 보기" if plan.visible else "일손 힌트"
+		today.text = VILLAGE_NOTES[_diary_week % HomesteadYear.WEEKS_PER_YEAR]
 		if _diary_week == current:
 			dawn.text = HomesteadYear.morning(_state)
-			today.text = "오늘   " + HomesteadYear.chore(_state)
+			if plan.visible:
+				today.text = "오늘   " + HomesteadYear.chore(_state)
 		else:
-			dawn.text = "미리 보는 한 주" if _diary_week > current else "지난 일기를 펼치며"
-			today.text = "첫날 아침   " + HomesteadYear.dawn_on(_diary_week * HomesteadYear.WEEK + 1)
+			var prefix := "미리 보는 아침   " if _diary_week > current else "지난 아침   "
+			dawn.text = prefix + HomesteadYear.dawn_on(_diary_week * HomesteadYear.WEEK + 1)
 		back.disabled = _diary_week == 0
 		ahead.disabled = _diary_week == last
 		scene.queue_redraw()
@@ -467,6 +493,10 @@ func _diary() -> void:
 	back.pressed.connect(func(): turn.call(_diary_week - 1))
 	now.pressed.connect(turn.bind(current))
 	ahead.pressed.connect(func(): turn.call(_diary_week + 1))
+	hints.pressed.connect(func():
+		plan.visible = not plan.visible
+		turn.call(_diary_week)
+	)
 
 func _paint_week(c: Control) -> void:
 	var p := HomesteadYear.page(_diary_week)
@@ -486,7 +516,7 @@ func _paint_week(c: Control) -> void:
 	c.draw_rect(Rect2(0,78,142,49), land)
 	for x in [1, 80, 97]:
 		Art.sprite(c,"world_objects",4,Rect2(x,31,43,51),Color.WHITE.lerp(ridge,0.28))
-	Art.sprite(c,"world_objects",0,Rect2(14,24,81,70))
+	Art.sprite(c,"homesteads",_state.home_level-1,Rect2(7,21,96,73))
 	Art.sprite(c,"world_objects",12,Rect2(0,76,50,36),Color.WHITE.lerp(land,0.25))
 	Art.sprite(c,p.sheet,p.index,Rect2(68,59,71,65))
 	var weather: String = _state.weather_name() if _diary_week == HomesteadYear.week_index(_state.day) else GameState.weather_for_day(_diary_week * HomesteadYear.WEEK + 1)
@@ -501,6 +531,15 @@ func _paint_week(c: Control) -> void:
 
 func _overview() -> void:
 	_diary()
+	var settling_in: bool = _state.day == 1 and _state.crop_states.count(GameState.CropState.EMPTY) == GameState.PLOT_COUNT
+	var home_keys := "집 앞 Y 툇마루 · V 집 증축"
+	var controls := _label(home_keys + "      |      앉아 있는 동안에도 시간은 흘러요. Y / Esc로 일어나요.", 12, MUTED)
+	if settling_in:
+		controls.text = "J 닫기 · WASD 이동 · E 심기 / 물 주기 · G 지도      |      " + home_keys
+	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls.custom_minimum_size.y = 34
+	controls.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_content.add_child(controls)
 	var owned := 0
 	var animal_total := 0
 	var house_total := 0
@@ -520,16 +559,16 @@ func _overview() -> void:
 			completed += 1
 	var selected: Dictionary = GameState.CROPS[_state.selected_crop]
 	_section("강원 산골마을의 오늘")
-	_row("농장으로", "%d개 경작지 · %d종 계절 작물 · 밭 갈기 → 파종 → 물 주기 → 수확" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
+	_row("농장으로", "%d개 경작지 · %d종 계절 작물" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
 	_row("파종할 씨앗: %s" % selected.label, "보유 %d개 · %s" % [_state.item_count(selected.seed), "파종 가능" if _state.can_plant(_state.selected_crop) else "현재 계절 파종 불가"], "씨앗 고르기", _show_page.bind(7))
-	if _state.day == 1 and _state.crop_states.count(GameState.CropState.EMPTY) == GameState.PLOT_COUNT:
-		_row("첫날 · 씨앗 네 봉지", "J를 눌러 돌아가세요. 집 앞 텃밭에 서서 E로 심고 다시 E로 물을 주세요. G 지도에서 낚시터도 찾아보세요.")
+	if settling_in:
+		_row("첫날 · 씨앗 네 봉지", "집 앞 텃밭에서 E로 심고 다시 E로 물을 줄 수 있어요. G 지도에는 낚시터도 그려져 있어요.")
 	if _state.squirrel.stage > 0:
 		_row("황금 다람쥐 · %d/4" % _state.squirrel.stage, _state.squirrel.hint(_state))
 	var letter: Dictionary = _state.letter.details(_state)
 	if not letter.is_empty():
 		_row("할머니 전화 · %s" % letter.title, "오늘 밤 잠들기 전에 T로 다시 통화할 수 있어요.", "받음" if letter.claimed else "선물 도착")
-	_section("오늘의 밭 관리")
+	_section("밭과 날씨")
 	var forecast := PackedStringArray()
 	for offset in range(1, 4):
 		var next_day: int = _state.day + offset
@@ -568,7 +607,7 @@ func _overview() -> void:
 				if _state.can_regrow(i):
 					next = "수확 후 물을 주면 기본 %d일 뒤 다시 열려요." % crop.regrow_days
 				elif crop.has("harvests"):
-					next = "마지막 수확입니다. 새 씨앗을 준비하세요."
+					next = "이번이 마지막 수확이에요."
 				_row(title, next, "수확 가능")
 	_section("하루의 기운")
 	_vitals_card()
@@ -577,11 +616,11 @@ func _overview() -> void:
 	_paragraph("수확, 축산품 채취, 벌목, 채굴 등 실제 생산을 통해 경험치를 쌓습니다. 성장할수록 생산 효율이 향상됩니다.")
 	for skill in SKILLS:
 		_skill_card(skill)
-	_section("마을을 성장시키는 목표")
-	_row("동물 목장", "축사 %d채 · 가축 %d / %d마리 · %d종 가축의 생산물을 모아 보세요." % [built_houses, animal_total, house_total, ANIMALS.size()], "%d / %d" % [owned, ANIMALS.size()])
-	_row("축사 관리", "한 건물에서 여러 마리를 키워요. 축사 앞에서 E를 눌러 건설·확장·가축 구매·먹이 주기·생산물 수집을 하세요.", "가축 보기", _show_page.bind(2))
+	_section("농장 살림")
+	_row("동물 목장", "축사 %d채 · 가축 %d / %d마리 · %d종 가축 중 %d종과 살고 있어요." % [built_houses, animal_total, house_total, ANIMALS.size(), owned], "%d / %d" % [owned, ANIMALS.size()])
+	_row("축사 관리", "한 건물에서 여러 마리를 키워요. 축사 앞 E로 건설·확장·가축 구매·먹이 주기·생산물 수집이 가능해요.", "가축 보기", _show_page.bind(2))
 	_row("생산 시설", "퇴비 시설 → 작물 수확 증가 · 전체 축산 강화 → 생산량 증가", "%d / 2" % (int(_state.compost_built) + int(_state.barn_upgraded)))
-	_row("마을 주문", "마을 축제 준비를 모두 마쳤습니다!" if completed == GameState.ORDERS.size() else "이웃의 주문을 해결하고 마지막 마을 축제 주문까지 도전하세요.", "%d / %d" % [completed, GameState.ORDERS.size()])
+	_row("마을 주문", "마을 축제 준비를 모두 마쳤습니다!" if completed == GameState.ORDERS.size() else "이웃들과 함께 준비하는 마을 축제", "%d / %d" % [completed, GameState.ORDERS.size()])
 	var seasonal: Array = _state.seasonal_orders()
 	var seasonal_done := 0
 	for i in range(seasonal.size()):
@@ -592,8 +631,8 @@ func _overview() -> void:
 	for gear in GameState.EQUIPMENT:
 		if _state.item_count(gear) > 0:
 			built += 1
-	_row("공방 장비 · %d / %d" % [built, GameState.EQUIPMENT.size()], "광산에서 얻은 광물로 영구 생산 장비를 제작하세요.", "공방 보기", _show_page.bind(6))
-	_paragraph("판매소에서 원하는 수량만 판매하세요. 사료·축사·주문에 쓸 작물과 목재를 남길 수 있어요.")
+	_row("공방 장비 · %d / %d" % [built, GameState.EQUIPMENT.size()], "광산에서 얻은 광물로 만든 장비는 계속 쓸 수 있어요.", "공방 보기", _show_page.bind(6))
+	_paragraph("판매소에서 원하는 수량만 팔고 사료·축사·주문에 쓸 작물과 목재를 남길 수 있어요.")
 
 func _vitals_card() -> void:
 	var panel := PanelContainer.new()
@@ -867,6 +906,7 @@ func _help() -> void:
 	_row("황금 다람쥐", "가을에 맑거나 바람 부는 날 아침 6시부터 정오 전까지 북쪽 채집지에서 Q를 눌러 보세요. 다른 날 다시 찾아가면 조금씩 가까워집니다.")
 	_row("할머니 전화", "춘분·하지·추분·동지에 할머니가 제철 음식을 보내세요. Esc로 미루고 그날 안에 T로 다시 받아도 돼요.")
 	_section("하루의 리듬")
+	_row("집 앞 Y 툇마루 · V 집 증축", "Y로 툇마루에 앉고 Y / Esc로 일어나요. 시간은 그대로 흐르고 따로 보상은 없어요.")
 	_paragraph("집 앞 휴식 지점에서 잠을 자고 다음 날 06:00에 일어납니다.")
 	_paragraph("매일 02:00에는 자동으로 집에서 잠을 잡니다. 밭 갈기·벌목·채굴은 기력을, 전투·함정은 체력을, 기술은 마나를 소모합니다. 집 근처에서 C로 쉬면 기력·체력·마나가 조금 회복되고, 밖에서 쉬면 기력이 회복됩니다. 음식은 보관함에서 먹을 수 있어요.\n한 계절은 28일, 한 해는 112일이며 성장 일수와 금액은 게임 내 밸런스입니다.")
 

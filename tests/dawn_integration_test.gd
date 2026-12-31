@@ -50,7 +50,7 @@ func run() -> void:
 	check(world.book.visible and not menu.visible, "real Enter begins")
 	key(KEY_J)
 	check(not world.book.visible, "journal closes")
-	check(world.pin == world.PLOTS[3] and not world.pin_name.is_empty(), "first field guidance")
+	check(world.pin_name.is_empty(), "the first walk has no forced destination")
 	world._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	world._physics_process(1300.0)
 	check(farm.day == 1 and farm.minute_of_day == 360, "clock pauses on switching apps")

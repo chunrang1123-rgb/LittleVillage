@@ -19,7 +19,7 @@ const EDGE := Color("#c9b78e")
 const GOLD := Color("#976429")
 const ROWS := 4
 const ANIMAL_ART := {7:0,12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
-const WALKABLE := {"cow":0,"coop":1,"grazing":2}
+const WALKABLE := ["cow","coop","grazing"]
 const HOUSE_DESCRIPTION := {
 	"coop":"나무집 아래로 이어지는 철망 운동장",
 	"cow":"철골 지붕 아래 통로 양쪽으로 늘어선 여물통",
@@ -200,21 +200,24 @@ func _refresh(keep_focus := true) -> void:
 	var feed: int = farm.item_count("feed")
 	_visit_button.visible = built and WALKABLE.has(house_id)
 	_visit_button.disabled = not _visit_button.visible
-	var illustrated := WALKABLE.has(house_id) and Art.texture("ranch_front") != null
+	var illustrated := Art.texture("housing") != null or (WALKABLE.has(house_id) and Art.texture("ranch_front") != null)
+	illustrated = illustrated or (level == 2 and Art.texture("ranch_extensions") != null)
 	_heading.position.x = 102 if illustrated else 40
 	_subtitle.position.x = _heading.position.x + 1
 	_heading.text = "%s 관리" % str(spec.label)
 	_subtitle.text = str(HOUSE_DESCRIPTION.get(house_id,"함께 돌보는 축사"))
 	_resources.text = "보유  %d원   ·   목재 %d개   ·   사료 %d개   ·   기력 %d" % [farm.coins,wood,feed,farm.vitals.stamina]
 	_occupancy.text = "Lv.%d   %d / %d마리" % [level,count,capacity] if built else "건설 예정지"
-	_capacity_note.text = ("여유 %d마리 · 수용 공간 공유 · 사료는 한 마리당 기준" % (capacity-count)) if built else ("건설하면 %d마리를 함께 기를 수 있어요." % int(spec.capacity))
 	if not built:
+		_capacity_note.text = "건설하면 %d마리를 함께 기를 수 있어요." % int(spec.capacity)
 		_build.text = "건설 · 목재 %d개" % int(spec.wood)
 		_build.disabled = wood < int(spec.wood)
 	elif level < 2:
+		_capacity_note.text = "여유 %d마리 · 확장 시 총 %d마리 · 공간 공유 · 사료는 한 마리당 기준" % [capacity-count, capacity*2]
 		_build.text = "확장 · 목재 %d개" % int(spec.upgrade_wood)
 		_build.disabled = wood < int(spec.upgrade_wood)
 	else:
+		_capacity_note.text = "여유 %d마리 · 수용 공간 공유 · 사료는 한 마리당 기준" % (capacity-count)
 		_build.text = "최대 확장 완료"
 		_build.disabled = true
 	_build.tooltip_text = "건설 또는 확장 비용은 임업으로 얻은 목재로 지불합니다."
@@ -307,8 +310,8 @@ func _draw() -> void:
 	draw_line(Vector2(36,130),Vector2(602,130),EDGE,1.0)
 	draw_line(Vector2(36,306),Vector2(602,306),EDGE,1.0)
 	if farm == null: return
-	if WALKABLE.has(house_id):
-		Art.sprite(self,"ranch_front",int(WALKABLE[house_id]),Rect2(40,18,55,41))
+	var level: int = farm.housing_level(house_id)
+	Art.ranch_sprite(self,house_id,maxi(1,level),Rect2(40,18,55,41))
 	var capacity: int = farm.housing_capacity(house_id)
 	var count: int = farm.housing_count(house_id)
 	if capacity > 0:
@@ -342,8 +345,9 @@ func _draw_cattle() -> void:
 	# spaces never invent animals, or repeat the first cow's timer.
 	var herd: Array = farm.animal_members(7)
 	var capacity: int = farm.housing_capacity("cow")
-	var expanded := capacity > 3
-	var illustrated := Art.sprite(self,"ranch_front",0,Rect2(39,182,149,111))
+	var level: int = farm.housing_level("cow")
+	var expanded := level == 2
+	var illustrated := Art.ranch_sprite(self,"cow",maxi(1,level),Rect2(39,182,149,111))
 	var left := 200 if illustrated else 38
 	var width := float(604-left)/3.0
 	var height := 59 if expanded else 116

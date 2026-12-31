@@ -127,7 +127,7 @@ func draw_cottage(canvas: CanvasItem, house: Rect2) -> void:
 	if hearth < 0.06:
 		return
 	# The little stone flue is outside the left wall of the cottage atlas sprite.
-	var chimney := house.position + Vector2(13, 14)
+	var chimney := house.position + Vector2(house.size.x * 0.078, house.size.y * 0.09)
 	for i in range(4, -1, -1):
 		var lift := float(i) / 5.0
 		if not _gentle:

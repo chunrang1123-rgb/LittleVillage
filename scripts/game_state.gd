@@ -114,6 +114,13 @@ const COMPOST_ID := "compost"
 const SAPLING_ID := "sapling"
 const WOOD_ID := "wood"
 
+# Prototype balance. Each stage lists the cost of expanding to the next one.
+const HOME_STAGES := {
+	1: {"label":"오두막", "rest_bonus":0, "coins":800, "needs":{WOOD_ID:6}},
+	2: {"label":"산골집", "rest_bonus":5, "coins":3200, "needs":{WOOD_ID:14, "iron":3}},
+	3: {"label":"너른 한옥", "rest_bonus":10, "coins":0, "needs":{}},
+}
+
 # One deterministic seven-day climate pattern per season, repeated four weeks. This makes weather
 # predictable across saves and reloads without adding random persisted state.
 const LEGACY_DAYS_PER_SEASON := 7
@@ -203,6 +210,7 @@ enum TreeState { EMPTY, GROWING, MATURE }
 enum CowState { HUNGRY, PROCESSING, READY }
 
 var coins: int = START_COINS
+var home_level: int = 1
 var crop_states: Array[int] = [CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY]
 var crop_timers: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 # One-based cycle for repeating crops, zero for one-off crops and empty plots.
@@ -1194,10 +1202,41 @@ func sleep_until_morning() -> String:
 		return "더 이상 날짜를 진행할 수 없습니다."
 	return "아침까지 휴식 완료 · %s %d일 · %s" % [season_name(), season_day(), weather_name()]
 
+func home_offer() -> Dictionary:
+	var stage: Dictionary = HOME_STAGES.get(home_level, HOME_STAGES[1])
+	var target: Dictionary = HOME_STAGES.get(home_level + 1, stage)
+	var maxed := home_level == HOME_STAGES.size()
+	var can_upgrade := HOME_STAGES.has(home_level) and not maxed and coins >= int(stage.coins)
+	for id in stage.needs:
+		if item_count(id) < int(stage.needs[id]):
+			can_upgrade = false
+	return {
+		"from_label": stage.label, "to_label": target.label,
+		"wood": stage.needs.get(WOOD_ID, 0), "iron": stage.needs.get("iron", 0), "coins": stage.coins,
+		"can_upgrade": can_upgrade, "maxed": maxed,
+		"rest_bonus": stage.rest_bonus, "next_rest_bonus": target.rest_bonus,
+	}
+
+func upgrade_home() -> String:
+	if not HOME_STAGES.has(home_level):
+		return "집 단계를 확인할 수 없습니다."
+	if home_level == HOME_STAGES.size():
+		return "이미 집을 가장 넓게 확장했습니다."
+	var stage: Dictionary = HOME_STAGES[home_level]
+	if coins < int(stage.coins):
+		return "집을 넓히려면 %d원이 더 필요합니다." % (int(stage.coins) - coins)
+	if not _exchange(stage.needs, {}):
+		return "집을 넓힐 재료가 부족합니다."
+	coins -= int(stage.coins)
+	home_level += 1
+	var upgraded: Dictionary = HOME_STAGES[home_level]
+	return "%s 완공 · 집에서 쉴 때 스태미너 %d 추가 회복" % [upgraded.label, upgraded.rest_bonus]
+
 func rest_at_home() -> String:
 	tick(60.0 / GAME_MINUTES_PER_SECOND)
-	vitals.recover(20, 2, 4)
-	return "집에서 한 시간 휴식 · 스태미너 +20, 체력 +2, 마나 +4 (최대치 적용)"
+	var stamina := 20 + int(HOME_STAGES.get(home_level, HOME_STAGES[1]).rest_bonus)
+	vitals.recover(stamina, 2, 4)
+	return "집에서 한 시간 휴식 · 스태미너 +%d, 체력 +2, 마나 +4 (최대치 적용)" % stamina
 
 func rest_outside() -> String:
 	tick(60.0 / GAME_MINUTES_PER_SECOND)
@@ -1304,6 +1343,8 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if home_level > 1:
+		data["home_level"] = home_level
 	if not _housing.is_empty():
 		data["ranch_housing"] = _housing.snapshot()
 	# Existing v10 saves predate the new species. A cycle ledger is required
@@ -1348,6 +1389,13 @@ func restore(data: Dictionary) -> bool:
 	var current_schema := _whole_in_range(data.get("schema_version"), CALENDAR_SCHEMA_VERSION, SCHEMA_VERSION)
 	if not _whole_in_range(data["day"], 1, MAX_DAY if current_schema else LEGACY_MAX_DAY):
 		return false
+	var next_home_level := 1
+	if data.has("home_level"):
+		if not _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION):
+			return false
+		if not _whole_in_range(data.home_level, 2, HOME_STAGES.size()):
+			return false
+		next_home_level = int(data.home_level)
 	var next_guardians := GuardianPet.new()
 	if data.has("guardians") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_guardians.restore(data.guardians,int(data.day))):
 		return false
@@ -1674,6 +1722,7 @@ func restore(data: Dictionary) -> bool:
 			maximums[target] = float(LIVESTOCK[target].seconds)
 		if not next_housing.restore(data.ranch_housing,baseline,maximums):
 			return false
+	home_level = next_home_level
 	_housing = next_housing
 	_repeat_rounds = next_rounds
 	crop_care = next_crop_care

@@ -1,0 +1,289 @@
+extends Control
+## The farm owns construction and rest. This panel previews the house and confirms spending.
+signal closed
+signal changed(note: String)
+
+const Art = preload("res://scripts/minhwa_art.gd")
+const FRAME := Rect2(19, 13, 602, 334)
+const REST_PANEL := Rect2(36, 226, 184, 68)
+const MATERIALS_PANEL := Rect2(228, 226, 376, 68)
+const INK := Color("#3e3429")
+const MUTED := Color("#685b48")
+const JADE := Color("#35634f")
+const DEEP_JADE := Color("#274840")
+const PALE_JADE := Color("#e6eddb")
+const IVORY := Color("#fff6e2")
+const PAPER := Color("#efe2c7")
+const EDGE := Color("#cab691")
+const BRONZE := Color("#946735")
+const RUST := Color("#8c452f")
+const HOME_NAMES := ["오두막", "산골집", "너른 한옥"]
+const DESCRIPTIONS := ["낮은 처마와 풍경", "두 칸 창과 찻상", "너른 처마와 꽃 화분"]
+const ART_SIZES := [Vector2(114, 65), Vector2(142, 77), Vector2(164, 84)]
+const MATERIAL_KEYS := ["wood", "coins", "iron"]
+const MATERIAL_NAMES := ["목재", "돈", "철"]
+const MATERIAL_UNITS := ["개", "원", "개"]
+
+var _farm: RefCounted
+var _pending_level := 0
+var _stage_status: Array[Label] = []
+var _material_names: Array[Label] = []
+var _material_amounts: Array[Label] = []
+var _material_boxes: Array[Rect2] = []
+var _close_button: Button
+var _upgrade_button: Button
+var _confirm_button: Button
+var _cancel_button: Button
+var _rest: Label
+var _materials_title: Label
+var _materials_legend: Label
+var _maxed: Label
+var _notice: Label
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_force_pass_scroll_events = false
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var body_font := SystemFont.new()
+	body_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo"])
+	var title_font := SystemFont.new()
+	title_font.font_names = PackedStringArray(["Noto Serif CJK KR", "Batang", "AppleMyungjo", "Malgun Gothic"])
+	title_font.font_weight = 700
+	theme = Theme.new()
+	theme.default_font = body_font
+	theme.default_font_size = 12
+	_label(Rect2(45, 21, 180, 31), "우리 집", 23, IVORY).add_theme_font_override("font", title_font)
+	_close_button = _button(Rect2(514, 23, 90, 27), "닫기 · Esc", close_view)
+	for i in range(HOME_NAMES.size()):
+		var card := _card_bounds(i)
+		_stage_status.append(_label(Rect2(card.position + Vector2(8, 6), Vector2(77, 18)), "", 10, JADE, HORIZONTAL_ALIGNMENT_CENTER))
+		var name_label := _label(Rect2(card.position + Vector2(0, 104), Vector2(card.size.x, 22)), HOME_NAMES[i], 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		name_label.add_theme_font_override("font", title_font)
+		_label(Rect2(card.position + Vector2(0, 125), Vector2(card.size.x, 17)), DESCRIPTIONS[i], 11, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	_label(Rect2(47, 230, 168, 18), "집에서 한 시간 휴식 · C", 11, MUTED)
+	_rest = _label(Rect2(47, 248, 169, 22), "", 14, DEEP_JADE)
+	_label(Rect2(47, 272, 168, 16), "체력 +2 · 마나 +4", 11, MUTED)
+	_materials_title = _label(Rect2(240, 229, 155, 18), "증축 재료", 12, INK)
+	_materials_legend = _label(Rect2(506, 229, 86, 18), "보유 / 필요", 10, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	for label in MATERIAL_NAMES:
+		_material_names.append(_label(Rect2(0, 251, 60, 16), label, 11, MUTED))
+		_material_amounts.append(_label(Rect2(0, 265, 60, 18), "", 12, INK))
+	_maxed = _label(Rect2(240, 239, 344, 32), "집을 모두 늘렸어요.", 15, JADE)
+	_notice = _label(Rect2(36, 306, 351, 26), "", 12, INK)
+	# The original click lands on Cancel when confirmation appears.
+	_upgrade_button = _button(Rect2(490, 306, 114, 28), "증축하기", _offer_upgrade)
+	_confirm_button = _button(Rect2(392, 306, 92, 28), "증축 확인", _confirm_upgrade)
+	_cancel_button = _button(Rect2(490, 306, 114, 28), "취소", _cancel_confirmation, true)
+	hide()
+
+func open_home(state: RefCounted) -> void:
+	if state == null: return
+	_farm = state
+	_pending_level = 0
+	_notice.text = ""
+	show()
+	_refresh()
+	_initial_focus()
+
+func close_view() -> void:
+	if not visible: return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null and is_ancestor_of(focused):
+		focused.release_focus()
+	_pending_level = 0
+	_farm = null
+	hide()
+	closed.emit()
+
+func _offer_upgrade() -> void:
+	if not is_visible_in_tree() or _farm == null or _pending_level != 0: return
+	var offer: Dictionary = _farm.home_offer()
+	if not offer.can_upgrade:
+		_refresh()
+		_initial_focus()
+		return
+	_pending_level = int(_farm.home_level)
+	_refresh()
+	_cancel_button.grab_focus()
+
+func _cancel_confirmation() -> void:
+	if _pending_level == 0: return
+	_pending_level = 0
+	_notice.text = ""
+	_refresh()
+	_initial_focus()
+
+func _confirm_upgrade() -> void:
+	if not is_visible_in_tree() or _farm == null or _pending_level == 0: return
+	var previous_level := _pending_level
+	_pending_level = 0
+	if int(_farm.home_level) != previous_level:
+		_notice.text = "집의 모습이 바뀌었어요. 다시 살펴봐 주세요."
+		_refresh()
+		_initial_focus()
+		return
+	var note: String = _farm.upgrade_home()
+	_notice.text = note
+	_refresh()
+	_close_button.grab_focus()
+	if int(_farm.home_level) > previous_level:
+		changed.emit(note)
+
+func _initial_focus() -> void:
+	if _upgrade_button.visible and not _upgrade_button.disabled:
+		_upgrade_button.grab_focus()
+	else:
+		_close_button.grab_focus()
+
+func _refresh() -> void:
+	var offer: Dictionary = _farm.home_offer()
+	var level: int = _farm.home_level
+	for i in range(_stage_status.size()):
+		var status := _stage_status[i]
+		status.visible = i + 1 == level or i == level
+		status.text = "지금 사는 집" if i + 1 == level else "다음 모습"
+		status.add_theme_color_override("font_color", DEEP_JADE if i + 1 == level else BRONZE)
+	_rest.text = "스태미너 +%d" % (20 + int(offer.rest_bonus))
+	if not offer.maxed:
+		_rest.text += "  →  +%d" % (20 + int(offer.next_rest_bonus))
+	_refresh_materials(offer)
+	var confirming := _pending_level != 0
+	_upgrade_button.visible = not offer.maxed and not confirming
+	_upgrade_button.disabled = not offer.can_upgrade
+	_confirm_button.visible = confirming
+	_cancel_button.visible = confirming
+	if confirming:
+		_notice.text = "%s으로 늘릴까요? 위의 재료를 사용해요." % str(offer.to_label)
+	elif _notice.text.is_empty() and not offer.maxed and not offer.can_upgrade:
+		_notice.text = "모자란 재료가 있어요."
+	queue_redraw()
+
+func _refresh_materials(offer: Dictionary) -> void:
+	_materials_title.visible = not offer.maxed
+	_materials_legend.visible = not offer.maxed
+	_maxed.visible = offer.maxed
+	_material_boxes.clear()
+	var stock := [int(_farm.item_count("wood")), int(_farm.coins), int(_farm.item_count("iron"))]
+	var slots := 0
+	for key in MATERIAL_KEYS:
+		if int(offer[key]) > 0: slots += 1
+	var width := 352.0 / maxf(1.0, slots)
+	for i in range(MATERIAL_KEYS.size()):
+		var need := int(offer[MATERIAL_KEYS[i]])
+		var shown: bool = not offer.maxed and need > 0
+		_material_names[i].visible = shown
+		_material_amounts[i].visible = shown
+		if not shown: continue
+		var x := 240.0 + _material_boxes.size() * width
+		_material_boxes.append(Rect2(x, 248, width - 6, 38))
+		_material_names[i].position.x = x + 8.0
+		_material_amounts[i].position.x = x + 8.0
+		_material_amounts[i].size.x = width - 20.0
+		_material_amounts[i].text = "%d / %d%s" % [stock[i], need, MATERIAL_UNITS[i]]
+		_material_amounts[i].add_theme_color_override("font_color", JADE if stock[i] >= need else RUST)
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event is InputEventKey: return
+	get_viewport().set_input_as_handled()
+	if not event.pressed or event.echo: return
+	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	match key:
+		KEY_ESCAPE:
+			if _pending_level != 0:
+				_cancel_confirmation()
+			else:
+				close_view()
+		KEY_TAB, KEY_UP, KEY_LEFT, KEY_DOWN, KEY_RIGHT:
+			var direction := -1 if key in [KEY_LEFT, KEY_UP] or (key == KEY_TAB and event.shift_pressed) else 1
+			_move_focus(direction)
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			var focused := get_viewport().gui_get_focus_owner() as Button
+			if focused != null and is_ancestor_of(focused) and not focused.disabled:
+				focused.pressed.emit()
+
+func _unhandled_input(_event: InputEvent) -> void:
+	if is_visible_in_tree(): get_viewport().set_input_as_handled()
+
+func _move_focus(direction: int) -> void:
+	var buttons: Array[Button] = []
+	for button in [_close_button, _upgrade_button, _confirm_button, _cancel_button]:
+		if button.visible and not button.disabled: buttons.append(button)
+	var index := buttons.find(get_viewport().gui_get_focus_owner())
+	buttons[posmod(index + direction, buttons.size())].grab_focus()
+
+func _label(bounds: Rect2, text: String, pixels: int, tint: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var label := Label.new()
+	label.position = bounds.position
+	label.size = bounds.size
+	label.text = text
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.horizontal_alignment = align
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", pixels)
+	label.add_theme_color_override("font_color", tint)
+	add_child(label)
+	return label
+
+func _button(bounds: Rect2, text: String, callback: Callable, secondary := false) -> Button:
+	var button := Button.new()
+	button.position = bounds.position
+	button.size = bounds.size
+	button.text = text
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, INK if secondary else IVORY)
+	button.add_theme_color_override("font_disabled_color", MUTED)
+	button.add_theme_stylebox_override("normal", _style(IVORY if secondary else JADE, EDGE if secondary else DEEP_JADE))
+	button.add_theme_stylebox_override("hover", _style(PAPER if secondary else Color("#48735d"), EDGE if secondary else DEEP_JADE))
+	button.add_theme_stylebox_override("pressed", _style(EDGE if secondary else DEEP_JADE, DEEP_JADE))
+	button.add_theme_stylebox_override("disabled", _style(Color("#e8ddc6"), EDGE))
+	button.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, Color("#d2a451"), 5, 2))
+	button.pressed.connect(callback)
+	add_child(button)
+	return button
+
+func _style(fill: Color, edge: Color, radius := 5, width := 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_corner_radius_all(radius)
+	style.set_border_width_all(width)
+	return style
+
+func _card_bounds(index: int) -> Rect2:
+	return Rect2(36 + 192 * index, 67, 184, 150)
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.055, 0.10, 0.08, 0.72))
+	draw_style_box(_style(Color("#171f1ac2"), Color.TRANSPARENT, 10), Rect2(FRAME.position + Vector2(0, 4), FRAME.size))
+	draw_style_box(_style(PAPER, Color("#a48c62"), 9, 2), FRAME)
+	draw_style_box(_style(DEEP_JADE, DEEP_JADE, 6), Rect2(21, 15, 598, 43))
+	draw_rect(Rect2(35, 27, 3, 19), Color("#d5ad68"))
+	if _farm == null: return
+	for i in range(HOME_NAMES.size()):
+		_draw_card(i)
+	draw_style_box(_style(PALE_JADE, Color("#a2b09a")), REST_PANEL)
+	draw_style_box(_style(IVORY, EDGE), MATERIALS_PANEL)
+	for box in _material_boxes:
+		draw_style_box(_style(Color("#f3e7ce"), EDGE, 4), box)
+	draw_line(Vector2(36, 300), Vector2(604, 300), EDGE)
+
+func _draw_card(index: int) -> void:
+	var level: int = _farm.home_level
+	var current := index + 1 == level
+	var next := index == level
+	var card := _card_bounds(index)
+	var rim := JADE if current else (BRONZE if next else EDGE)
+	draw_style_box(_style(IVORY, rim, 6, 2 if current else 1), card)
+	draw_circle(Vector2(card.get_center().x, 135), 32.0 + 5.0 * index, Color("#ebdfbc"), true, -1, true)
+	draw_line(Vector2(card.position.x + 12, 169), Vector2(card.end.x - 12, 169), Color("#d8c89e"))
+	var art_size: Vector2 = ART_SIZES[index]
+	var bounds := Rect2(card.get_center().x - art_size.x * 0.5, 168 - art_size.y, art_size.x, art_size.y)
+	if not Art.sprite(self, "homesteads", index, bounds):
+		Art.sprite(self, "world_objects", 0, bounds)
+	if current or next:
+		var badge := Rect2(card.position + Vector2(8, 6), Vector2(77, 18))
+		draw_style_box(_style(PALE_JADE if current else PAPER, Color.TRANSPARENT, 4), badge)

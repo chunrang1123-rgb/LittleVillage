@@ -1,6 +1,6 @@
 extends Node2D
 ## Farm presentation and input. Authoritative single-player simulation lives in GameState.
-## Original Korean folk-painting assets share the original interaction footprints.
+## Country homes and ranches grow outwards around fixed entrances.
 ## Pixel primitives remain a complete fallback when a sheet is absent.
 
 const SeasonalScenery = preload("res://scripts/seasonal_scenery.gd")
@@ -31,6 +31,10 @@ var ranch_view: Control
 const RanchVisit = preload("res://scripts/ranch_visit.gd")
 const HomesteadYear = preload("res://scripts/homestead_year.gd")
 var ranch_visit: RanchVisit
+const HomeView = preload("res://scripts/home_view.gd")
+const Porch = preload("res://scripts/porch.gd")
+var home_view: HomeView
+var porch: Porch
 var guardian_orientation := false
 var regional_mine := false
 var angling_region := false
@@ -139,9 +143,7 @@ func _ready() -> void:
 	world_font.allow_system_fallback = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Feet-based collision, independent of the taller visual sprites.
-	obstacles.append(HOUSE)
 	obstacles.append(POND)
-	obstacles.append(BARN)
 	for fence in FENCES:
 		obstacles.append(fence)
 	for tree in TREES:
@@ -171,9 +173,11 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		unfocused = true
+		if porch != null and porch.visible: porch.set_listening(false)
 		move_velocity = Vector2.ZERO
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		unfocused = false
+		if porch != null and porch.visible: porch.set_listening(music_enabled)
 
 func _physics_process(delta: float) -> void:
 	if unfocused:
@@ -182,6 +186,10 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
+	if porch.visible:
+		_advance_clock(delta)
+		if porch.visible: porch.advance(delta)
+		return
 	if ranch_visit.visible:
 		toolbelt_view.hide()
 		_advance_clock(delta)
@@ -204,7 +212,7 @@ func _physics_process(delta: float) -> void:
 		move_velocity = Vector2.ZERO
 		impact.advance(delta)
 		camera.offset = Vector2.ZERO
-		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible)
+		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible)
 		return
 	toolbelt_view.show()
 	var direction := Vector2(
@@ -252,6 +260,7 @@ func _advance_clock(delta: float) -> void:
 		_return_home_after_sleep()
 
 func _return_home_after_sleep() -> void:
+	porch.leave()
 	ranch_visit.leave()
 	regional_mine = false
 	regions.close_region()
@@ -279,12 +288,12 @@ func _take_rest() -> void:
 		if regions.visible: regions.message = result
 
 func _modal_open() -> bool:
-	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible
+	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible
 
 func _input(event: InputEvent) -> void:
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
-	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible:
+	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible:
 		return
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -437,7 +446,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible:
+	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible:
 		return
 	if key == KEY_I:
 		guide_panel.visible = not guide_panel.visible
@@ -469,7 +478,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				if state.squirrel.stage > previous:
 					impact.strike(FORAGE_POINTS[2], "seed")
 		KEY_V:
-			_visit_house(_house_for_target(_target()))
+			if _target() == 19: _at_home(false)
+			else: _visit_house(_house_for_target(_target()))
+		KEY_Y:
+			if _target() == 19: _at_home(true)
+			else: _notify("집 앞에서 Y를 누르면 툇마루에 앉아요. G 지도에서 집을 찾을 수 있어요.")
 		KEY_E:
 			_interact()
 		KEY_R:
@@ -561,10 +574,22 @@ func _load_game(path: String = "", from_night := false, previous := false) -> bo
 	queue_redraw()
 	return true
 
+# Keep the doorstep fixed. Walls grow outwards and towards the mountain.
+func _home_body() -> Rect2:
+	var size: Vector2 = [Vector2(86,53), Vector2(124,62), HOUSE.size][state.home_level-1]
+	return Rect2(Vector2(SLEEP.x-size.x*0.5,HOUSE.end.y-size.y),size)
+
+func _home_bounds() -> Rect2:
+	var size: Vector2 = [Vector2(114,92), Vector2(166,89), Vector2(218,105)][state.home_level-1]
+	return Rect2(Vector2(SLEEP.x-size.x*0.5,HOUSE.end.y-size.y),size)
+
 func _housing_body(id: String) -> Rect2:
-	if id == "cow": return BARN
+	var extended := state.housing_level(id)>1
+	if id == "cow":
+		return BARN if extended else Rect2(204,226,104,52)
 	var p: Vector2 = RANCH_ENTRANCES[id]
-	return Rect2(p-Vector2(69,83),Vector2(138,60))
+	var size := Vector2(138,60) if extended else Vector2(104,47)
+	return Rect2(p-Vector2(size.x*0.5,size.y+23),size)
 
 func _housing_yard(id: String) -> Rect2:
 	if id == "cow": return Rect2(196,309,132,69)
@@ -590,6 +615,8 @@ func _house_for_target(target: int) -> String:
 func _is_blocked(at: Vector2) -> bool:
 	var feet := Rect2(at - Vector2(6, 5), Vector2(12, 7))
 	if at.x < 10.0 or at.y < 36.0 or at.x > MAP.x - 10.0 or at.y > MAP.y - 8.0:
+		return true
+	if feet.intersects(_home_body()) or feet.intersects(_housing_body("cow")):
 		return true
 	for obstacle in obstacles:
 		if feet.intersects(obstacle):
@@ -769,6 +796,35 @@ func _interact() -> void:
 		return
 	_apply_work(target, state.contextual_tool(target), true)
 
+func _at_home(sitting: bool) -> void:
+	walking = false
+	move_velocity = Vector2.ZERO
+	state.rider.dismount()
+	toolbelt_view.hide()
+	if sitting:
+		porch.enter(state,gentle,music_enabled)
+		if porch.has_ambience(): music.volume_db = -26.0
+	else:
+		home_view.open_home(state)
+
+func _porch_music() -> void:
+	_toggle_music()
+	porch.set_listening(music_enabled and not unfocused)
+
+func _on_rise() -> void:
+	music.volume_db = -3.0
+	_housing_closed()
+
+func _home_changed(note: String) -> void:
+	if _is_blocked(player):
+		player = SLEEP
+		pet_at = player
+		camera.position = player
+		camera.reset_smoothing()
+	_notify(note)
+	_update_hud()
+	queue_redraw()
+
 func _open_house(id: String) -> void:
 	walking = false
 	move_velocity = Vector2.ZERO
@@ -941,10 +997,10 @@ func _choose_guardian(id: String) -> void:
 	guardian_orientation = false
 
 func _first_orientation() -> void:
-	pin = PLOTS[3]
-	pin_name = "첫 텃밭"
-	_notify("노란 표시로 다가가 E로 씨앗을 심고 한 번 더 눌러 물을 주세요.")
-	message_time = 10.0
+	pin = Vector2.ZERO
+	pin_name = ""
+	_notify("산 너머로 해가 올라온다. 저 길로 조금 걸어 볼까.")
+	message_time = 5.0
 	_open_book(0)
 
 func _make_hud() -> void:
@@ -1067,6 +1123,14 @@ func _make_hud() -> void:
 	root.add_child(ranch_visit)
 	ranch_visit.left.connect(_housing_closed)
 	ranch_visit.manage.connect(_open_house)
+	home_view = HomeView.new()
+	root.add_child(home_view)
+	home_view.closed.connect(_housing_closed)
+	home_view.changed.connect(_home_changed)
+	porch = Porch.new()
+	root.add_child(porch)
+	porch.closed.connect(_on_rise)
+	porch.toggle_sound.connect(_porch_music)
 	_make_title(root)
 
 func _set_pin(destination: Vector2, place: String) -> void:
@@ -1192,7 +1256,7 @@ func _update_hud() -> void:
 	if not pin_name.is_empty():
 		var delta_pin := pin - player
 		if delta_pin.length() < REACH and _target_at(pin) == _target():
-			_notify("E로 당근 씨앗을 심고, E를 한 번 더 눌러 물을 주세요." if pin_name == "첫 텃밭" and state.selected_crop == "carrot" else "%s에 도착했어요." % pin_name)
+			_notify("%s에 도착했어요." % pin_name)
 			pin_name = ""
 		else:
 			var octant := posmod(roundi(delta_pin.angle() / (PI / 4.0)), 8)
@@ -1243,7 +1307,7 @@ func _world_hint(target: int) -> String:
 		return "%s  ·  Q 황금 다람쥐  ·  인연 %d/4" % [seed, state.squirrel.stage]
 	if target in [29,30]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
-	if target == 19: return "E: 취침 · C: 휴식 · J → 요리: 집에서 조리"
+	if target == 19: return "Y 툇마루 · V 집 증축 · C 휴식 · E 취침 · J 요리"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료 · H 조랑말" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
@@ -1470,7 +1534,7 @@ func _draw() -> void:
 			match str(entity.building):
 				"home":
 					_draw_cottage()
-					seasonal_scenery.draw_cottage(self,HOUSE)
+					seasonal_scenery.draw_cottage(self,_home_bounds())
 				"barn": _draw_barn()
 				"mine": _draw_mine_gate()
 				"seeds": _draw_crate(SEEDS,true)
@@ -1520,8 +1584,10 @@ func _draw_atmosphere() -> void:
 	if darkness > 0.0:
 		draw_rect(Rect2(0,-108,MAP.x,MAP.y+246), Color(0.13, 0.22, 0.42, darkness * 0.34))
 	if darkness > 0.12:
-		for x in [31,76,121]:
-			var window := HOUSE.position + Vector2(x,50)
+		var bounds := _home_bounds()
+		var lights: Array = [[0.72],[0.26,0.71],[0.15,0.35,0.63,0.82]][state.home_level-1]
+		for fraction in lights:
+			var window := bounds.position + bounds.size * Vector2(float(fraction),0.67)
 			for radius in [31.0,22.0,14.0]:
 				draw_circle(window,radius,Color(1,0.70,0.27,0.047*darkness))
 
@@ -1740,12 +1806,11 @@ func _draw_ranch_site(site: Rect2,p: Vector2) -> void:
 func _draw_housing_building(id: String) -> void:
 	var body := _housing_body(id)
 	var p := body.get_center()
-	var tint := Color.WHITE if state.housing_level(id)==1 else Color("#d6ead0")
-	_shadow(Vector2(p.x,body.end.y),154,16)
-	var painted := false
-	if id in ["coop","grazing"]:
-		painted = MinhwaArt.sprite(self,"ranch_front",1 if id=="coop" else 2,Rect2(body.position-Vector2(10,47),body.size+Vector2(20,47)))
-	if not painted and not MinhwaArt.sprite(self,"housing",int(RANCH_ART[id]),Rect2(body.position-Vector2(9,36),body.size+Vector2(18,36)),tint):
+	var level := state.housing_level(id)
+	var size := Vector2(184,112) if level>1 else Vector2(124,89)
+	var bounds := Rect2(Vector2(p.x-size.x*0.5,body.end.y-size.y),size)
+	_shadow(Vector2(p.x,body.end.y),size.x*0.91,16)
+	if not MinhwaArt.ranch_sprite(self,id,level,bounds):
 		# Complete original fallback: use distinct roof styles and a communal door.
 		_at(body.position,0,8,138,52,"#c2a077")
 		_at(body.position,0,53,138,7,"#857960")
@@ -1760,11 +1825,6 @@ func _draw_housing_building(id: String) -> void:
 		_at(body.position,55,28,28,32,"#514c3b")
 		_at(body.position,15,25,20,19,"#6a6b4b")
 		_at(body.position,102,25,20,19,"#6a6b4b")
-	if state.housing_level(id)>1:
-		var seal := Vector2(p.x+66,body.end.y-30)
-		draw_circle(seal,9,Color("#edd6a1"))
-		draw_circle(seal,6,Color("#548879"))
-		draw_string(world_font,seal+Vector2(-3,4),"2",HORIZONTAL_ALIGNMENT_LEFT,-1,9,Color.WHITE)
 
 # Feed in two ranks around an open aisle. In the other yards, stagger
 # species and alternate the two sides of the gate as residents move in.
@@ -2057,8 +2117,11 @@ func _draw_pasture() -> void:
 
 func _draw_barn() -> void:
 	var p := BARN.position
-	_shadow(p+Vector2(66,68),143,15)
-	if MinhwaArt.sprite(self,"ranch_front",0,Rect2(p-Vector2(10,45),Vector2(152,113))) or _object(1,Rect2(p-Vector2(8,45),Vector2(148,113)),Color("#e0f1e5") if state.barn_upgraded else Color.WHITE):
+	var level := state.housing_level("cow")
+	var size := Vector2(179,106) if level>1 else Vector2(124,86)
+	var bounds := Rect2(Vector2(BARN.get_center().x-size.x*0.5,BARN.end.y-size.y),size)
+	_shadow(p+Vector2(66,68),size.x*0.9,15)
+	if MinhwaArt.ranch_sprite(self,"cow",level,bounds) or _object(1,bounds):
 		if state.barn_upgraded:
 			var seal := p+Vector2(115,48)
 			draw_circle(seal,5,Color("#e4cf93"))
@@ -2244,7 +2307,7 @@ func _draw_station_labels() -> void:
 	_station_label(Vector2(447, 241), "텃밭", "#c9ea9d",102.0)
 	_station_label(Vector2(619, 346), "광산 ↑", "#a1e9ee",115.0)
 	_station_label(MINE_GATE + Vector2(0, 11), "광산", "#9ceadf",136.0)
-	_station_label(SLEEP + Vector2(0, 12), "집 / 휴식", "#ffe29a")
+	_station_label(SLEEP + Vector2(0, 12), GameState.HOME_STAGES[state.home_level].label, "#ffe29a")
 	_station_label(SEEDS + Vector2(0, 12), "씨앗 상점", "#c9ea9d")
 	_station_label(SELL + Vector2(0, 12), "판매소", "#ffcd8f")
 	_station_label(FEED + Vector2(0, 12), "사료 작업대")
@@ -2257,9 +2320,13 @@ func _draw_station_labels() -> void:
 
 func _draw_cottage() -> void:
 	var p := HOUSE.position
-	_shadow(p+Vector2(76,72),175,16)
-	if _object(0,Rect2(p-Vector2(16,58),Vector2(184,130))):
-		_object(15,Rect2(p+Vector2(150,41),Vector2(34,26)))
+	var bounds := _home_bounds()
+	_shadow(Vector2(SLEEP.x,bounds.end.y),bounds.size.x*0.94,16)
+	if MinhwaArt.sprite(self,"homesteads",state.home_level-1,bounds) or _object(0,bounds):
+		if state.home_level>=2:
+			_object(15,Rect2(bounds.end-Vector2(9,22),Vector2(30,22)))
+		if state.home_level>=3:
+			MinhwaArt.sprite(self,"porch_objects",3,Rect2(bounds.position.x+12,bounds.end.y-24,28,26))
 		return
 	# 강원 산촌 기와집: 자연석 기단, 회벽과 목구조, 곡선 처마, 한지 창호.
 	_at(p,-11,8,174,72,"#789360")
