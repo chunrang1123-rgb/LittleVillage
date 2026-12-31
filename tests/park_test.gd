@@ -18,21 +18,111 @@ func check(ok:bool,note:String)->void:
 		if failures<10: printerr("FAIL ",note)
 		failures+=1
 
-func play(p:Vector2,name_:String,wins:int)->void:
-	c.avatar=p
-	check(not Park.blocked(p),"interaction space "+name_)
-	check(park.interact(c) and park.playing and park.sport==name_,"start "+name_)
+func press(k:int,down:=true,echo:=false)->void:
+	var e:=InputEventKey.new()
+	e.physical_keycode=k
+	e.pressed=down
+	e.echo=echo
+	park.input_event(c,e)
+
+func tap(k:int)->void:
+	press(k)
+	press(k,false)
+
+func mouse(p:Vector2,down:bool)->void:
+	var e:=InputEventMouseButton.new()
+	e.position=p
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.pressed=down
+	park.input_event(c,e)
+
+func drag(p:Vector2)->void:
+	var e:=InputEventMouseMotion.new()
+	e.position=p
+	park.input_event(c,e)
+
+func basket(wins:int)->void:
+	c.avatar=Vector2(3550,775)
+	check(park.interact(c) and park.playing and park.sport=="basket","start basketball")
+	mouse(Vector2.ZERO,true)
+	check(not park.dragging,"outside ball")
+	mouse(Park.START,true)
+	drag(Park.START+park.assist())
+	check(park.dragging and absf(park._error(park.aim*3))<0.01,"exact preview")
+	park.cancel_input()
+	mouse(Park.START+park.assist(),false)
+	check(not park.dragging and park._flight==0.0,"focus cancellation")
+	mouse(Park.START,true)
+	mouse(Park.START,false)
+	check(park._flight==0.0,"tap cannot launch a stray ball")
 	for i in 3:
-		var ideal:=park.target()*(1.18-0.11*i)
-		if i<wins: park.advance(c,ideal)
-		park.key(c,KEY_SPACE)
-		park.key(c,KEY_SPACE)
-		check(not park.finished and park.tries==i,"input during playback ignored")
-		park.advance(c,0.9)
-		check(park.tries==i+1 and park.score==mini(i+1,wins),"score "+name_)
-	check(park.finished and park.playing,"receipt "+name_)
-	park.key(c,KEY_ENTER)
-	check(not park.playing,"leave "+name_)
+		mouse(Park.START,true)
+		var goal:=Park.START+(park.assist() if i<wins else Vector2(69,-62))
+		drag(goal)
+		check(absf(park._error(park.aim*3))<=Park.REACH if i<wins else absf(park._error(park.aim*3))>Park.REACH,"aim indicator")
+		mouse(goal,false)
+		tap(KEY_SPACE)
+		check(park._flight>0 and park.tries==i,"only one throw in flight")
+		park.advance(c,1.4)
+		check(park.tries==i+1 and park.score==mini(i+1,wins),"score basketball")
+	check(park.finished and park.playing,"receipt basketball")
+	tap(KEY_ENTER)
+	check(not park.playing,"leave basketball")
+
+func bars()->void:
+	c.avatar=Park.BARS+Vector2(0,18)
+	check(not Park.blocked(c.avatar),"accessible bars")
+	check(park.interact(c) and park.sport=="bars","start bars")
+	tap(KEY_SPACE)
+	check(park._grips==0,"no timing shortcut")
+	tap(KEY_RIGHT)
+	check(park._grips==0 and park._slips==1,"wrong hand")
+	for i in 3:
+		for j in 4:
+			var side:=(i+j)%2
+			if j%2==0:
+				var k:=KEY_LEFT if side==0 else KEY_RIGHT
+				press(k)
+				press(k,true,true)
+				press(k)
+				press(k,false)
+			else:
+				mouse(Park.HANDS[side].get_center(),true)
+				mouse(Park.HANDS[side].get_center(),false)
+			park.advance(c,0.1)
+			check(park._grips==j+1,"one grip at a time")
+		park.advance(c,0.6)
+		check(park.tries==i+1 and park.score==i+1,"bars complete round")
+	check(park.finished and park._slips==1,"only real slip")
+	mouse(Park.NEXT.get_center(),true)
+	check(not park.playing,"click receipt")
+
+func step()->void:
+	c.avatar=Park.STEPPER+Vector2(0,18)
+	check(not Park.blocked(c.avatar),"accessible stepper")
+	check(park.interact(c) and park.sport=="step","start stepper")
+	park.advance(c,15.0)
+	check(not park.finished and park._timer==0.0,"time waits for first drive")
+	press(KEY_UP)
+	park.advance(c,1.2)
+	check(park.cadence>0.71 and park._good>0,"speed and credit")
+	park.cancel_input()
+	park.advance(c,2)
+	check(park.cadence==0,"focus clears hold")
+	park.advance(c,15)
+	check(park.finished and not park._success and park.score<3,"held key alone cannot win")
+	tap(KEY_ENTER)
+	for hz in [15,60,7]:
+		park.interact(c)
+		var foot:=Vector2(200,177)
+		mouse(foot,true)
+		for j in 10*hz:
+			if park.finished:break
+			if park.cadence>=0.64:mouse(foot,false)
+			elif park.cadence<=0.46:mouse(foot,true)
+			park.advance(c,1.0/hz)
+		check(park.finished and park.score==3 and park._good>=Park.EFFORT,"pedal and coast at %d Hz"%hz)
+		tap(KEY_ENTER)
 
 func run_lap()->void:
 	c.avatar=Park.ENTRY
@@ -68,18 +158,19 @@ func _initialize()->void:
 	c._farm.rider.mounted=false
 	c.avatar=Vector2(3550,775)
 	park.interact(c)
-	park.advance(c,0.72)
-	park.key(c,KEY_SPACE)
-	park.key(c,KEY_ESCAPE)
+	for j in 5: tap(KEY_RIGHT)
+	tap(KEY_ENTER)
+	check(park._success and park._flight>0,"keyboard-only aim and shoot")
+	tap(KEY_ESCAPE)
 	park.advance(c,2)
 	check(not park.playing and c._farm.snapshot()==old,"cancelled exercise leaves farm unchanged")
-	play(Vector2(3550,775),"basket",1)
+	basket(1)
 	check(c._farm.snapshot()==old,"practice misses never cost resources")
-	play(Vector2(3550,775),"basket",2)
+	basket(2)
 	check(c._farm.vitals.stamina==65 and c._farm.travel.sport_day==1,"earned recovery")
 	var paid:=c._farm.snapshot()
-	play(Park.BARS+Vector2(0,18),"bars",3)
-	play(Park.STEPPER+Vector2(0,18),"step",3)
+	bars()
+	step()
 	run_lap()
 	check(c._farm.snapshot()==paid,"one recovery shared by all activities")
 	park.reset()

@@ -7,11 +7,11 @@ const Drums=preload("res://scripts/jangdan.gd")
 const VENUES:=["문화센터","공연장","영화관","노래방","오락실","작은도서관"]
 const TITLES:=["내 손으로 빚은 달항아리","솔내 풍물패의 초대","달을 주운 다람쥐","고갯길 작은 노래","감자밭 두더지","솔내마을 이야기집"]
 const HELP:=[
-	"유약부터 테두리까지 세 번 골라 나만의 달항아리를 만들어요.",
+	"물레 위 흙을 마우스나 방향키로 빚고 무늬를 그려요.",
 	"풍물패의 여섯 박자를 듣고 같은 순서로 장단을 돌려주세요.",
 	"달빛 조각을 주운 다람쥐가 어디로 갈지 골라 주세요.",
-	"별이 노란 원에 닿을 때 스페이스로 노래의 박자를 맞춰요.",
-	"두더지가 얼굴을 내민 구멍의 번호를 누르세요. 모두 열 번이에요.",
+	"음표가 원에 닿을 때 A·S·D를 눌러요. 긴 음은 꾹 누르세요.",
+	"두더지만 클릭하거나 1~9를 눌러요. 다람쥐는 피해요.",
 	"세 편의 마을 이야기 중 한 편을 골라 마지막 장까지 읽어 보세요."
 ]
 const COLORS:=["825136","914331","2d5064","653872","204c56","5e4b39"]
@@ -31,7 +31,6 @@ const NOTES:=[0,2,4,7,9,7,4,2,4,7,2,0]
 const SONG:="바람따라강물따라내집으로"
 const INTERVAL:=0.57
 const FIRST:=1.42
-const MOLE:=[2,0,1,2,1,0,2,1,0,1]
 const TURN:=0.94
 const TALES:=[
 	["장독 위의 겨울",3,5,
@@ -47,6 +46,7 @@ const TALES:=[
 	"“올해도 잘 부탁해요.” 상자를 받아 든 이장님이 고개를 꾸벅 숙였다. 마을 아이들은 내내 그 뒤를 졸졸 따라갔다.",
 	"상자가 열린 곳은 목장 옆 풀밭이었다. 상자 속 햇풀 냄새를 맡은 송아지가 종종걸음으로 다가왔다. 뒤늦은 산골의 봄도 함께 뛰어나왔다."]
 ]
+var pastimes:=preload("res://scripts/pastimes.gd").new()
 var site:=-1
 var mode:="ready"
 var elapsed:=0.0
@@ -84,6 +84,7 @@ func _ready()->void:
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_away=true
+		pastimes.cancel_input()
 		if is_instance_valid(_voice): _voice.stop()
 	if what==NOTIFICATION_APPLICATION_FOCUS_IN: _away=false
 
@@ -99,6 +100,7 @@ func open_view(farm,i:int,sound_on:=true)->void:
 func close_view()->void:
 	if not visible: return
 	_voice.stop()
+	pastimes.cancel_input()
 	hide()
 	_farm=null
 	closed.emit()
@@ -112,6 +114,7 @@ func _reset()->void:
 	_season=_farm._season_index()
 	mode="ready" if _time_left() else "late"
 	_choice=[0,0,0]
+	pastimes.reset()
 	_hit.clear()
 	pick=0
 	points=0
@@ -171,9 +174,6 @@ func _feedback(value:String,good:=true)->void:
 func _pattern()->Array:
 	return BEATS[posmod(_day-1+_round,BEATS.size())]
 
-func _burrow(k:int)->int:
-	return (MOLE[k]+_day-1+_round)%3
-
 func _process(delta:float)->void:
 	if not visible or _away or mode!="play": return
 	elapsed+=minf(0.12,delta)
@@ -192,27 +192,16 @@ func _process(delta:float)->void:
 			if index!=_last:
 				_last=index
 				_play(NOTES[index%12])
-		3:
-			var index:=floori((elapsed-FIRST)/INTERVAL)
-			if index>=0 and index!=_last and index<12:
-				_last=index
-				_play(NOTES[index])
-			if elapsed>FIRST+11*INTERVAL+0.61: _finish()
-		4:
-			var index:=floori(elapsed/TURN)
-			if index>=10: _finish()
-			elif index!=_last:
-				_last=index
-				_play(2*_burrow(index))
+		3,4:pastimes.advance(self)
 	queue_redraw()
 
 func _choices()->Array:
 	match site:
 		0:
+			if not pastimes.glazed:return []
 			return [["백자빛","비취빛","복숭아빛"],["솔가지","매화","단풍"],["금빛","쪽빛","팥빛"]][mini(progress,2)]
 		1: return ["북","장구","징"]
 		2: return ["봄 숲","여름 계곡","겨울 마을"] if elapsed>=4.0 and _target<0 else []
-		4: return ["왼쪽","가운데","오른쪽"]
 		5:
 			if _book<0: return [TALES[0][0],TALES[1][0],TALES[2][0]]
 	return []
@@ -237,14 +226,6 @@ func _answer(n:int)->void:
 		2:
 			_target=[0,1,3][n]
 			_play(4+n*2)
-		4:
-			var k:=floori(elapsed/TURN)
-			if k>=10 or _hit.has(k): return
-			_hit[k]=n
-			if n==_burrow(k):
-				_feedback("쏙!")
-				_play(10)
-			else: _feedback("아깝다!",false)
 		5:
 			_book=n
 			_play(5)
@@ -257,12 +238,7 @@ func _main()->void:
 			mode="play"
 			_play(0)
 		"play":
-			if site==3:
-				var k:=roundi((elapsed-FIRST)/INTERVAL)
-				if k>=0 and k<12 and absf(elapsed-FIRST-k*INTERVAL)<=0.21 and not _hit.has(k):
-					_hit[k]=true
-					_feedback("좋아요!")
-				elif not _hit.has(k): _feedback("박자를 들어요",false)
+			if site==0 and not pastimes.glazed:pastimes.accept(self)
 			elif site==5 and _book>=0:
 				progress+=1
 				_play(2+progress*2)
@@ -278,6 +254,7 @@ func _input(event:InputEvent)->void:
 	if not is_visible_in_tree(): return
 	if event is InputEventKey:
 		get_viewport().set_input_as_handled()
+		if mode=="play" and not _away and pastimes.key(self,event):return
 		if not event.pressed or event.echo or _away: return
 		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
 		if k==KEY_ESCAPE: close_view()
@@ -297,13 +274,14 @@ func _input(event:InputEvent)->void:
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
 		var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not event.double_click
 		if click and EXIT.has_point(p): close_view()
+		elif mode=="play" and (site in [3,4] or (site==0 and not pastimes.glazed and not (click and PLAY.has_point(p)))):pastimes.mouse(self,event,p)
 		elif click and PLAY.has_point(p): _main()
 		elif mode=="done" and click and Rect2(272,319,135,32).has_point(p):
 			_round+=1
 			_reset()
 		elif mode=="play":
 			for n in _choices().size():
-				if _slot(n).has_point(p) or (site==4 and Vector2(126+n*194,181).distance_to(p)<70):
+				if _slot(n).has_point(p):
 					pick=n
 					if click: _answer(n)
 					queue_redraw()
@@ -329,11 +307,11 @@ func _draw()->void:
 	draw_rect(Rect2(0,0,640,360),INK.darkened(0.34))
 	_box(Rect2(8,36,624,274),tone.darkened(0.33),8)
 	match site:
-		0: _paint()
+		0: pastimes.paint(self)
 		1: _concert()
 		2: _film()
-		3: _sing()
-		4: _arcade()
+		3: pastimes.sing(self)
+		4: pastimes.arcade(self)
 		5: _library()
 	draw_rect(Rect2(0,0,640,34),tone)
 	draw_rect(Rect2(0,33,640,2),GOLD)
@@ -354,15 +332,15 @@ func _draw()->void:
 		_button(Rect2(272,319,135,32),"R  한 번 더",tone.lightened(0.07),CREAM)
 		_button(PLAY,"Enter  돌아가기",GOLD,INK)
 	else:
+		if site in [3,4] or (site==0 and not pastimes.glazed):return
 		var options:=_choices()
 		for n in options.size():
 			var hot:=n==pick
 			_button(_slot(n),str(n+1)+"   "+options[n],GOLD if hot else tone.lightened(0.04),INK if hot else CREAM)
-		var hints:Array=[["첫째   ·   유약 고르기","둘째   ·   꽃무늬 고르기","셋째   ·   테두리 칠하기"][mini(progress,2)],"장단을 들어 보세요." if elapsed<3.71 else "위의 장단을 1~3으로 따라 쳐요.","다람쥐의 목적지를 정해 주세요." if not options.is_empty() else "단편 상영 중","노란 원에 별이 닿을 때 스페이스","두더지가 보이는 칸을 눌러요.","읽을 이야기를 골라요." if _book<0 else "천천히 읽어도 괜찮아요."]
+		var hints:Array=[["첫째   ·   유약 고르기","둘째   ·   꽃무늬 고르기","셋째   ·   테두리 칠하기"][mini(progress,2)],"장단을 들어 보세요." if elapsed<3.71 else "위의 장단을 1~3으로 따라 쳐요.","다람쥐의 목적지를 정해 주세요." if not options.is_empty() else "단편 상영 중","","","읽을 이야기를 골라요." if _book<0 else "천천히 읽어도 괜찮아요."]
 		_text(hints[site],15,340,390,14,CREAM,HORIZONTAL_ALIGNMENT_LEFT)
 		var action:="Enter  선택"
-		if site==3: action="Space  박자 맞추기"
-		elif site==5 and _book>=0: action="Enter  "+("책 덮기" if progress==2 else "다음 장")
+		if site==5 and _book>=0: action="Enter  "+("책 덮기" if progress==2 else "다음 장")
 		elif site==2 and options.is_empty(): action="잠시 감상해요"
 		elif site==1 and elapsed<3.71: action="듣는 중"
 		_button(PLAY,action,GOLD if not action in ["잠시 감상해요","듣는 중"] else tone,INK if not action in ["잠시 감상해요","듣는 중"] else CREAM)
@@ -375,34 +353,6 @@ func _closeup(sheet:String,i:int,bounds:Rect2)->void:
 	var fit_scale:=minf(bounds.size.x/source.size.x,bounds.size.y/source.size.y)
 	var sz:=source.size*fit_scale
 	draw_texture_rect_region(texture_,Rect2(bounds.get_center().x-sz.x*0.5,bounds.end.y-sz.y,sz.x,sz.y),source)
-
-func _paint()->void:
-	Art.sprite(self,"season_places",_season,Rect2(14,42,612,197),Color("ac8f7e"),false)
-	for x in [15,139,254,378,493,618]:
-		draw_rect(Rect2(x,41,8,188),Color("683c27"))
-		draw_rect(Rect2(x,41,2,188),Color("b37744"))
-	draw_rect(Rect2(14,201,612,43),Color("81452b"))
-	for y in range(204,244,9): draw_rect(Rect2(14,y,612,2),Color("b1683c"))
-	Art.sprite(self,"homely",4,Rect2(38,96,125,133))
-	Art.sprite(self,"desks",1,Rect2(488,97,113,132))
-	var color:=Color(GLASS[pick if progress==0 else _choice[0]])
-	var rim:=Color(RIMS[pick if progress==2 else _choice[2]])
-	var middle:=Vector2(320,143)
-	for i in 3:
-		_box(Rect2(235+i*3,223-i*4,170-i*6,6),Color("643a28") if i!=1 else Color("cd9152"))
-	draw_circle(middle,76,Color("362737"))
-	draw_circle(middle,73,color.darkened(0.22))
-	draw_circle(middle-Vector2(5,6),66,color)
-	draw_circle(Vector2(288,108),14,Color("ffffff55"))
-	_box(Rect2(281,56,78,25),color)
-	_box(Rect2(277,54,86,10),rim)
-	_box(Rect2(284,212,72,6),rim)
-	var motif:=pick if progress==1 else int(_choice[1])
-	if progress>=1 or mode!="play":
-		Art.sprite(self,"courtyard",[8,9,11][motif],Rect2(271,95,98,96))
-		for dx in [-51,51]:
-			draw_circle(middle+Vector2(dx,17),4,rim)
-			draw_circle(middle+Vector2(dx,-2),3,rim)
 
 func _lights()->void:
 	for k in 7:
@@ -470,54 +420,6 @@ func _film()->void:
 	elif t>=6.0: sub="작은 손이 놓아준 달은 온 마을의 밤길을 밝혔답니다."
 	_box(Rect2(45,207,550,29),Color("1a263be6"))
 	_text(sub,49,227,542,15,CREAM)
-
-func _sing()->void:
-	Art.sprite(self,"season_places",_season,Rect2(17,42,606,203),Color("69739a"),false)
-	_lights()
-	_closeup("characters",0,Rect2(46,87,91,122))
-	draw_line(Vector2(134,146),Vector2(158,210),Color("233746"),6)
-	draw_circle(Vector2(133,143),10,Color("cfd9ed"))
-	_box(Rect2(151,97,437,59),Color("201b37bf"))
-	for i in 12:
-		var x:=161+33*i+10*(i/4)
-		var c:=MINT if _hit.has(i) else GOLD if _last==i else CREAM
-		_text(SONG[i],x,135-5*int(_last==i),30,22,c)
-	draw_rect(Rect2(19,198,602,42),Color("34314f"))
-	draw_line(Vector2(28,219),Vector2(610,219),Color("b292c3"),2)
-	draw_circle(Vector2(125,219),18,GOLD)
-	draw_circle(Vector2(125,219),14,Color("352948"))
-	for i in 12:
-		var x:=125.0+(FIRST+INTERVAL*i-elapsed)*131.0
-		if x<32 or x>609: continue
-		draw_circle(Vector2(x,219),9,MINT if _hit.has(i) else CREAM)
-		for j in 4:
-			var angle:=TAU*j/4
-			draw_line(Vector2(x,219),Vector2(x,219)+Vector2.from_angle(angle)*13,GOLD,3)
-	if mode=="play": _text((_note if _flash>0 else "고갯길 작은 노래")+"    %d / 12"%points,22,287,596,18,MINT)
-
-func _arcade()->void:
-	Art.sprite(self,"season_places",2,Rect2(17,43,606,192),Color("bcc7bb"),false)
-	_box(Rect2(17,140,606,106),Color("965434"))
-	var k:=mini(9,floori(elapsed/TURN))
-	var loc:=_burrow(k)
-	for i in 3:
-		var x:=126+i*194
-		_box(Rect2(x-76,177,152,57),Color("713821"),24)
-		_box(Rect2(x-66,179,132,39),Color("3a1d23"),18)
-		Art.sprite(self,"jangteo",8,Rect2(x-80,127,45,39))
-		if i!=loc: continue
-		var y:=128+40*int(_hit.has(k) and _hit[k]==loc)+roundi(10*absf(cos(PI*elapsed/TURN)))
-		_box(Rect2(x-43,y,86,209-y),INK,22)
-		_box(Rect2(x-39,y+4,78,205-y),Color("a76b49"),20)
-		for dx in [-22,22]:
-			draw_circle(Vector2(x+dx,y+20),5,INK)
-			draw_circle(Vector2(x+dx-1,y+18),2,Color.WHITE)
-			_box(Rect2(x+dx-12,195,24,15),Color("dfa374"))
-		draw_circle(Vector2(x,y+28),11,Color("f2c6a0"))
-		draw_circle(Vector2(x,y+23),7,PINK)
-	_box(Rect2(194,52,252,32),INK)
-	_text(("%d / 10    ·    %d점"%[k+1,points])+("    "+_note if _flash>0 else ""),200,74,240,16,GOLD)
-	draw_rect(Rect2(18,243,602*(1-fposmod(elapsed,TURN)/TURN),4),GOLD)
 
 func _library()->void:
 	_box(Rect2(28,54,585,186),Color("321e24"))

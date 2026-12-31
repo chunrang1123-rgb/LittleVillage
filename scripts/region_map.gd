@@ -586,6 +586,7 @@ func _held(keys: Array) -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_away=true
+		park.cancel_input()
 		road_sounds.listen(false)
 		_keys.clear()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
@@ -700,8 +701,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if park.playing:
 		get_viewport().set_input_as_handled()
-		if event is InputEventKey and event.pressed and not event.echo:
-			park.key(self,event.physical_keycode if event.physical_keycode else event.keycode)
+		park.input_event(self,event)
 		queue_redraw()
 		return
 	if event is InputEventKey:

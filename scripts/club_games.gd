@@ -42,6 +42,9 @@ var _message:=""
 
 func _reset()->void:
 	super._reset()
+	_cancel_drag()
+	_celebrate=0
+	_impact=0
 	_turn=0
 	lane_x=0
 	scorecard.clear()
@@ -78,84 +81,213 @@ func _rack()->void:
 		_add(Vector2(165,182))
 		_add(Vector2(315,182+flip*12))
 		_add(Vector2(390,182-flip*48))
-	power=_meter()
+	power=0.62
+	spin=0
 
-func _meter()->float:
-	return 0.5+0.5*sin(elapsed*3.8)
+# Bowling projects a forward sweep onto the deck. A bowed stroke sends the
+# ball wide before the hook. In billiards, fixing an aim and drawing the cue
+# are independent. Neither shot depends on an oscillating timer.
+const PIN_Y:=120.0
+const APPROACH:=LINE-PIN_Y
+const HOOK:=27.0
+const SWIPE_MIN:=32.0
+const PULL_MAX:=118.0
+var dragging:=false
+var spin:=0.0
+var _curve_live:=false
+var _hold_aim:=false
+var _prev_aim:=0.0
+var _prev_power:=0.0
+var _prev_spin:=0.0
+var _origin:=Vector2.ZERO
+var _hand:=Vector2.ZERO
+var _pressure:=0.0
+var _started_at:=0.0
+var _trace:=PackedVector2Array()
+var _celebrate:=0.0
+var _impact:=0.0
+
+func _notification(what:int)->void:
+	super._notification(what)
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_cancel_drag()
+
+func close_view()->void:
+	_cancel_drag()
+	super.close_view()
+
+func _cancel_drag()->void:
+	if dragging:
+		heading=_prev_aim
+		power=_prev_power
+		spin=_prev_spin
+	dragging=false
+	_pressure=0.0
+	_trace.clear()
 
 func _main()->void:
 	if mode!="play":
 		super._main()
 		return
-	if rolling: return
+	if rolling or dragging:return
 	rolling=true
+	_curve_live=site==BOWL
 	_gutter=false
 	_accum=0
 	_flight=0
 	_contacts.clear()
 	_motion.clear()
 	_message=""
+	_flash=0
+	_celebrate=0
+	_impact=0.14
 	var direction:=Vector2.UP if site==BOWL else Vector2.RIGHT
-	var speed:=lerpf(275,585,power) if site==BOWL else lerpf(245,680,power)
+	var speed:=lerpf(252,602,power) if site==BOWL else lerpf(98,680,power)
 	velocity[0]=direction.rotated(heading)*speed
 	_play(0,true)
 	queue_redraw()
 
-func _aim(p:Vector2)->void:
+func _lane_point(s:float)->Vector2:
+	return Vector2(lane_x+APPROACH*tan(heading)*s+4.0*s*(1.0-s)*HOOK*spin,LINE-APPROACH*s)
+
+func _start_drag(p:Vector2)->void:
+	if dragging or rolling:return
+	if site==BOWL:
+		if p.distance_to(_project(bodies[0]))>37:
+			_feedback("파란 공을 잡고 핀까지 위로 밀어 주세요.",false)
+			_message=_note
+			return
+	elif not CLOTH.grow(13).has_point(p):return
+	_prev_aim=heading
+	_prev_power=power
+	_prev_spin=spin
+	_origin=p
+	_hand=p
+	_started_at=elapsed
+	_trace=PackedVector2Array([p])
+	_hold_aim=p.distance_to(bodies[0])>22.0
+	if site==CAROM and _hold_aim:heading=(p-bodies[0]).angle()
+	dragging=true
+	_pressure=0
+	power=0
+	spin=0
+	_flash=0
+
+func _drag(p:Vector2)->void:
+	_hand=p
+	var diff:=p-_origin
 	if site==CAROM:
-		if p.distance_to(bodies[0])>1: heading=(p-bodies[0]).angle()
-	else:
-		var depth:=clampf((p.y-80)*2.5,0,LINE-5)
-		var target:=(p.x-320.0)/_scale_at(depth)
-		heading=clampf(atan2(target-lane_x,LINE-depth),-0.24,0.24)
+		if _hold_aim:
+			# Moving perpendicular to a locked cue cannot add power.
+			_pressure=maxf(0.0,-diff.dot(Vector2.from_angle(heading)))
+		else:
+			_pressure=diff.length()
+			if _pressure>1:heading=(-diff).angle()
+		power=clampf(_pressure/PULL_MAX,0,1)
+		return
+	_pressure=maxf(0.0,-diff.y)
+	if _pressure<=0.0:
+		power=0
+		return
+	if p.distance_to(_trace[-1])>=2:
+		_trace.append(p)
+		if _trace.size()>160:_trace.remove_at(1)
+	var at:=_project(bodies[0])+diff
+	var depth:=clampf((at.y-80)*2.5,0,LINE-2)
+	var x:=(at.x-320.0)/_scale_at(depth)
+	heading=clampf(atan2(x-lane_x,LINE-depth),-0.30,0.30)
+	var bend:=0.0
+	for point in _trace:
+		var t:=(_origin.y-point.y)/_pressure
+		if t<0.15 or t>0.85:continue
+		var offset:=point.x-lerpf(_origin.x,p.x,t)
+		if absf(offset)>absf(bend):bend=offset
+	spin=signf(bend)*clampf((absf(bend)-3.0)/32.0,0.0,1.0)
+	var speed:=_pressure/maxf(0.08,elapsed-_started_at)
+	power=clampf(0.60*_pressure/136.0+0.40*speed/320.0,0.0,1.0)
+
+func _release(p:Vector2)->void:
+	if not dragging:return
+	_drag(p)
+	if _pressure<(SWIPE_MIN if site==BOWL else 8.0):
+		_cancel_drag()
+		_message="공을 위로 길게 밀어 보세요." if site==BOWL else "판 위에서 누른 채 큐를 뒤로 당겨 보세요."
+		_flash=1.9
+		return
+	dragging=false
+	_trace.clear()
+	_main()
+
+func _keys(k:int,e:InputEventKey)->void:
+	if k==KEY_ESCAPE:
+		if dragging:_cancel_drag()
+		else:close_view()
+		return
+	if rolling or dragging:return
+	if k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and not e.echo:
+		_main()
+		return
+	if k in [KEY_A,KEY_D,KEY_LEFT,KEY_RIGHT]:
+		var side:float=-1 if k in [KEY_A,KEY_LEFT] else 1
+		if site==BOWL:heading=clampf(heading+side*0.015,-0.30,0.30)
+		else:heading=wrapf(heading+deg_to_rad(side*(0.25 if e.shift_pressed else 1.0)),-PI,PI)
+	if k in [KEY_UP,KEY_DOWN]:
+		var step:float=1.0 if k==KEY_UP else -1.0
+		power=clampf(power+step*0.05,0.0,1.0)
+	if site==BOWL:
+		if k in [KEY_Q,KEY_E]:spin=clampf(spin+(-0.10 if k==KEY_Q else 0.10),-1.0,1.0)
+		if k in [KEY_Z,KEY_X]:
+			lane_x=clampf(lane_x+(-6.0 if k==KEY_Z else 6.0),-48,48)
+			bodies[0].x=lane_x
 
 func _input(event:InputEvent)->void:
-	if not is_visible_in_tree(): return
-	if event is InputEventKey and mode=="play":
-		get_viewport().set_input_as_handled()
-		if not event.pressed or _away: return
-		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
-		if k==KEY_ESCAPE: close_view()
-		elif not rolling:
-			if k in [KEY_ENTER,KEY_KP_ENTER,KEY_E,KEY_SPACE] and not event.echo:
-				_main()
-			elif k in [KEY_A,KEY_D,KEY_LEFT,KEY_RIGHT]:
-				var step:=(-1.0 if k in [KEY_A,KEY_LEFT] else 1.0)
-				if site==BOWL: heading=clampf(heading+step*0.015,-0.24,0.24)
-				else: heading=wrapf(heading+step*PI/45.0,-PI,PI)
-			elif k in [KEY_W,KEY_S,KEY_UP,KEY_DOWN]:
-				var step:=(-1.0 if k in [KEY_W,KEY_UP] else 1.0)
-				if site==BOWL:
-					lane_x=clampf(lane_x+step*6,-48,48)
-					bodies[0].x=lane_x
-				else: heading=wrapf(heading+step*PI/360.0,-PI,PI)
-			queue_redraw()
-	elif event is InputEventMouse and mode=="play":
-		get_viewport().set_input_as_handled()
-		if _away: return
-		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
-		var click:bool=event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not event.double_click
-		if click and EXIT.has_point(p): close_view()
-		elif click and PLAY.has_point(p): _main()
-		elif not rolling and (CLOTH.grow(12) if site==CAROM else Rect2(149,63,342,205)).has_point(p):
-			_aim(p)
-			if click: _main()
-			queue_redraw()
-	else:
+	if not is_visible_in_tree():return
+	if mode!="play":
 		super._input(event)
+		return
+	if event is InputEventKey:
+		get_viewport().set_input_as_handled()
+		if not _away and event.pressed:_keys(event.physical_keycode if event.physical_keycode else event.keycode,event)
+		queue_redraw()
+	elif event is InputEventMouse:
+		get_viewport().set_input_as_handled()
+		if _away:return
+		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
+		if not p.is_finite():return
+		if event is InputEventMouseButton:
+			if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:_cancel_drag()
+			elif event.button_index==MOUSE_BUTTON_LEFT:
+				if not event.pressed:_release(p)
+				elif not event.double_click:
+					if EXIT.has_point(p):close_view()
+					elif PLAY.has_point(p):_main()
+					else:_start_drag(p)
+			elif not dragging and not rolling and event.pressed:
+				if event.button_index==MOUSE_BUTTON_WHEEL_UP:power=clampf(power+0.05,0.0,1.0)
+				if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:power=clampf(power-0.05,0.0,1.0)
+		elif event is InputEventMouseMotion and not rolling:
+			if dragging:_drag(p)
+			elif site==CAROM and CLOTH.has_point(p) and p.distance_to(bodies[0])>22:heading=(p-bodies[0]).angle()
+		queue_redraw()
 
 func _process(delta:float)->void:
-	if not visible or _away or mode!="play": return
+	if not visible or _away or mode not in ["play","done"]:return
 	var dt:=minf(delta,0.12)
+	_celebrate=maxf(_celebrate-dt,0)
+	if mode=="done":
+		if _flash>0:
+			_flash=maxf(_flash-dt,0)
+			queue_redraw()
+		return
 	elapsed+=dt
 	_burst=maxf(_burst-dt,0)
+	_impact=maxf(_impact-dt,0)
 	_flash=maxf(_flash-dt,0)
 	if rolling:
 		_accum+=dt
 		while rolling and _accum>=STEP:
 			_accum-=STEP
 			_step()
-	else: power=_meter()
 	queue_redraw()
 
 func _step()->void:
@@ -168,7 +300,12 @@ func _step()->void:
 		if v==Vector2.ZERO: continue
 		var p:=bodies[i]+v*STEP
 		if bowling:
-			if i==0 and absf(p.x)>HALF and p.y>120:
+			if i==0 and _curve_live:
+				var s:float=(LINE-p.y)/APPROACH
+				p.x=_lane_point(s).x
+				v.x=-v.y*(tan(heading)+4.0*(1.0-2.0*s)*HOOK*spin/APPROACH)
+			if i==0 and (_gutter or (absf(p.x)>HALF and p.y>120)):
+				_curve_live=false
 				_gutter=true
 				p.x=signf(p.x)*(HALF+8)
 				v.x=0
@@ -201,6 +338,7 @@ func _step()->void:
 			var impulse:=normal*speed*(1.65 if bowling else 1.96)
 			velocity[i]-=impulse*ratio
 			velocity[j]+=impulse*(1.0-ratio)
+			if bowling and i==0:_curve_live=false
 			if bowling and speed>23:
 				_standing.erase(i)
 				_standing.erase(j)
@@ -228,6 +366,7 @@ func _settle()->void:
 		points+=count
 		var clear:=_standing.is_empty()
 		_message="스트라이크!" if clear and _turn==0 else "스페어!" if clear else "홈에 빠졌어요" if _gutter else "%d핀 성공"%count if count>0 else "핀을 비껴갔어요"
+		if clear and _turn==0:_celebrate=1.35
 		if clear or _turn==1:
 			scorecard.append(10-_standing.size())
 			progress+=1
@@ -262,7 +401,8 @@ func _settle()->void:
 		else:
 			heading=bodies[0].direction_to(bodies[1]).angle()
 			_contacts.clear()
-	power=_meter()
+	power=0.62
+	spin=0.0
 	_play(5 if points>0 else 0)
 
 func _scale_at(depth:float)->float:
@@ -281,8 +421,13 @@ func _draw()->void:
 	_text("솔내 실내체육관" if bowling else "한판 당구장",16,23,118,15,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
 	_text("볼링  ·  3프레임 핀 많이 쓰러뜨리기" if bowling else "당구  ·  흰 공으로 두 공 맞히기",136,23,379,16,Color.WHITE)
 	_button(EXIT,"Esc  나가기",tone.darkened(0.3),CREAM)
-	if bowling: _lane()
+	if bowling:
+		_lane()
+		if _celebrate>0:_strike_effect()
 	else: _table()
+	if _impact>0.0:
+		var center:=_project(Vector2(lane_x,LINE)) if bowling else bodies[0]
+		draw_arc(center,12+22*(1-_impact/0.14),-PI,PI,30,Color(MINT,_impact/0.14),1.8)
 	if _burst>0:
 		var center:=_project(_where) if bowling else _where
 		for i in 7:
@@ -290,7 +435,7 @@ func _draw()->void:
 			draw_line(center+v*8,center+v*(8+_burst*65),GOLD,2)
 	if mode=="ready" or mode=="late":
 		_box(Rect2(20,257,600,46),Color("152335f7"))
-		var hint:="각도를 정하고 힘이 찼을 때 던지세요. 한 프레임에 최대 두 번 던져요." if bowling else "한 번에 흰 공으로 빨간 공과 노란 공을 모두 맞혀 보세요. 기회는 다섯 번!"
+		var hint:="파란 공을 잡아 핀 쪽으로 밀고 놓으세요. 휘어 밀면 공도 휘어요." if bowling else "흰 공을 뒤로 당겼다 놓으세요. 빨간 공과 노란 공을 모두 맞히면 성공!"
 		_text(hint if mode=="ready" else "두 시 전에 마치기 어려워요. 내일 다시 만나요.",26,285,588,14,CREAM)
 		var fresh:bool=_farm.travel.leisure_day!=_farm.day
 		_text("마치면 20분 경과   ·   "+("오늘 첫 여가  기력 +6" if fresh else "오늘은 이미 기력을 채웠어요") if mode=="ready" else "취침 시간에 가까워졌어요.",15,340,400,13,CREAM,HORIZONTAL_ALIGNMENT_LEFT)
@@ -303,10 +448,14 @@ func _draw()->void:
 		_button(Rect2(272,319,135,32),"R  한 번 더",tone.lightened(0.1),CREAM)
 		_button(PLAY,"Enter  돌아가기",GOLD,INK)
 	else:
-		var hint:="← → 각도   ↑ ↓ 출발점   ·   레인 클릭으로 던지기" if bowling else "← → 각도   ↑ ↓ 미세 조절   ·   당구대 클릭으로 치기"
+		var hint:="공을 위로 밀기   ·   ← → 조준   ↑ ↓ 힘   Q E 훅   Z X 위치" if bowling else "조준 후 누르고 당기기   ·   ← → 각도   Shift 정밀   ↑ ↓ 힘"
+		if dragging:
+			hint="길고 빠르게 밀면 더 세게 굴러요.   ·   우클릭 취소" if bowling else ("각도 고정   ·   뒤로 당겨 힘 조절   ·   우클릭 취소" if _hold_aim else "당기는 반대 방향으로 나가요.   ·   우클릭 취소")
+		elif rolling:
+			hint=("레인 바깥으로 빠졌어요." if _gutter else "넘어진 핀  %d개"%(10-_standing.size())) if bowling else ("두 공 모두 적중!" if _contacts.size()==2 else "맞힌 공   %d / 2"%_contacts.size())
 		if _flash>0: hint=_message
 		_text(hint,17,340,397,14,GOLD if _flash>0 else CREAM,HORIZONTAL_ALIGNMENT_LEFT)
-		_button(PLAY,"굴러가는 중" if rolling else ("Space  던지기" if bowling else "Space  치기"),tone if rolling else GOLD,CREAM if rolling else INK)
+		_button(PLAY,"굴러가는 중" if rolling else "놓아 던지기" if dragging and bowling else "놓아서 치기" if dragging else ("Space  던지기" if bowling else "Space  치기"),tone if rolling else GOLD,CREAM if rolling else INK)
 
 func _quad(a:Vector2,b:Vector2,c:Vector2,d:Vector2,col:Color)->void:
 	draw_colored_polygon(PackedVector2Array([a,b,c,d]),col)
@@ -322,8 +471,9 @@ func _orb(p:Vector2,r:float,col:Color)->void:
 func _meter_bar(r:Rect2)->void:
 	_box(r,Color("131c2c"))
 	_box(Rect2(r.position,Vector2(maxf(power*r.size.x,2),r.size.y)),MINT if power<0.72 else GOLD)
-	var mark:=r.position.x+0.74*r.size.x
-	draw_rect(Rect2(mark,r.position.y-2,2,r.size.y+4),CREAM)
+	for i in range(1,5):
+		var mark:=r.position.x+i*0.2*r.size.x
+		draw_rect(Rect2(mark,r.position.y,1,r.size.y),Color("19293476"))
 
 func _deck(x:float,y:float,w:float,h:float,col:Color)->void:
 	_quad(_project(Vector2(x,y)),_project(Vector2(x+w,y)),_project(Vector2(x+w,y+h)),_project(Vector2(x,y+h)),col)
@@ -378,10 +528,7 @@ func _lane()->void:
 		var p:=_project(Vector2(14*k,255+22*abs(k)))
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-4,4),p+Vector2(4,4),p-Vector2(0,5)]),Color("794539"))
 		draw_circle(_project(Vector2(14*k,391)),2.4,Color("915339"))
-	if not rolling and mode!="done":
-		for k in 20:
-			var point:=bodies[0]+Vector2.UP.rotated(heading)*(25+k*15)
-			draw_circle(_project(point),1.9,Color("182f57") if absf(point.x)<HALF else PINK)
+	if not rolling and mode!="done":_guideline()
 	if rolling:
 		for k in _motion.size():
 			draw_circle(_project(_motion[k]),4+k*0.3,Color(0.95,0.83,1,k*0.028))
@@ -435,30 +582,133 @@ func _table()->void:
 		for x in [51,589]: draw_circle(Vector2(x,91+i*46),1.7,CREAM)
 	for x in [165,320,475]:
 		draw_circle(Vector2(x,182),2.5,Color("bcdec5a0"))
-	if not rolling and mode!="done":
-		var n:=Vector2.from_angle(heading)
-		var white:=bodies[0]
-		var rack:=CLOTH.grow(-BALL)
-		for i in range(1,46):
-			var a:=white+n*(12+i*7)
-			if not rack.has_point(a): break
-			if a.distance_to(bodies[1])<BALL*2 or a.distance_to(bodies[2])<BALL*2:
-				draw_circle(a,BALL,Color("ffffffcc"),false,1.5)
-				break
-			draw_circle(a,1.5,Color("ecfcd5b2"))
-		var tip:=white-n*(14+power*5)
-		var end:=tip
-		for j in 27:
-			var test:=tip-n*j*4
-			if not CLOTH.grow(14).has_point(test): break
-			end=test
-		draw_line(end,tip,Color("452719"),6)
-		draw_line(end,tip,Color("f4cf87"),4)
-		draw_line(end,end.lerp(tip,0.4),Color("bb593d"),5)
-		draw_line(tip-n*5,tip,Color("d3edfd"),4)
+	if not rolling and mode!="done":_line_of_play()
 	if rolling:
 		for k in _motion.size():
 			draw_circle(_motion[k],4,Color(1,1,1,k*0.028))
 	for i in 3:
 		if _contacts.has(i): draw_circle(bodies[i],13,GOLD,false,1.7)
 		_orb(bodies[i],BALL,Color(["fff4e2","de3c31","ffbd2f"][i]))
+
+func _guideline()->void:
+	# Same coordinates as the moving ball. The animated ticks flow towards
+	# the pins rather than describing a second, independent aiming system.
+	var points_:=PackedVector2Array()
+	for i in 33:
+		var s:=0.08+0.92*i/32.0
+		var point:=_lane_point(s)
+		points_.append(_project(point))
+		if absf(point.x)>HALF:break
+	if points_.size()>1:
+		draw_polyline(points_,Color("20345e97"),4,true)
+		for i in range(0,points_.size(),2):
+			draw_circle(points_[i],1.65,MINT if dragging else Color("ffe9aa"))
+		var last:=points_[-1]
+		draw_circle(last,7,MINT if points_.size()==33 else PINK,false,1.8)
+		draw_circle(last,3,Color("20283c"))
+		if not dragging:
+			var phase:=fposmod(elapsed*0.66,1)
+			var center:=points_[roundi(phase*(points_.size()-1))]
+			draw_circle(center,4,Color("664fa0"))
+			draw_circle(center,2,Color.WHITE)
+	var ball:=_project(bodies[0])
+	draw_arc(ball,25+sin(elapsed*4),-0.23,PI+0.23,24,MINT if dragging else GOLD,2.2,true)
+	if mode!="play":return
+	if dragging:
+		if _trace.size()>1:draw_polyline(_trace,Color("fff6c287"),3,true)
+		draw_circle(_hand,12,Color("1533579a"))
+		draw_circle(_hand,10,GOLD,false,1.8)
+		draw_circle(_hand,3,Color.WHITE)
+		var turn:="직선" if absf(spin)<0.1 else ("왼쪽 훅" if spin>0 else "오른쪽 훅")
+		_box(Rect2(525,247,86,26),Color("281944f0"))
+		_text(turn,527,265,82,13,MINT)
+	elif not rolling and _flash<=0.0:
+		_box(Rect2(229,282,182,20),Color("241a42f2"))
+		_text("공을 잡고 핀까지 밀기 ↑",231,297,178,12,GOLD)
+
+func _strike_effect()->void:
+	var t:=clampf(1.0-_celebrate/1.35,0.0,1.0)
+	var alpha:=clampf((1.0-t)*5,0,1)
+	var y:=152.0-13.0*sin(t*PI)
+	_box(Rect2(207,y-29,226,50),Color("241637",alpha*0.93),11)
+	for side in [-1,1]:
+		for i in 14:
+			var x:float=320.0+side*(75+sin(t*1.9)*(26+(i*47)%126))
+			var height:=y-23-(30+i%5*8)*sin(PI*(t+0.05))+t*t*(55+i%4*7)
+			var tint:Color=[MINT,GOLD,PINK,Color.WHITE][i%4]
+			draw_line(Vector2(x,height),Vector2(x+5.0*cos(t*8+i),height+4.0*sin(t*8+i)),Color(tint,alpha),2)
+	_text("스트라이크!",218,roundi(y+5),204,26,Color(GOLD,alpha))
+
+func _rail_ray(start:Vector2,dir:Vector2)->Vector2:
+	var limits:=CLOTH.grow(-BALL)
+	var distance:=999.0
+	if absf(dir.x)>0.0001:distance=minf(distance,((limits.end.x if dir.x>0 else limits.position.x)-start.x)/dir.x)
+	if absf(dir.y)>0.0001:distance=minf(distance,((limits.end.y if dir.y>0 else limits.position.y)-start.y)/dir.y)
+	return start+dir*maxf(0.0,distance)
+
+func _dots(a:Vector2,b:Vector2,tint:Color)->void:
+	var distance:=a.distance_to(b)
+	if distance<=3:return
+	var n:=maxi(1,ceili(distance/7.0))
+	for i in range(1,n):draw_circle(a.lerp(b,float(i)/n),1.35,tint)
+
+func _line_of_play()->void:
+	# Cast a ball-radius-aware ray against both targets, then optionally
+	# reflect once at the rail. Show just the first collision tangent.
+	var origin:=bodies[0]
+	var n:=Vector2.from_angle(heading)
+	var aim:=n
+	for bounce in 2:
+		var stop:=_rail_ray(origin,aim)
+		var distance:=origin.distance_to(stop)
+		var hit:=-1
+		for j in [1,2]:
+			var delta:=bodies[j]-origin
+			var along:=delta.dot(aim)
+			var side_sq:=delta.length_squared()-along*along
+			if along<=0 or side_sq>4*BALL*BALL:continue
+			var contact:=maxf(0.0,along-sqrt(4*BALL*BALL-side_sq))
+			if contact<distance:
+				hit=j
+				distance=contact
+		var near:=origin+aim*distance
+		_dots(origin,near,Color("fffae8cd") if bounce==0 else Color("9ceaf0cc"))
+		if hit>=0:
+			draw_circle(near,BALL,Color("d5fff442"))
+			draw_circle(near,BALL,MINT,false,1.4)
+			var normal:=near.direction_to(bodies[hit])
+			var after:=aim-normal*aim.dot(normal)*0.98
+			if after.length_squared()>0.01:
+				var dest:=_rail_ray(near,after.normalized())
+				_dots(near,near.move_toward(dest,80.0),GOLD)
+			draw_arc(bodies[hit],BALL+3,-PI,PI,22,Color("fff3a768"),1.4)
+			break
+		if bounce==1:break
+		draw_circle(near,3.2,MINT)
+		var r:=CLOTH.grow(-BALL)
+		# Match the slightly inelastic cushions used in the simulation.
+		if absf(near.x-r.position.x)<0.01 or absf(near.x-r.end.x)<0.01:aim.x*=-0.90
+		if absf(near.y-r.position.y)<0.01 or absf(near.y-r.end.y)<0.01:aim.y*=-0.90
+		aim=aim.normalized()
+		origin=near
+	var white:=bodies[0]
+	var edge:=_rail_ray(white,-n)
+	var pull:=power*50.0 if dragging else 0.0
+	var tip:=white-n*(13+pull)
+	var end:=tip-n*clampf(white.distance_to(edge)+20.0-pull,22,121)
+	# The butt may leave the cloth when the ball is tight to a cushion.
+	var buffer:=Rect2(19,73,602,226)
+	if buffer.has_point(tip):
+		while not buffer.has_point(end) and tip.distance_to(end)>1:end=end.move_toward(tip,2)
+		draw_line(end+Vector2(0,3),tip+Vector2(0,3),Color("16253151"),6)
+		draw_line(end,tip,Color("452719"),6)
+		draw_line(end,tip,Color("f4cf87"),4)
+		draw_line(end,end.lerp(tip,0.4),Color("bb593d"),5)
+		draw_line(tip-n*5,tip,Color("d3edfd"),4)
+	if dragging:
+		if _hold_aim:
+			draw_circle(_origin,6,Color("f9eaa9b4"),false,1)
+			draw_line(_origin,_hand,Color("f9eaa971"),2)
+		draw_circle(_hand,8,Color("f6d586"),false,1.7)
+		draw_circle(_hand,2,Color.WHITE)
+		draw_arc(white,15,-PI/2,-PI/2+TAU*maxf(0.02,power),32,GOLD,2.0,true)
