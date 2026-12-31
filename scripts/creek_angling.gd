@@ -99,7 +99,7 @@ func open_cast(farm,location:String="산골 계곡")->void:
 	_weather=farm.weather_name()
 	support=clampi(int(farm.guardians.fishing_chance()),0,30) if farm.get("guardians")!=null else 0
 	wait_time=1.6+float(posmod(farm.day*17+farm.fishing.remaining(farm.day)*7,16))*0.1
-	hook_time=1.25+support*0.027
+	hook_time=1.25+support*0.027+0.1*float(farm.career.bonus("water"))
 	stage=Stage.READY
 	active=true
 	paused=false

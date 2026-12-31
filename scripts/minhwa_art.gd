@@ -4,7 +4,7 @@ extends RefCounted
 ## transparent sprite is anchored by its visible feet rather than sheet padding.
 const FOUR := ["season_places","housing","ranch_front","homesteads","ranch_extensions","porch","porch_objects"]
 const TWELVE := ["dining_street","trade_sites"]
-const SHEETS := ["dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
+const SHEETS := ["civic","dining_street","trade_sites","village_life","bapsang","implements","supplies","market_life","snow_friends","outings","courtyard","season_places","homesteads","ranch_extensions","porch","porch_objects","characters","animals","world_objects","crops","terrain","fishing","mounts","fishes","spirits","mine_props","cavern","housing","ranch_cow","ranch_coop","ranch_grazing","ranch_front","neighbors","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 const BACKDROPS := ["fishing","cavern","ranch_cow","ranch_coop","ranch_grazing","pond","reservoir","grazing_summer","grazing_autumn","grazing_winter"]
 # Presentation-only pixel sampling. Source artwork is retained intact for
 # book illustrations and future high-resolution rendering. Each gameplay
@@ -12,7 +12,7 @@ const BACKDROPS := ["fishing","cavern","ranch_cow","ranch_coop","ranch_grazing",
 # then sampled with nearest filtering to make the painted silhouettes
 # slightly more blocky without affecting HUD type or movement.
 const WORLD_SCALE := {
-	"dining_street":0.44,"trade_sites":0.44,
+	"civic":0.32,"dining_street":0.44,"trade_sites":0.44,
 	"village_life":0.42,"bapsang":0.45,"implements":0.29,"supplies":0.28,"market_life":0.37,
 	"snow_friends":0.34,"outings":0.36,"courtyard":0.38,"season_places":0.78,
 	"homesteads":0.38,"ranch_extensions":0.34,"porch":0.82,"porch_objects":0.25,
@@ -84,8 +84,8 @@ static func source_box(sheet: String,index: int) -> Rect2:
 	_manifest()
 	var tex := texture(sheet)
 	if tex == null: return Rect2()
-	var cols := 2 if sheet in FOUR else 4
-	var rows := 3 if sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes"] else 4
+	var cols := 3 if sheet=="civic" else 2 if sheet in FOUR else 4
+	var rows := 2 if sheet=="civic" else 3 if sheet in TWELVE else 2 if sheet in FOUR or sheet in ["terrain","mounts","fishes"] else 4
 	if index < 0 or index >= rows*cols: return Rect2()
 	if _boxes.has(sheet) and index < _boxes[sheet].size():
 		var v: Array = _boxes[sheet][index]

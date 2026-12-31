@@ -72,6 +72,8 @@ func run() -> void:
 	world._physics_process(1.0)
 	key(KEY_E,false)
 	check(before != farm.snapshot() and view.visible and farm.minute_of_day == int(before.minute_of_day) + 1 and farm.vitals.snapshot() == before.vitals, "mine advances clock but blocks farm input")
+	# Pack enough trail food for the expanded mining route.
+	farm.add_item("rice_ball",12)
 	for floor_id in range(3):
 		check(farm.mine.floor_index == floor_id, "correct floor")
 		for marker in ["C","I","Q"]:

@@ -1,12 +1,16 @@
 extends RefCounted
 ## Authoritative coordinates are the ground contacts. Draw positions, visitors,
 ## interaction reach and map markers all use these same anchors.
+const PUBLIC := [2,0,12,8,3,13]
+const OFFICES := ["면사무소","우체국","농협","소방서","경찰서","솔내병원"]
 const DINERS := [Vector2(710,122),Vector2(897,78),Vector2(957,314),Vector2(1194,135),Vector2(1359,88)]
 const SITES := [Vector2(204,-20),Vector2(469,382),Vector2(-413,109),Vector2(-634,-44),Vector2(-165,61),Vector2(-287,397)]
 const OLD := Rect2(24,53,592,246)
 const TOWN := Rect2(24,-205,1440,816)
 const ESTATE := Rect2(-752,-205,1368,816)
 const BRIDGES := [-75,180,445]
+const COUNTER := Vector2(108,7)
+const BEDS := [Rect2(-449,300,24,82),Rect2(-477,300,24,82),Rect2(-505,300,24,82),Rect2(-533,300,24,82)]
 const VILLAS := [
 	[9,109,-96,114,80],[8,261,-140,89,65],[5,444,-101,116,97],
 	[7,602,-120,98,78],[9,798,-147,104,76],[11,964,-112,79,58],
@@ -29,6 +33,7 @@ static func blocked(id:String,p:Vector2)->bool:
 	if id!="village" and id!="westfield": return false
 	var town:=id=="village"
 	if town and absf(p.x-river(p.y))<36 and not bridge(p.y): return true
+	if not town and Rect2(SITES[4]+COUNTER-Vector2(31,17),Vector2(62,21)).has_point(p): return true
 	var anchors:Array=DINERS if town else SITES
 	for i in range(anchors.size()):
 		var foot:Vector2=anchors[i]
@@ -40,6 +45,7 @@ static func blocked(id:String,p:Vector2)->bool:
 const Art=preload("res://scripts/minhwa_art.gd")
 const Food=preload("res://scripts/eateries.gd")
 const Air=preload("res://scripts/town_atmosphere.gd")
+const ShopView=preload("res://scripts/shop_view.gd")
 const TOWN_ROADS:=[
 	[41,20,180,143,163,277,175,377,192,515,170,631,186,720,169,827,191,924,161,1003,180,1106,180,1199,171,1291,193,1394,168,1470,180],
 	[23,92,170,111,133,133,41,187,-60,327,-61,439,-80,552,-44,647,-67,807,-85,920,-68,1010,-75,1110,-75,1223,-56,1350,-94,1433,-49],
@@ -91,6 +97,10 @@ var _current:=Rect2()
 var _season:=""
 var _minute:=0
 var _distance:=0.0
+
+static func public_foot(i:int)->Vector2:
+	var villa:Array=VILLAS[PUBLIC[i]]
+	return Vector2(villa[1],villa[2])
 
 static func entrance(point:Vector2)->Vector2:
 	return point+Vector2(0,19)
@@ -189,10 +199,86 @@ func _draw_building(c,p:Vector2,sheet:String,n:int,w:float,h:float,lit:bool=true
 		for j in range(4):
 			c.draw_rect(Rect2(p.x-0.35*w+j*w*0.19,p.y-1,10+j*2,2),Color("#f4f7ee"))
 
+# Display the actual consignment outside the shop. The frontage stays in
+# place after the sale, so changing the roster never puts a fence underfoot.
+func _counter(c,feet:Vector2,row:Dictionary)->void:
+	var p:=feet+COUNTER
+	c._ellipse_shadow(p,75,12)
+	for side in [-1,1]:
+		c._box(Rect2(p+Vector2(side*29-2,-55),Vector2(4,55)),"#ac7543","#613b25")
+	c._box(Rect2(p+Vector2(-31,-28),Vector2(62,24)),"#754123","#533426")
+	for i in 3:
+		c._r(Rect2(p+Vector2(-30,-25+8*i),Vector2(60,2)),"#cc8f52")
+	c._box(Rect2(p+Vector2(-34,-15),Vector2(68,13)),"#82472f","#5c3e28")
+	c._r(Rect2(p+Vector2(-32,-14),Vector2(64,2)),"#ffcf8b")
+	for i in 7:
+		var x:=i*10-35
+		c._r(Rect2(p+Vector2(x,-54),Vector2(10,11)),"#d4613a" if i%2==0 else "#fff4d4")
+		c._r(Rect2(p+Vector2(x,-43),Vector2(10,4)),"#ad412e" if i%2==0 else "#efc581")
+		c._r(Rect2(p+Vector2(x+1,-39),Vector2(8,1)),"#793d29")
+	c._r(Rect2(p+Vector2(-35,-55),Vector2(70,2)),"#6f3b26")
+	var shop=c._farm.coop.shop
+	if row.processing and not shop.basket.is_empty():
+		var ids:Array=shop.basket.keys()
+		var n:int=ids.size()
+		for i in n:
+			var x:=p.x+(i%3-mini(n-1,2)*0.5)*19
+			var y:=p.y-7-(14 if n>3 and i<3 else 0)
+			ShopView.goods_icon(c,ids[i],Rect2(x-9,y-16,18,16))
+		c._r(Rect2(p+Vector2(-29,-7),Vector2(58,3)),"#e29e58")
+	elif row.ready:
+		c._box(Rect2(p+Vector2(-27,-28),Vector2(54,18)),"#205441","#f7d588")
+		c._t("판매 완료",p+Vector2(-27,-15),54,10,Color("#fff4d2"),HORIZONTAL_ALIGNMENT_CENTER)
+		var r:=2.0+sin(c._clock*4.0)
+		for direction in [Vector2.RIGHT,Vector2.DOWN]:
+			var center:=p+Vector2(31,-29)
+			c.draw_line(center-direction*r,center+direction*r,Color("#ffec90"),1.5)
+	elif row.stage>0 and shop.staff.is_empty():
+		c._box(Rect2(p+Vector2(-23,-29),Vector2(46,18)),"#fff0c8","#6e3c26")
+		c._t("구인",p+Vector2(-23,-16),46,11,Color("#894022"),HORIZONTAL_ALIGNMENT_CENTER)
+	else:
+		Art.sprite(c,"market_life",3 if row.processing or row.stage==0 else 1,Rect2(p+Vector2(-18,-30),Vector2(36,22)))
+
+# Keep these beds walkable like the other fields. The label belongs to
+# the office. The plot itself shows planting, ripeness and mechanisation.
+func _beds(c)->void:
+	if not _current.intersects(Rect2(-560,250,148,146)): return
+	var field=c._farm.coop.field
+	var planted:bool=field.planted()
+	var ripe:bool=planted and field.ready(c._farm)
+	var size:int=field.size_tier if planted else field.level(c._farm)
+	var art:int=ShopView.Book.CROP_ART.find(field.crop) if ripe else (15 if c._farm.day-field.start>=4 else 14)
+	for i in [0,1,2,4][size]:
+		var b:Rect2=BEDS[i]
+		c._box(b.grow(2),"#a37847","#655032")
+		Art.tile(c,2,b,Color("#fff2cc"),90.0)
+		for col in 2:
+			var x:=b.position.x+6+col*12
+			c._r(Rect2(x-5,b.position.y+1,10,b.size.y-2),"#60382088")
+			c._r(Rect2(x-5,b.position.y+1,2,b.size.y-2),"#e8b774")
+			if not planted: continue
+			for n in 6:
+				var y:=b.position.y+12+n*13
+				var span:=17 if ripe else 12
+				Art.sprite(c,"crops",art,Rect2(x-span*0.5,y-span,span,span))
+				if ripe and n==1 and col==0:
+					c.draw_circle(Vector2(x+7,y-15),1.5+sin(c._clock*4+i),Color("#fff6a5"))
+		if size>=2:
+			c._r(Rect2(b.position+Vector2(-2,-2),Vector2(b.size.x+5,3)),"#477375")
+			Art.sprite(c,"market_life",14,Rect2(b.position+Vector2(1,-14),Vector2(22,18)))
+	if size>=2:
+		Art.sprite(c,"market_life",12,Rect2(-474,254,46,32))
+	if size>=3:
+		Art.sprite(c,"market_life",15,Rect2(-537,253,61,35))
+
 func _dress(c,town:bool,rows:Array) -> void:
 	for a in (VILLAS if town else FARMS):
 		var p:=Vector2(a[1],a[2])
 		if not _current.grow(102).has_point(p):continue
+		var office:=PUBLIC.find(VILLAS.find(a)) if town else -1
+		if office>=0:
+			_draw_building(c,p,"civic",office,a[3]+12,a[4]+12)
+			continue
 		var idx:int=a[0]
 		_draw_building(c,p,"dining_street",idx,a[3],a[4])
 		if idx in [8,9]:
@@ -205,7 +291,7 @@ func _dress(c,town:bool,rows:Array) -> void:
 				Air._smoke(c,p-Vector2(23,a[4]-8),c._clock,0.65,c._farm.weather_name()=="Wind")
 	for i in range(DINERS.size() if town else SITES.size()):
 		var p:Vector2=DINERS[i] if town else SITES[i]
-		if not _current.grow(110).has_point(p): continue
+		if not _current.grow(145 if not town and i==4 else 110).has_point(p): continue
 		if town:
 			var live:=Food.is_open(i,c._farm)
 			var h:int=[105,106,80,106,116][i]
@@ -216,7 +302,8 @@ func _dress(c,town:bool,rows:Array) -> void:
 		else:
 			var stage:int=rows[i].stage
 			_draw_building(c,p,"trade_sites",i if stage<2 else i+6,133+stage*6,102+stage*6)
-			if rows[i].processing:
+			if i==4: _counter(c,p,rows[i])
+			elif i!=5 and rows[i].processing:
 				Air._smoke(c,p-Vector2(27,96),c._clock,1.0,false)
 			if stage>0:
 				Art.sprite(c,"courtyard",6,Rect2(p.x+50,p.y-22,35,26))
@@ -283,6 +370,7 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 		if not town or absf(p.x-river(p.y))>45: _tree(c,p,59+j%4*8,j)
 		p.y=608+sin(j*3.4)*10
 		if (town and absf(p.x-river(p.y))>46) or (not town and absf(p.x-320)>47): _tree(c,p,58+j%5*4,j)
+	if not town and rows[5].stage>0 and c._farm.day>c._farm.DAYS_PER_YEAR: _beds(c)
 	_dress(c,town,rows)
 	if town:
 		for line in [[635,29,791,6],[792,6,954,-3],[1133,51,1252,34],[1285,8,1428,-10],[874,236,994,220]]:
@@ -296,6 +384,16 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 
 func lights(c,dark:float,rows:Array) -> void:
 	var town:bool=c.id=="village"
+	if town:
+		for idx in PUBLIC.size():
+			var feet:=public_foot(idx)
+			if not _current.grow(108).has_point(feet): continue
+			var near:bool=c._near(entrance(feet))
+			var building:Array=VILLAS[PUBLIC[idx]]
+			if dark>0.12 and idx>=3:
+				Air._lantern(c,feet+Vector2(-25,-21),dark,c._clock)
+				Air._lantern(c,feet+Vector2(25,-21),dark,c._clock)
+			c._tag(feet-Vector2(0,building[4]*0.75),OFFICES[idx],48,near)
 	for i in range(DINERS.size() if town else SITES.size()):
 		var p:Vector2=DINERS[i] if town else SITES[i]
 		if not _current.grow(95).has_point(p): continue
@@ -308,5 +406,14 @@ func lights(c,dark:float,rows:Array) -> void:
 		var near:bool=c._near(entrance(p))
 		var y:=p.y-65 if not town or i!=2 else p.y-48
 		if town and not lit: label+=" · 닫힘"
-		if not town and rows[i].ready: label+=" · 판매"
+		if not town and rows[i].stage>0:
+			if i==4:
+				if rows[i].ready: label+=" · 정산"
+				elif rows[i].processing: label+=" · 판매 중"
+				elif c._farm.coop.shop.staff.is_empty(): label+=" · 구인"
+				else: label+=" · %d명"%c._farm.coop.shop.staff.size()
+			elif i==5:
+				if c._farm.coop.field.ready(c._farm): label+=" · 수확"
+				elif c._farm.coop.field.planted(): label+=" · 자라는 중"
+			elif rows[i].ready: label+=" · 판매"
 		c._tag(Vector2(p.x,y),label,48,near)

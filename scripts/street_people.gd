@@ -48,8 +48,15 @@ const AFTER := [
 	["유가공소 진수","inspect","숙성 기록","치즈 숙성 날짜는 이 수첩에 하루도 안 빼놓고 적어요."],
 	["제재소 창호","inspect","나뭇결 살피기","저 판재 끝이 조금 휘었어. 따로 모아 두자."],
 	["구리 작업장 온유","repair","공구 손질","여기서 만든 동판으로 대문에 작은 문패 하나 달까 해요."],
-	["가게 점원 은실","stock","꾸러미 싣기","상자마다 오늘 담은 채소 이름을 손글씨로 적고 있어요."],
+	["지원자 은실","wave","일자리 문의","채소라면 자신 있어요. 가게에서 일손을 구하시나요?"],
 	["밭지기 영호","hoe","고랑 고르기","돌을 고르던 땅에 벌써 이렇게 이랑이 났네요."],
+]
+# The market changes hands, but the counter is staffed only after hiring.
+# Routes sit on separate strips of the apron so even three staff leave the door clear.
+const CLERKS := [
+	["채소 담당",Vector2(-53,26),Vector2(-72,65),"채소 고르기","지금 갓 들어온 채소예요. 싱싱할 때 드세요!","채소는 시든 잎부터 떼어 놓으면 한결 보기 좋아요."],
+	["산나물 담당",Vector2(55,23),Vector2(82,59),"산나물 다듬기","산에서 나는 것들은 향만 맡아 봐도 알아요.","나물은 데치는 법도 같이 알려 드리면 더 잘 팔려요."],
+	["축산물 담당",Vector2(-112,15),Vector2(-129,56),"축산물 포장","달걀은 깨지지 않게 짚을 깔고 담아 드려요.","우유는 볕을 피해서 여기 그늘에 둘게요."],
 ]
 const WALKERS := [
 	["풀잎 할머니","neighbors",15,Vector2(905,-75),Vector2(1210,-75),"산책","아침 물안개 걷히는 걸 보고 나면 하루가 시작된 것 같아."],
@@ -176,7 +183,9 @@ static func _worker(idx:int,minute:float,day:int,weather:String,season:String,ow
 	var p:=_person("helper_%d"%idx,next[0] if owned else w[0],"neighbors",w[1],minute,speed,minf(elapsed+0.5,left))
 	var step:=_round(p,w[3],w[4],elapsed,speed,11+posmod(day+idx*3,8),7+idx)
 	p.covered=step==0
-	if step==2:
+	if owned and idx==4:
+		_job(p,"walk" if step==2 else next[1],next[2],next[3])
+	elif step==2:
 		_job(p,"carry","작업 중","이것만 마저 옮겨 놓고 얘기해요.")
 	elif minute>=700+idx*6 and minute<750+idx*6:
 		_job(p,"warm" if season=="Winter" else "lunch","새참","오늘은 보리주먹밥에 무장아찌를 싸 왔어요.")
@@ -195,6 +204,42 @@ static func _worker(idx:int,minute:float,day:int,weather:String,season:String,ow
 	else:
 		_job(p,w[5],w[6],w[7])
 	return p
+
+static func _clerks(farm,minute:float,weather:String,season:String) -> Array:
+	var start:int=WORKERS[4][2]
+	var left:=float(Sun.sun_times(farm.day).y-36)-minute
+	if minute<start or left<=0: return []
+	var site:Dictionary=farm.coop.rows(farm)[4]
+	var staff:=[]
+	for idx in farm.coop.shop.staff:
+		var c:Array=CLERKS[idx]
+		var person:Dictionary=farm.coop.shop.PEOPLE[idx]
+		var speed:float=(21+idx)*PACES.get(weather,1.0)
+		var elapsed:=minute-start
+		var p:=_person("helper_4" if idx==0 else "clerk_%d"%idx,c[0]+" "+person.name,person.sheet,person.frame,minute,speed,minf(elapsed+0.5,left))
+		var counter:Vector2=Map.SITES[4]+c[1]
+		var step:=_round(p,counter,Map.SITES[4]+c[2],elapsed,speed,13+posmod(farm.day+idx,5),5+idx)
+		p.covered=step==0
+		var lunch:int=702+idx*24
+		if step==2:
+			_job(p,"carry" if site.processing else "walk","가게 앞 한 바퀴","저쪽 진열대까지 한번 보고 올게요.")
+		elif minute>=lunch and minute<lunch+20:
+			_job(p,"warm" if season=="Winter" else "lunch","새참","한 사람씩 번갈아 가며 새참을 먹어요.")
+		elif site.ready:
+			_job(p,"inspect","정산 기다리기","이번에 내놓은 건 다 팔렸어요. 안에서 정산해 주세요.")
+		elif site.processing:
+			if step==0: _job(p,"stock",c[3],c[4])
+			else: _job(p,"wave","손님 맞이",c[4])
+		elif left<20:
+			_job(p,"sweep","가게 앞 쓸기","오늘은 이만 정리하고 들어갈게요.")
+		elif weather=="Snow" and step==1:
+			_job(p,"shovel","눈 치우기","손님들 발이 미끄럽지 않게 눈을 치워 두려고요.")
+		elif weather=="Rain" and step==0:
+			_job(p,"shelter","비 피하기","비에 젖지 않게 바구니를 안으로 들여놨어요.")
+		else:
+			_job(p,"inspect" if step==0 else "sweep","진열 준비",c[5])
+		staff.append(p)
+	return staff
 
 static func _stroll(idx:int,minute:float,day:int,weather:String,season:String) -> Dictionary:
 	var row:Array=WALKERS[idx]
@@ -244,6 +289,9 @@ static func people(id:String,farm) -> Array:
 			if not walker.is_empty(): people_here.append(walker)
 	else:
 		for i in WORKERS.size():
+			if i==4 and farm.coop.stage(i)>0 and not farm.coop.shop.staff.is_empty():
+				people_here.append_array(_clerks(farm,now,weather,season))
+				continue
 			var worker:=_worker(i,now,farm.day,weather,season,farm.coop.stage(i)>0)
 			if not worker.is_empty(): people_here.append(worker)
 	return people_here

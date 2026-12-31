@@ -142,13 +142,13 @@ func test_professions() -> void:
 			check(is_equal_approx(s.crop_timers[4], GameState.GROW_SECONDS*0.85), "farm level 2 speeds new crop")
 		s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 		s.use_tool("sickle", 21)
-	check(s.progress.level("farm") == 3 and s.carrots == 60, "60 genuine harvests reach level 3")
+	check(s.progress.level("farm") == 3 and s.carrots == 92 and s.career.xp("farm")==121, "60 harvests, including 29 extra crops at rank 3 and 3 double bonuses at rank 4")
 	s.use_tool("seed", 21)
 	if s.crop_states[4] == GameState.CropState.PLANTED:
 		s.use_tool("water", 21)
 	s.tick(GameState.production_real_seconds(GameState.GROW_SECONDS))
 	s.use_tool("sickle", 21)
-	check(s.carrots == 62 and s.progress.xp("farm") == 61, "+1 farm yield after mastery")
+	check(s.carrots == 96 and s.progress.xp("farm") == 61 and s.career.bonus("farm")==2, "mastery adds one to base and two from long-term practice")
 	# Demonstrate mastery bonuses in all production sectors at level 3.
 	s.progress.record("ranch", 60)
 	s.progress.record("forest", 60)
@@ -187,6 +187,7 @@ func test_schema() -> void:
 		v5.erase(field)
 	v5.erase("crop_care")
 	v5.erase("life")
+	v5.erase("career")
 	v5.erase("kitchen")
 	v5.erase("fishing")
 	v5.schema_version = 5

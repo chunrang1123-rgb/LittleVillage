@@ -139,7 +139,7 @@ func _slot() -> String:
 func _helpful(id: String) -> bool:
 	var food: Dictionary = _foods[id]
 	var v := _farm.vitals
-	return (food.stamina>0 and v.stamina<v.MAX_STAMINA) or (food.health>0 and v.health<v.MAX_HEALTH) or (food.mana>0 and v.mana<v.MAX_MANA)
+	return (food.stamina>0 and v.stamina<v.max_stamina) or (food.health>0 and v.health<v.max_health) or (food.mana>0 and v.mana<v.max_mana)
 
 func _action(id: String) -> String:
 	if tab==2:

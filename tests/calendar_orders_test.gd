@@ -206,6 +206,7 @@ func test_schema() -> void:
 	bad.erase("mine")
 	bad.erase("crop_care")
 	bad.erase("life")
+	bad.erase("career")
 	bad.erase("kitchen")
 	bad.erase("fishing")
 	bad.schema_version = 3

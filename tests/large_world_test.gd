@@ -214,7 +214,23 @@ func work_and_buy()->void:
 	tap(KEY_SPACE)
 	tap(KEY_SPACE)
 	var before:=farm.coins
-	check(before==earned+offer.wage and farm.coop.rows(farm)[0].can_upgrade,"earned purchase from two shifts")
+	check(before==earned+offer.wage and not farm.coop.rows(farm)[0].can_upgrade,"two shifts no longer buy out a farm")
+	tap(KEY_U)
+	check(not area.estate.confirming,"no premature purchase confirmation")
+	tap(KEY_ESCAPE)
+	for i in 6:
+		farm.sleep_until_morning()
+		farm.coop.act(farm,0)
+	farm.day=112
+	farm.coins=20000
+	tap(KEY_E)
+	tap(KEY_U)
+	check(not area.estate.confirming,"even a rich apprentice waits until the next year")
+	tap(KEY_ESCAPE)
+	farm.sleep_until_morning()
+	before=farm.coins
+	tap(KEY_E)
+	check(farm.coop.rows(farm)[0].can_upgrade,"qualified at spring of second year")
 	tap(KEY_U)
 	check(area.estate.confirming and farm.coins==before,"U waits for confirmation")
 	tap(KEY_ENTER)
@@ -242,4 +258,4 @@ func save_and_load()->void:
 	tap(KEY_ESCAPE)
 	w.state.minute_of_day=119
 	w._physics_process(1.5)
-	check(not area.visible and not area.browsing() and w.state.day==3 and w.player==w.SLEEP,"02:00 closes district and returns home")
+	check(not area.visible and not area.browsing() and w.state.day==114 and w.player==w.SLEEP,"02:00 closes district and returns home")

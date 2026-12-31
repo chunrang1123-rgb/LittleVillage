@@ -650,9 +650,9 @@ func _vitals_card() -> void:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 14)
 	panel.add_child(columns)
-	_vital_bar(columns, "기력", _state.vitals.stamina, Vitals.MAX_STAMINA, JADE)
-	_vital_bar(columns, "체력", _state.vitals.health, Vitals.MAX_HEALTH, RED_CLAY)
-	_vital_bar(columns, "마나", _state.vitals.mana, Vitals.MAX_MANA, WATER_BLUE)
+	_vital_bar(columns, "기력", _state.vitals.stamina, _state.vitals.max_stamina, JADE)
+	_vital_bar(columns, "체력", _state.vitals.health, _state.vitals.max_health, RED_CLAY)
+	_vital_bar(columns, "마나", _state.vitals.mana, _state.vitals.max_mana, WATER_BLUE)
 
 func _vital_bar(parent: HBoxContainer, caption: String, current: int, maximum: int, color: Color) -> void:
 	var col := VBoxContainer.new()
@@ -751,7 +751,7 @@ func _inventory() -> void:
 	_inventory_group("계곡 어종", GameState.StreamFishing.FISH.keys())
 
 func _food_helpful(food: Dictionary) -> bool:
-	return (int(food.stamina) > 0 and _state.vitals.stamina < Vitals.MAX_STAMINA) or (int(food.health) > 0 and _state.vitals.health < Vitals.MAX_HEALTH) or (int(food.mana) > 0 and _state.vitals.mana < Vitals.MAX_MANA)
+	return (int(food.stamina) > 0 and _state.vitals.stamina < _state.vitals.max_stamina) or (int(food.health) > 0 and _state.vitals.health < _state.vitals.max_health) or (int(food.mana) > 0 and _state.vitals.mana < _state.vitals.max_mana)
 
 func _eat_food(id: String, generation: int) -> void:
 	# Reject an old detached button after a refresh, close or page switch.
@@ -912,6 +912,9 @@ func _help() -> void:
 	_row("I 가방  ·  Tab 분류 전환", "가방에서 씨앗과 먹거리를 고르고 수확 바구니에서 생산물을 살펴보세요. 도구함에서는 1~0으로 칸을 고른 뒤 Enter로 도구를 넣어요.")
 	_row("X 같은 밭일 한 번에 하기", "농기구 3단계부터 쓸 수 있어요. 밭 앞에서 누르면 같은 구역에서 갈 수 있는 땅을 갈거나 물이 필요한 곳에 물을 줘요. 다 익은 작물 앞에선 한꺼번에 수확해요.")
 	_section("산골 나들이")
+	_row("솔내마을 공공시설 · M → Tab","지도에서 1~6으로 고르고 Enter를 누른 뒤 노란 길을 따라가세요. 입구에서 E로 창구를 열어요. 우체국·소방서·경찰서를 고르면 빨간 핀이 담당자의 현재 위치를 알려 줘요.")
+	_row("집배원 수빈 · T로 소포 받기","오전 8시와 오후 2시에 우체국에서 배달을 시작해요. 놓친 소포는 우체국에서 찾을 수 있어요. 한 주에 한 번만 받아요.")
+	_row("솔내병원 · 밤에도 진료","기력이 3 이하인 채 잠들면 이튿날 몸살로 기력이 18 줄어요. 병원에서 상처와 몸살을 치료하거나 무리하지 않고 하루 쉬세요. 진료비가 모자라면 하루 한 번 무료로 치료받을 수 있어요.")
 	_row("솔내마을 중앙시장  ·  F 좌판", "오일장은 닷새마다 열려요. 장날에는 작물과 축산물, 표고버섯을 농장 판매소보다 20% 높은 값에 팔 수 있어요.")
 	_row("계곡 낚시", "물가에서 E로 시작해요. Space로 던지고 찌가 잠기면 다시 눌러 낚아채세요. 누르고 있으면 릴이 감기고 손을 떼면 장력이 줄어요. S 느리게 · 던지기 전 Esc 취소")
 	_row("황금 다람쥐", "가을에 맑거나 바람 부는 날 아침 6시부터 정오 전까지 북쪽 채집지에서 Q를 눌러 보세요. 다른 날 다시 찾아가면 조금씩 가까워집니다.")
