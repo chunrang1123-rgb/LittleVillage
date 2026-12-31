@@ -24,7 +24,7 @@ func stocked() -> Dictionary:
 	return inventory
 
 func test_catalog() -> void:
-	var valid_inputs := ["carrot","potato","corn","buckwheat","springbell","honeybean","ember_pumpkin","frostleaf","moonroot","milk","egg","goat_milk","duck_egg","silkie_egg","fish_dark_chub","fish_mountain_trout","fish_pale_chub"]
+	var valid_inputs := ["tomato","cucumber","pepper","lettuce","zucchini","carrot","potato","corn","buckwheat","springbell","honeybean","ember_pumpkin","frostleaf","moonroot","milk","egg","goat_milk","duck_egg","silkie_egg","fish_dark_chub","fish_mountain_trout","fish_pale_chub"]
 	for id in Kitchen.RECIPES:
 		var r: Dictionary = Kitchen.RECIPES[id]
 		check(not r.label.is_empty() and not r.tip.is_empty() and r.stamina > 0 and r.health >= 0 and r.mana >= 0, "dish data " + id)

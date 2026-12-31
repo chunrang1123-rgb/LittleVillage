@@ -21,6 +21,9 @@ func _run() -> void:
 	world.player = world.FISHING_SPOT
 	check(world._target() == 38 and not world._is_blocked(world.player), "fishing point reachable")
 	world._interact()
+	check(world.angling.visible, "fishing screen opens")
+	world.angling._finish(1,"success")
+	world.angling._deliver()
 	check(state.fishing.remaining(1) == 2 and state.fishing.discovered().size() == 1 and state.vitals.stamina == 94, "actual fishing interaction commits catch")
 	var fish_id: String = state.fishing.discovered()[0]
 	check(state.item_count(fish_id) == 1, "fish inventory")

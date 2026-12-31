@@ -55,6 +55,25 @@ func _run() -> void:
 	view.hide()
 	_check(not view.handle_key(KEY_1) and not view.handle_click(Vector2(90,270)), "hidden view consumes nothing")
 	view.show()
+	var original_area := view.bar_bounds().get_area()
+	view.set_compact(true)
+	var compact_area := view.bar_bounds()
+	_check(compact_area.get_area() < original_area * 0.55, "compact strip covers less than 55% of wide area")
+	_check(not compact_area.intersects(Rect2(450,300,180,52)), "compact strip leaves lower-right space free")
+	for index in range(Belt.SLOT_COUNT):
+		var slot := view._slot_rect(index)
+		_check(compact_area.encloses(slot), "compact slot fully inside strip")
+		_check(view.handle_click(slot.get_center()) and belt.selected_index == index, "compact slot click")
+		if index > 0:
+			_check(not view._slot_rect(index-1).intersects(slot), "compact adjacent hitboxes stay separate")
+	_check(not view.handle_click(Vector2(550,330)), "vitals area does not act as a slot")
+	_check(view.handle_click(view._set_bounds().get_center()) and belt.active_row == 1, "compact set button")
+	_check(view.handle_click(view._edit_bounds().get_center()) and view.editor_open, "compact edit button")
+	_check(view.bar_bounds().get_area() == original_area, "editor temporarily expands toolbar")
+	_check(view.handle_click(view._slot_rect(4).get_center()) and belt.selected_index == 4, "expanded editor selects slot")
+	_check(view.handle_click(view._palette_rect(Belt.TOOL_IDS.find("axe")).get_center()) and belt.selected_tool() == "axe", "compact editor assigns tool")
+	_check(view.handle_key(KEY_ESCAPE) and view.bar_bounds() == compact_area, "editor close restores compact toolbar")
+	await process_frame
 	view.handle_key(KEY_B)
 	# Let a rendered frame execute drawing, including the Korean text and icons.
 	await process_frame

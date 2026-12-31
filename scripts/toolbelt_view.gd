@@ -18,6 +18,11 @@ const SOIL := Color("#ac7752")
 const BAR := Rect2(10, 258, 620, 44)
 const SET_BUTTON := Rect2(15, 263, 55, 34)
 const EDIT_BUTTON := Rect2(566, 263, 59, 34)
+# The compact farm strip leaves the lower-right corner free for vital stats.
+# Wide sizing is retained in the cave and in modal layout editing.
+const COMPACT_BAR := Rect2(10, 320, 430, 32)
+const COMPACT_SET := Rect2(14, 323, 64, 26)
+const COMPACT_EDIT := Rect2(384, 323, 52, 26)
 const CLOSE_BUTTON := Rect2(533, 58, 78, 24)
 const SET_A := Rect2(29, 90, 104, 26)
 const SET_B := Rect2(139, 90, 104, 26)
@@ -25,6 +30,7 @@ var _belt
 var _font := SystemFont.new()
 var _layout_path := Belt.DEFAULT_PATH
 var editor_open := false
+var compact := false
 var _notice := ""
 
 func _ready() -> void:
@@ -37,6 +43,22 @@ func setup(belt, path: String = Belt.DEFAULT_PATH) -> void:
 	_belt = belt
 	_layout_path = path
 	refresh()
+
+func set_compact(enabled: bool) -> void:
+	compact = enabled
+	refresh()
+
+func _is_compact() -> bool:
+	return compact and not editor_open
+
+func bar_bounds() -> Rect2:
+	return COMPACT_BAR if _is_compact() else BAR
+
+func _set_bounds() -> Rect2:
+	return COMPACT_SET if _is_compact() else SET_BUTTON
+
+func _edit_bounds() -> Rect2:
+	return COMPACT_EDIT if _is_compact() else EDIT_BUTTON
 
 func refresh() -> void:
 	queue_redraw()
@@ -78,6 +100,8 @@ func handle_key(key: int) -> bool:
 	return editor_open
 
 func _slot_rect(index: int) -> Rect2:
+	if _is_compact():
+		return Rect2(81 + index * 30, 323, 28, 26)
 	return Rect2(75 + index * 49, 262, 46, 36)
 
 func _palette_rect(index: int) -> Rect2:
@@ -102,12 +126,12 @@ func handle_click(pos: Vector2) -> bool:
 				_notice = ("배치 완료: " + Belt.name_for(id)) if _belt.save_layout(_layout_path) else "배치했지만 설정을 저장하지 못했어요."
 				refresh()
 				return true
-	if SET_BUTTON.has_point(pos):
+	if _set_bounds().has_point(pos):
 		_belt.swap()
 		_notice = ""
 		refresh()
 		return true
-	if EDIT_BUTTON.has_point(pos):
+	if _edit_bounds().has_point(pos):
 		editor_open = not editor_open
 		_notice = ""
 		refresh()
@@ -118,7 +142,7 @@ func handle_click(pos: Vector2) -> bool:
 			_notice = ""
 			refresh()
 			return true
-	return editor_open or BAR.has_point(pos)
+	return editor_open or bar_bounds().has_point(pos)
 
 func _text(value: String, at: Vector2, width: float, size_px: int, tint: Color = TEXT, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	draw_string(_font, at, value, align, width, size_px, tint)
@@ -235,11 +259,36 @@ func _draw_editor() -> void:
 		_text(Belt.name_for(id), bounds.position + Vector2(0,34), bounds.size.x, 11, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(_notice if not _notice.is_empty() else "배치 변경은 자동으로 저장됩니다.", Vector2(29, 242), 575, 11, GOLD)
 
+func _draw_compact() -> void:
+	# A small, solid shadow makes the strip readable against changing seasons.
+	var shadow := Rect2(COMPACT_BAR.position + Vector2(1, 3), COMPACT_BAR.size)
+	draw_rect(shadow, Color(0.06, 0.12, 0.08, 0.55))
+	_box(COMPACT_BAR, Color("#192e25f8"), LINE)
+	_box(COMPACT_SET, FILL, LINE)
+	var active := "A" if _belt.active_row == 0 else "B"
+	_text("%s · Tab" % active, COMPACT_SET.position + Vector2(0,10), COMPACT_SET.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Belt.name_for(_belt.selected_tool()), COMPACT_SET.position + Vector2(0,22), COMPACT_SET.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var slots: Array = _belt.row_slots(_belt.active_row)
+	for i in range(Belt.SLOT_COUNT):
+		var bounds := _slot_rect(i)
+		var selected: bool = i == _belt.selected_index
+		_box(bounds, FILL if selected else SLOT, GOLD if selected else LINE)
+		if selected:
+			draw_rect(Rect2(bounds.position + Vector2(1,1), Vector2(bounds.size.x - 2,2)), GOLD)
+		_text(str((i + 1) % 10), bounds.position + Vector2(3,10), 12, 9, GOLD if selected else FAINT)
+		_icon(slots[i], bounds.position + Vector2(4,10))
+	_box(COMPACT_EDIT, SLOT, LINE)
+	_text("도구 배치", COMPACT_EDIT.position + Vector2(0,11), COMPACT_EDIT.size.x, 10, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("B", COMPACT_EDIT.position + Vector2(0,22), COMPACT_EDIT.size.x, 9, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+
 func _draw() -> void:
 	if _belt == null:
 		return
 	if editor_open:
 		_draw_editor()
+	elif compact:
+		_draw_compact()
+		return
 	_box(BAR, INK, LINE)
 	_box(SET_BUTTON, SLOT, LINE)
 	_text("세트 %s" % ("A" if _belt.active_row == 0 else "B"), Vector2(15, 277), 55, 10, GOLD, HORIZONTAL_ALIGNMENT_CENTER)

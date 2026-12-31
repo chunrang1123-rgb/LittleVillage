@@ -103,6 +103,29 @@ static func load_game(state, path: String = DEFAULT_PATH) -> Dictionary:
 				return recovered
 	return _failure("No valid save was found.")
 
+# The previous standalone Windows demo deliberately used its own directory.
+# Read only these known filenames. Never write, rotate or move a prior demo.
+static func previous_demo_path() -> String:
+	return OS.get_user_data_dir().get_base_dir().path_join("LittleVillage_Test_007").path_join(DEFAULT_PATH.get_file())
+
+static func previous_demo_available() -> bool:
+	for suffix in ["", ".rollback", ".bak"]:
+		if FileAccess.file_exists(previous_demo_path()+suffix):
+			return true
+	return false
+
+static func load_previous_demo(state) -> Dictionary:
+	if not state is GameState:
+		return _failure("농장 상태를 읽을 수 없습니다.")
+	for suffix in ["", ".rollback", ".bak"]:
+		var file: String = previous_demo_path()+suffix
+		if FileAccess.file_exists(file):
+			var result := _restore_file(state,file)
+			if result.ok:
+				result.recovered = not suffix.is_empty()
+				return result
+	return _failure("v0.0.7 저장 파일을 확인해 주세요.")
+
 static func _restore_file(state, path: String) -> Dictionary:
 	var parsed := _read_envelope(path)
 	if not parsed.ok:

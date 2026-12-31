@@ -124,7 +124,7 @@ func ore_yield(farm) -> int:
 
 func attack_power(farm) -> int:
 	var level: int = farm.progress.level("explore")
-	return BASE_DAMAGE + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0)
+	return BASE_DAMAGE + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
 
 func end() -> void:
 	_reset_battle()
@@ -247,6 +247,11 @@ func battle(farm, action: String) -> void:
 				_reset_battle()
 				farm.progress.record("explore", 2)
 				message = "%s 격파! 무지개 결정 1개 · 탐험 숙련도 +2" % enemy_name()
+				var pet = farm.get("guardians")
+				if pet != null:
+					var note: String = pet.record("baekho",farm.day)
+					if not note.is_empty():
+						message += " · "+note
 				return
 			if skill:
 				farm.vitals.spend(0, SKILL_MANA)

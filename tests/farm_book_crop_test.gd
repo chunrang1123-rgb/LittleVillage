@@ -26,6 +26,10 @@ func _run() -> void:
 	check(book.get("_tab_buttons").size() == 9, "nine tabs")
 	_check_tab_geometry(book)
 	_check_width(book)
+	var tomato := _card(content, "방울토마토")
+	check(_contains(tomato, "제철 봄·여름") and _contains(tomato, "첫 수확 4일 · 이후 3일마다 · 최대 3회"), "repeat crop seasons and harvest cycle")
+	check(_contains(tomato, "310원") and _contains(tomato, "420원/개") and _contains(tomato, "방울토마토달걀볶음"), "seed price, produce price and related dish")
+	check(_contains(_card(content, "애호박"), "애호박국수") and _contains(_card(content, "상추"), "최대 4회"), "seasonal noodles and finite lettuce yield")
 	var spring_card := _card(content, "냉이")
 	check(spring_card != null, "spring crop card shown")
 	check(_button(content, "구매") == null, "remote catalog cannot purchase")
@@ -180,6 +184,41 @@ func _run() -> void:
 	await process_frame
 	_check_width(book)
 	check(_contains(content, "이번 계절 주문 · 여름"), "seasonal orders rotate on new season")
+
+	var garden := State.new()
+	garden.day = 29
+	garden.buy_seeds("zucchini",1)
+	garden.select_crop("zucchini")
+	garden.use_tool("seed",0)
+	garden.use_tool("water",0)
+	for i in range(3):
+		garden.sleep_until_morning()
+	book.open_book(garden, 0)
+	await process_frame
+	await process_frame
+	_check_width(book)
+	check(_contains(content,"애호박 · 수확 1/3회차") and _contains(content,"기본 2일 뒤"), "ripe crop previews next cycle")
+	garden.perform_action(0)
+	book.refresh()
+	check(_contains(content,"애호박 · 수확 2/3회차"), "new crop cycle reflected in overview")
+	garden.add_item("buckwheat",1)
+	book.set_kitchen_allowed(true)
+	book.open_book(garden, 8)
+	await process_frame
+	await process_frame
+	_check_width(book)
+	var noodles := _card(content,"애호박국수")
+	var cook := _button(noodles,"요리하기")
+	check(cook != null and _contains(noodles,"메밀 1/1"),"summer noodles show actual ingredients")
+	if cook:
+		cook.pressed.emit()
+		check(garden.item_count("cook_zucchini_noodles") == 1 and _contains(content,"요리 발견 기록  1 / 28"),"cook and discover seasonal recipe")
+	check(_contains(content,"S 느리게") and _contains(content,"맑음·눈"),"fishing keys and habitats")
+	book.open_book(garden, 4)
+	await process_frame
+	await process_frame
+	_check_width(book)
+	check(_contains(content,"G 지도") and _contains(content,"북쪽 채집지에서 Q") and _contains(content,"아침 자동 저장") and _contains(content,"Esc 취소"),"map, squirrel, auto-save and fishing hints")
 
 	if failures == 0:
 		print("FARM BOOK CROP TEST PASS: nine tabs, guarded catalog/purchase/sale and food transactions, Korean crop labels, poultry groups and sales, vitals, seasonal orders, mastery and layout.")

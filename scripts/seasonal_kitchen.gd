@@ -1,7 +1,7 @@
 extends RefCounted
 ## Seasonal recipe catalog and notification ledger. Owns no inventory; the farm
-## checks and commits its linked exchange atomically. All inputs use real
-## v0.1.1 farm product IDs, not speculative future ingredients. Fish inputs are the real stream-fishing IDs.
+## checks and commits its linked exchange atomically. Ingredients reference
+## products available from the plots, animals and fishing spot.
 
 const DAYS_PER_SEASON := 28
 const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
@@ -14,6 +14,11 @@ const ALL_SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
 # Recovery values and ingredient counts are abstract gameplay balance, not real
 # recipes or health guidance. The dish key is also its resulting inventory ID.
 const RECIPES := {
+	"cook_tomato_egg": {"label":"방울토마토달걀볶음","needs":{"tomato":1,"egg":1},"seasons":["Spring","Summer"],"stamina":36,"health":13,"mana":7,"tip":"작은 토마토를 반으로 갈라 달걀과 볶아 봐. 새콤한 즙이 배어들어."},
+	"cook_cucumber_soup": {"label":"오이냉국","needs":{"cucumber":1},"seasons":["Summer"],"stamina":29,"health":5,"mana":11,"tip":"오이를 가늘게 채 썰어 시원한 냉국 한 사발 말아 볼까?"},
+	"cook_pepper_pancake": {"label":"풋고추전","needs":{"pepper":1,"egg":1},"seasons":["Summer","Autumn"],"stamina":40,"health":12,"mana":6,"tip":"풋고추에 달걀옷을 입혀 보렴. 전 부치는 냄새에 이웃들도 찾아오겠네."},
+	"cook_lettuce_salad": {"label":"상추겉절이","needs":{"lettuce":1},"seasons":["Spring","Autumn"],"stamina":23,"health":4,"mana":5,"tip":"여린 상추는 살살 버무려야 아삭아삭해. 오늘은 겉절이 어때?"},
+	"cook_zucchini_noodles": {"label":"애호박국수","needs":{"zucchini":1,"buckwheat":1},"seasons":["Summer"],"stamina":51,"health":9,"mana":14,"tip":"애호박을 볶아 메밀국수 위에 넉넉히 얹어 봐. 여름 별미란다."},
 	"cook_naengi_egg_soup": {"label":"냉이달걀국","needs":{"springbell":1,"egg":1},"seasons":["Spring"],"stamina":35,"health":8,"mana":8,"tip":"냉이가 돋는 봄이네. 따끈한 냉이달걀국 한 그릇 어때?"},
 	"cook_potato_pancake": {"label":"감자전","needs":{"potato":1,"egg":1},"seasons":["Spring","Summer"],"stamina":38,"health":7,"mana":2,"tip":"햇감자로 노릇노릇 지져 먹는 감자전이 맛있단다."},
 	"cook_deodeok_egg": {"label":"더덕달걀전","needs":{"moonroot":1,"egg":1},"seasons":["Spring","Autumn"],"stamina":32,"health":9,"mana":18,"tip":"산더덕을 채집했다면 더덕달걀전을 만들어 보렴."},

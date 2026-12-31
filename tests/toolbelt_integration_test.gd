@@ -33,6 +33,29 @@ func _run() -> void:
 	world.player = world.PLOTS[0]
 	world.camera.position = world.player
 	await process_frame
+	check(world.toolbelt_view.compact, "farm uses compact belt")
+	var status_area := Rect2(450, 300, 180, 52)
+	check(not world.toolbelt_view.bar_bounds().intersects(status_area), "farm toolbar does not cover vitals")
+	check(world.hud_vital_bars.size() == 3 and world.hud_vital_labels.size() == 3, "three visible vital pools")
+	for i in range(world.hud_vital_bars.size()):
+		var vital: ProgressBar = world.hud_vital_bars[i]
+		var caption: Label = world.hud_vital_labels[i]
+		check(status_area.encloses(vital.get_rect()), "vital bar %d in lower-right panel" % i)
+		check(status_area.encloses(caption.get_rect()), "vital label %d in lower-right panel" % i)
+		check(vital.max_value == [100.0,30.0,40.0][i], "vital %d scale unchanged" % i)
+		if i > 0:
+			check(vital.position.y > world.hud_vital_bars[i-1].position.y, "vital pools stacked vertically")
+	for index in range(world.toolbelt.SLOT_COUNT):
+		click(world, world.toolbelt_view._slot_rect(index).get_center())
+		check(world.toolbelt.selected_index == index, "farm slot click selects %d" % index)
+	click(world, world.toolbelt_view._set_bounds().get_center())
+	check(world.toolbelt.active_row == 1, "compact Tab button switches set")
+	click(world, world.toolbelt_view._set_bounds().get_center())
+	check(world.toolbelt.active_row == 0, "compact Tab button switches back")
+	click(world, world.toolbelt_view._edit_bounds().get_center())
+	check(world.toolbelt_view.editor_open, "compact B button opens editor")
+	key(world, KEY_ESCAPE)
+	check(not world.toolbelt_view.editor_open, "compact editor closes")
 	key(world, KEY_2)
 	check(world.toolbelt.selected_tool() == "seed", "2 selects seed")
 	key(world, KEY_R)
@@ -54,7 +77,7 @@ func _run() -> void:
 	key(world, KEY_E)
 	key(world, KEY_R)
 	check(world.state.snapshot() == before, "editor blocks underlying actions")
-	click(world, Vector2(75 + 4 * 49 + 10, 280))
+	click(world, world.toolbelt_view._slot_rect(4).get_center())
 	click(world, world.toolbelt_view._palette_rect(world.toolbelt.TOOL_IDS.find("axe")).get_center())
 	check(world.toolbelt.row_slots(0)[4] == "axe", "click palette reassigns selected slot")
 	check(FileAccess.file_exists(path), "layout persisted independently")
@@ -75,7 +98,14 @@ func _run() -> void:
 	key(world, KEY_E)
 	check(world.state.snapshot() == before, "title blocks work")
 	world._start_from_title(false)
-	check(world.book.visible and not world.title_screen.visible, "new start opens orientation")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	if not world.book.visible:
+		root.push_input(enter, true)
+	check(world.state.guardians.pet_count() == 1, "first-game guardian selected")
+	check(world.book.visible and not world.title_screen.visible, "new start opens orientation after guardian")
 	world._close_book()
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

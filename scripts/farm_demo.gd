@@ -9,6 +9,20 @@ const ImpactFX = preload("res://scripts/impact_fx.gd")
 const MineView = preload("res://scripts/mine_view.gd")
 const MINE_GATE := Vector2(610, 212)
 var mine_view: Control
+const GuardianView = preload("res://scripts/guardian_view.gd")
+const GuardianArt = preload("res://scripts/guardian_art.gd")
+const RuralActor = preload("res://scripts/rural_actor.gd")
+const RegionMap = preload("res://scripts/region_map.gd")
+const CreekAngling = preload("res://scripts/creek_angling.gd")
+const EXITS := {"village":Vector2(1428,398),"creek":Vector2(740,620),"backmountain":Vector2(900,50),"westfield":Vector2(32,398),"meadow":Vector2(32,607)}
+const EXIT_NAMES := {"village":"동 · 마을 → 해안","creek":"남 · 계곡 → 호수","backmountain":"북 · 뒷산 → 산맥","westfield":"서 · 벌판 → 평야","meadow":"남서 · 물빛 들녘"}
+var guardians_view: Control
+var regions: Control
+var angling: Control
+var guardian_orientation := false
+var regional_mine := false
+var angling_region := false
+var hud_pet: Label
 const MAP := Vector2(1460, 640)
 const WALK_SPEED := 86.0
 const RUN_SPEED := 144.0
@@ -58,11 +72,25 @@ var state := GameState.new()
 var toolbelt := Toolbelt.new()
 var toolbelt_view: Control
 var impact: ImpactFX
+const DawnMenu = preload("res://scripts/dawn_menu.gd")
+const NightSave = preload("res://scripts/night_save.gd")
+const StreamChallenge = preload("res://scripts/stream_challenge.gd")
+const FarmAtlas = preload("res://scripts/farm_atlas.gd")
+var night_path := NightSave.DEFAULT_PATH
+var manual_path := SaveStore.DEFAULT_PATH
+var stream_challenge: Control
+var fishing_pending := false
+const SeasonalCall = preload("res://scripts/seasonal_call.gd")
+var phone: Control
+var atlas: Control
+var pin := Vector2.ZERO
+var pin_name := ""
 var title_screen: Control
 var title_notice: Label
 var zoom_target := 1.0
 var move_velocity := Vector2.ZERO
 var player := START_POSITION
+var pet_at := START_POSITION
 var facing := Vector2.DOWN
 var walking := false
 var walk_phase := 0.0
@@ -70,10 +98,9 @@ var obstacles: Array[Rect2] = []
 var camera: Camera2D
 var world_font := SystemFont.new()
 var hud_stats: Label
-var hud_materials: Label
+var hud_route: Label
 var hud_vital_bars: Array[ProgressBar] = []
 var hud_vital_labels: Array[Label] = []
-var hud_livestock: Label
 var guide_panel: Control
 var book: Control
 var challenge: Control
@@ -81,6 +108,10 @@ var challenge_target := -1
 var ambience_phase := 0.0
 var music: AudioStreamPlayer
 var music_enabled := true
+var gentle := false
+var unfocused := false
+var options_path := "user://littlevillage_preferences_v1.cfg"
+var option_delay := 0.0
 var hud_clock: Label
 var hud_action: Label
 var hud_tip: Label
@@ -103,9 +134,9 @@ func _ready() -> void:
 	camera = Camera2D.new()
 	camera.position = player
 	camera.limit_left = 0
-	camera.limit_top = 0
+	camera.limit_top = -108
 	camera.limit_right = int(MAP.x)
-	camera.limit_bottom = int(MAP.y)
+	camera.limit_bottom = int(MAP.y) + 138
 	add_child(camera)
 	camera.make_current()
 	impact = ImpactFX.new()
@@ -114,14 +145,34 @@ func _ready() -> void:
 		toolbelt.load_layout()
 	_make_hud()
 	_setup_music()
+	_read_preferences()
 	_update_hud()
 	# First-time orientation is modal only in a real interactive window.
 	if DisplayServer.get_name() != "headless" and not "--self-test" in OS.get_cmdline_user_args():
-		title_screen.show()
+		_present_title()
 	if "--self-test" in OS.get_cmdline_user_args():
 		_run_self_test.call_deferred()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		unfocused = true
+		move_velocity = Vector2.ZERO
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		unfocused = false
+
 func _physics_process(delta: float) -> void:
+	if unfocused:
+		return
+	if option_delay > 0.0:
+		option_delay = maxf(0.0, option_delay-delta)
+		if option_delay == 0.0:
+			_save_preferences()
+	if guardians_view.visible or angling.visible:
+		return
+	if regions.visible:
+		toolbelt_view.hide()
+		_advance_clock(delta)
+		return
 	# Active cave exploration/battles share the same lifestyle clock.
 	if mine_view.visible:
 		_advance_clock(delta)
@@ -133,9 +184,7 @@ func _physics_process(delta: float) -> void:
 		move_velocity = Vector2.ZERO
 		impact.advance(delta)
 		camera.offset = Vector2.ZERO
-		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible)
-		_update_hud()
-		queue_redraw()
+		toolbelt_view.visible = toolbelt_view.editor_open and not (guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible)
 		return
 	toolbelt_view.show()
 	var direction := Vector2(
@@ -145,15 +194,18 @@ func _physics_process(delta: float) -> void:
 	if direction.length_squared() > 0.0:
 		direction = direction.normalized()
 		facing = direction
-	var speed := RUN_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED
+	var speed: float = state.rider.speed(Input.is_physical_key_pressed(KEY_SHIFT))
 	move_velocity = move_velocity.move_toward(direction * speed, delta * 1150.0)
 	var next := _move_with_collision(player, move_velocity * delta)
 	walking = next.distance_squared_to(player) > 0.001
 	if walking:
-		walk_phase += delta * (16.0 if speed == RUN_SPEED else 12.0)
+		walk_phase += delta * state.rider.animation_rate(Input.is_physical_key_pressed(KEY_SHIFT))
 	else:
 		walk_phase = 0.0
 	player = next
+	var follow := player - facing * 25.0 + facing.orthogonal() * 8.0
+	if pet_at.distance_to(follow) > 90.0: pet_at = follow
+	pet_at = pet_at.move_toward(follow, delta * 170.0)
 	_advance_clock(delta)
 	ambience_phase = fmod(ambience_phase + delta, 3600.0)
 	message_time = maxf(0.0, message_time - delta)
@@ -167,8 +219,8 @@ func _physics_process(delta: float) -> void:
 				message_time = 12.0
 	camera.position = player.round()
 	impact.advance(delta)
-	camera.offset = impact.shake()
-	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom_target, minf(1.0, delta * 12.0))
+	camera.offset = Vector2.ZERO if gentle else impact.shake()
+	camera.zoom = Vector2.ONE * zoom_target if gentle else camera.zoom.lerp(Vector2.ONE * zoom_target, minf(1.0, delta * 12.0))
 	_update_hud()
 	queue_redraw()
 
@@ -179,34 +231,38 @@ func _advance_clock(delta: float) -> void:
 		_return_home_after_sleep()
 
 func _return_home_after_sleep() -> void:
+	regional_mine = false
+	regions.close_region()
+	angling.close_cast()
+	state.rider.dismount()
 	if mine_view.visible:
 		mine_view.force_exit()
 	player = SLEEP
+	pet_at = player
 	move_velocity = Vector2.ZERO
 	walking = false
 	camera.position = player.round()
 	camera.reset_smoothing()
 	_notify("새벽 2시 · 자동 취침 후 집에서 오전 6시에 일어났습니다.")
+	_save_morning()
 	queue_redraw()
 
 func _take_rest() -> void:
 	var serial: int = state.auto_sleep_serial
-	var result: String = state.rest_at_home() if _target() == 19 else state.rest_outside()
+	var result: String = state.rest_at_home() if not regions.visible and _target() == 19 else state.rest_outside()
 	if state.auto_sleep_serial != serial:
 		_return_home_after_sleep()
 	else:
 		_notify(result)
+		if regions.visible: regions.message = result
 
 func _modal_open() -> bool:
-	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or toolbelt_view.editor_open
+	return guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible
 
 func _input(event: InputEvent) -> void:
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
-	if title_screen.visible:
-		if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ENTER or event.physical_keycode == KEY_ENTER):
-			_start_from_title(false)
-			get_viewport().set_input_as_handled()
+	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible:
 		return
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -234,7 +290,7 @@ func _input(event: InputEvent) -> void:
 				_adjust_zoom(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 				get_viewport().set_input_as_handled()
 				return
-			if event.button_index == MOUSE_BUTTON_LEFT and event.position.y > 97 and event.position.y < 258:
+			if event.button_index == MOUSE_BUTTON_LEFT and event.position.y > 65 and event.position.y < 270:
 				# Only a clicked nearby station is actionable; a UI click cannot spend stock.
 				var target := _target_at(get_global_transform_with_canvas().affine_inverse() * event.position)
 				if target >= 0 and target == _target():
@@ -272,11 +328,54 @@ func _setup_music() -> void:
 		if DisplayServer.get_name() != "headless":
 			music.play()
 
+func _read_preferences() -> void:
+	if DisplayServer.get_name() == "headless" and options_path == "user://littlevillage_preferences_v1.cfg":
+		return
+	var cfg := ConfigFile.new()
+	if not FileAccess.file_exists(options_path) or cfg.load(options_path) != OK:
+		return
+	var tune = cfg.get_value("play","music",true)
+	var still = cfg.get_value("play","gentle",false)
+	var zoom = cfg.get_value("play","zoom",1.0)
+	if tune is bool:
+		music_enabled = tune
+	if still is bool:
+		gentle = still
+	if (zoom is float or zoom is int) and is_finite(float(zoom)):
+		zoom_target = clampf(float(zoom),0.85,1.6)
+		camera.zoom = Vector2.ONE * zoom_target
+	music.stream_paused = not music_enabled
+	book.set_music_enabled(music_enabled)
+	book.set_gentle(gentle)
+	title_screen.reduced = gentle
+
+func _save_preferences() -> void:
+	if DisplayServer.get_name() == "headless" and options_path == "user://littlevillage_preferences_v1.cfg":
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("play","music",music_enabled)
+	cfg.set_value("play","gentle",gentle)
+	cfg.set_value("play","zoom",zoom_target)
+	if cfg.save(options_path) != OK:
+		_notify("환경 설정을 저장하지 못했습니다.")
+
+func _exit_tree() -> void:
+	if option_delay > 0.0:
+		_save_preferences()
+
+func _toggle_gentle() -> void:
+	gentle = not gentle
+	title_screen.reduced = gentle
+	book.set_gentle(gentle)
+	book.set_notice("화면 흔들림을 껐습니다." if gentle else "화면 흔들림을 켰습니다.")
+	_save_preferences()
+
 func _toggle_music() -> void:
 	music_enabled = not music_enabled
 	if music != null:
 		music.stream_paused = not music_enabled
 	book.set_music_enabled(music_enabled)
+	_save_preferences()
 	_notify("배경음악을 켰습니다." if music_enabled else "배경음악을 껐습니다.")
 	if book.visible:
 		book.set_notice("배경음악 켜짐" if music_enabled else "배경음악 꺼짐")
@@ -315,7 +414,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or toolbelt_view.editor_open:
+	if book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible:
 		return
 	if key == KEY_I:
 		guide_panel.visible = not guide_panel.visible
@@ -324,6 +423,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if guide_panel.visible:
 		return
 	match key:
+		KEY_P:
+			guardians_view.open_view(state,state.guardians.starter.is_empty())
+		KEY_U:
+			_notify(state.guardians.care(state.day))
+		KEY_Z:
+			_notify("달리기 켜짐" if state.rider.toggle_run() else "걷기 모드")
+		KEY_H:
+			if _target() in [7,11] and state.barn_upgraded and not state.rider.owned:
+				state.rider.unlock()
+				_notify("축사에서 조랑말을 얻었어요! H로 탑승하세요.")
+			else: _notify(state.rider.toggle_mount())
+		KEY_T:
+			_open_call()
+		KEY_G:
+			atlas.open_map(player)
+		KEY_Q:
+			if _target() == 31:
+				var previous: int = state.squirrel.stage
+				_notify(state.squirrel.encounter(state))
+				message_time = 7.0
+				if state.squirrel.stage > previous:
+					impact.strike(FORAGE_POINTS[2], "seed")
 		KEY_E:
 			_interact()
 		KEY_R:
@@ -345,28 +466,65 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _save_game(path: String = "") -> bool:
-	var error: String = SaveStore.save_game(state, player) if path.is_empty() else SaveStore.save_game(state, player, path)
+	var error: String = SaveStore.save_game(state, player, manual_path if path.is_empty() else path)
 	if not error.is_empty():
-		_notify("Save failed: " + error)
+		_notify("수동 저장에 실패했습니다. 저장 공간과 폴더 권한을 확인해 주세요.")
 		return false
 	_notify("게임을 저장했습니다. L로 불러올 수 있습니다.")
 	return true
 
-func _load_game(path: String = "") -> bool:
-	var result: Dictionary = SaveStore.load_game(state) if path.is_empty() else SaveStore.load_game(state, path)
+func _open_call() -> void:
+	if _modal_open():
+		return
+	var details := state.letter.details(state)
+	if details.is_empty():
+		_notify("부재중 전화가 없습니다. 춘분·하지·추분·동지에 할머니가 전화하세요.")
+		return
+	phone.present(details, GameState.SEASONS.find(state.season_name()))
+
+func _answer_call() -> void:
+	_notify(state.letter.claim(state))
+	message_time = 7.0
+
+func _defer_call() -> void:
+	_notify("T로 오늘의 통화를 다시 볼 수 있어요." if state.letter.last_claim == state.day else "오늘 잠들기 전에 T를 누르면 음식을 받을 수 있어요.")
+
+func _save_morning() -> void:
+	if not state.letter.details(state).is_empty():
+		_open_call()
+	if DisplayServer.get_name() == "headless" and night_path == NightSave.DEFAULT_PATH:
+		return
+	var error := NightSave.save_game(state, player, night_path)
+	_notify(message + "  ·  자동 저장 완료" if error.is_empty() else error)
+	message_time = 6.0
+
+func _load_game(path: String = "", from_night := false, previous := false) -> bool:
+	var result: Dictionary
+	if previous:
+		result = SaveStore.load_previous_demo(state)
+	elif from_night:
+		result = NightSave.load_game(state, night_path)
+	else:
+		result = SaveStore.load_game(state, manual_path if path.is_empty() else path)
 	if not result.get("ok", false):
-		_notify("Load failed: " + str(result.get("error", "Unknown error.")))
+		_notify(result.error if from_night or previous else "수동 저장을 읽을 수 없습니다. 저장 파일과 버전을 확인해 주세요.")
 		return false
 	var restored_position: Vector2 = result.get("position", START_POSITION)
 	var blocked := _is_blocked(restored_position)
 	player = START_POSITION if blocked else restored_position
+	pet_at = player
 	walking = false
 	move_velocity = Vector2.ZERO
 	walk_phase = 0.0
 	camera.position = player.round()
 	camera.reset_smoothing()
+	pin_name = ""
 	if blocked:
 		_notify("불러오기 완료 · 저장 위치가 막혀 농장 입구로 이동했습니다.")
+	elif previous:
+		_notify("v0.0.7 백업에서 복구했습니다. K로 새 버전에 저장하세요." if result.get("recovered", false) else "v0.0.7 기록을 불러왔습니다. K로 새 버전에 저장하세요.")
+	elif result.get("recovered", false):
+		_notify("자동 저장을 읽을 수 없어 이전 아침의 백업에서 복구했습니다.")
 	else:
 		_notify("저장된 농장 진행 상황을 불러왔습니다.")
 	_update_hud()
@@ -399,14 +557,15 @@ func _is_blocked(at: Vector2) -> bool:
 	return false
 
 func _move_with_collision(from: Vector2, amount: Vector2) -> Vector2:
-	# Move each axis independently so walking against corners slides naturally.
+	# Microsteps prevent fast mounts from clipping through rails.
 	var at := from
-	var horizontal := at + Vector2(amount.x, 0)
-	if not _is_blocked(horizontal):
-		at = horizontal
-	var vertical := at + Vector2(0, amount.y)
-	if not _is_blocked(vertical):
-		at = vertical
+	var count := clampi(ceili(amount.length()/4.0),1,4096)
+	var part := amount/float(count)
+	for i in range(count):
+		var horizontal := at + Vector2(part.x,0)
+		if not _is_blocked(horizontal): at = horizontal
+		var vertical := at + Vector2(0,part.y)
+		if not _is_blocked(vertical): at = vertical
 	return at
 
 func _target_at(at: Vector2) -> int:
@@ -424,6 +583,7 @@ func _target() -> int:
 
 func _adjust_zoom(direction: int) -> void:
 	zoom_target = clampf(zoom_target + float(direction) * 0.15, 0.85, 1.6)
+	option_delay = 0.65
 
 func _use_selected() -> void:
 	var target := _target()
@@ -445,7 +605,7 @@ func _apply_work(target: int, tool: String, contextual: bool) -> void:
 	}
 	_notify(_work_message(localized.get(result, result), before, target, tool))
 	if before != state.snapshot() and target >= 0 and target < TARGET_POINTS.size():
-		_play_work_effect(target, tool)
+		_play_work_effect(target, tool, before)
 	# Never strand a player if a newly built pen appears beneath them.
 	if target in RANCH_TARGETS and not was_owned and state.animal_owned(target) and _is_blocked(player):
 		player = TARGET_POINTS[target]
@@ -479,7 +639,7 @@ func _work_message(result: String, before: Dictionary, target: int, tool: String
 		for id in after.inventory:
 			var delta: int = int(after.inventory[id]) - int(before.inventory.get(id, 0))
 			if delta > 0:
-				gained_items.append("%s +%d" % [FarmBook.ITEMS.get(id, id), delta])
+				gained_items.append("%s +%d" % [book._item_name(id), delta])
 		var text: String = {
 			"feed":"사료를 주었습니다.", "collect":"가축 생산품 수집 완료",
 			"axe":"벌목 완료", "sapling":"묘목을 심었습니다.",
@@ -500,24 +660,40 @@ func _work_message(result: String, before: Dictionary, target: int, tool: String
 	if result.contains("already"): return "이미 작업을 완료했습니다."
 	return "지금은 이 작업을 할 수 없습니다."
 
-func _play_work_effect(target: int, tool: String) -> void:
+func _play_work_effect(target: int, tool: String, before: Dictionary = {}) -> void:
 	var at: Vector2 = TARGET_POINTS[target]
 	var direction := at - player
 	if direction.length_squared() > 1.0:
 		facing = direction.normalized()
 	impact.strike(at, tool)
+	if not gentle and before.has("inventory"):
+		var gains := PackedStringArray()
+		var inventory: Dictionary = state.snapshot().inventory
+		for item in inventory:
+			var amount := int(inventory[item]) - int(before.inventory.get(item,0))
+			if amount > 0:
+				gains.append("%s +%d" % [book._item_name(item),amount])
+				if gains.size() >= 2:
+					break
+		if not gains.is_empty():
+			impact.pickup(at,"  ·  ".join(gains))
 	queue_redraw()
 
 func _interact() -> void:
+	var exit_id := _near_exit()
+	if not exit_id.is_empty():
+		regions.open_region(state,exit_id)
+		move_velocity = Vector2.ZERO
+		return
 	var target := _target()
 	if target == 38:
-		var result: Dictionary = state.fishing.attempt(state)
-		_notify(result.message)
+		_open_angling("산골 연못")
 		return
 	if target >= 34 and target <= 37:
-		_notify(GUARDIAN_LORE[target - 34])
+		_notify(GUARDIAN_LORE[target - 34] if state.guardians.starter.is_empty() else state.guardians.trial(GameState.GuardianPet.IDS[target-34],state))
 		return
 	if target == 20:
+		state.rider.dismount()
 		walking = false
 		if not mine_view.open_mine(state):
 			_notify("체력이 부족합니다. 음식이나 휴식으로 회복하세요.")
@@ -526,7 +702,7 @@ func _interact() -> void:
 		var before: Dictionary = state.snapshot()
 		_notify(state.collect_seed(target - 29))
 		if before != state.snapshot():
-			_play_work_effect(target, "seed")
+			_play_work_effect(target, "seed", before)
 		return
 	if target == 4:
 		_open_book(7)
@@ -535,13 +711,43 @@ func _interact() -> void:
 		_open_book(5)
 		return
 	if target == 19:
+		state.rider.dismount()
 		var previous_day: int = state.day
 		state.sleep_until_morning()
 		_notify("새로운 하루가 밝았습니다 · %s %d일" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()] if state.day > previous_day else "더 이상 날짜를 진행할 수 없습니다.")
+		if state.day > previous_day:
+			_save_morning()
 		return
 	_apply_work(target, state.contextual_tool(target), true)
 
+func _catch_fish(skill: bool, outcome: int = 0) -> void:
+	var known := state.fishing.discovered().size()
+	var result: Dictionary = state.fishing.attempt(state, skill, outcome)
+	var first := state.fishing.discovered().size() > known
+	if result.ok:
+		impact.strike(FISHING_SPOT + Vector2(0,-19), "water")
+		if result.caught and not gentle:
+			impact.pickup(FISHING_SPOT + Vector2(0,-19),book._item_name(result.item) + " +1")
+	_notify(("도감 등록  ·  " if first else "") + str(result.message))
+
+func _complete_cast(success: bool) -> void:
+	if not fishing_pending:
+		return
+	fishing_pending = false
+	if _target() == 38 and not _modal_open():
+		_catch_fish(success)
+		_update_hud()
+
+func _cancel_cast() -> void:
+	fishing_pending = false
+	_notify("낚시를 거두었습니다. 기력과 횟수는 그대로입니다.")
+
 func _start_challenge() -> void:
+	if _modal_open() or fishing_pending:
+		return
+	if _target() == 38:
+		_open_angling("산골 연못")
+		return
 	if challenge.visible or challenge_target >= 0 or not state.harvest_ready(_target()):
 		return
 	var target := _target()
@@ -574,7 +780,7 @@ func _challenge_completed(success: bool) -> void:
 		var result: String = state.skill_harvest(target, success)
 		_notify(_work_message(result, before, target, tool))
 		if before != state.snapshot():
-			_play_work_effect(target, tool)
+			_play_work_effect(target, tool, before)
 	else:
 		_notify("이미 수확했거나 아직 수확할 수 없습니다.")
 	_update_hud()
@@ -593,6 +799,72 @@ func _notify(text: String) -> void:
 	message = text
 	message_time = 4.0
 
+func _near_exit() -> String:
+	for id in EXITS:
+		if player.distance_to(EXITS[id]) <= 32.0: return id
+	return ""
+
+func _return_region(exit_id: String) -> void:
+	var home_entry: String = {"coast":"village","reservoir":"creek","range":"backmountain","plain":"westfield"}.get(exit_id,exit_id)
+	player = EXITS.get(home_entry,START_POSITION)
+	pet_at = player
+	camera.position = player.round()
+	move_velocity = Vector2.ZERO
+	_notify("농장으로 돌아왔습니다.")
+	toolbelt_view.show()
+
+func _region_mine() -> void:
+	state.rider.dismount()
+	regional_mine = mine_view.open_mine(state)
+	if not regional_mine:
+		regions.open_region(state,"range")
+		regions.message = "체력이 부족합니다."
+
+func _open_angling(location: String) -> void:
+	if state.fishing.remaining(state.day) <= 0:
+		_notify("오늘의 낚시 횟수를 모두 사용했어요.")
+	elif not state.vitals.can_spend(GameState.StreamFishing.STAMINA_COST):
+		_notify("기력이 부족해요. C로 쉬어 가세요.")
+	elif GameState.StreamFishing.available_fish(state.season_name(),state.weather_name(),state.minute_of_day).is_empty():
+		_notify("지금은 물고기가 활동하지 않는 시간입니다.")
+	else:
+		state.rider.dismount()
+		angling_region = regions.visible
+		regions.suspended = angling_region
+		var label := "산골 계곡" if location == "creek" else ("호수와 댐" if location == "reservoir" else location)
+		angling.open_cast(state,label)
+		return
+	if regions.visible: regions.message = message
+
+func _resolve_angling(outcome: int) -> void:
+	_catch_fish(outcome == 1,outcome)
+	if angling_region:
+		regions.suspended = false
+		regions.message = message
+	angling_region = false
+	_update_hud()
+
+func _cancel_angling() -> void:
+	_notify("낚싯대를 거두었습니다. 기력과 횟수는 그대로입니다.")
+	if angling_region:
+		regions.suspended = false
+		regions.message = message
+	angling_region = false
+
+func _choose_guardian(id: String) -> void:
+	if state.guardians.choose(id,state.day):
+		pet_at = player
+		_notify("%s와 인연을 맺었습니다. U로 돌보고 P로 확인하세요." % GameState.GuardianPet.SPECS[id].name)
+	if guardian_orientation: _first_orientation()
+	guardian_orientation = false
+
+func _first_orientation() -> void:
+	pin = PLOTS[3]
+	pin_name = "첫 텃밭"
+	_notify("노란 표시로 다가가 E로 씨앗을 심고 한 번 더 눌러 물을 주세요.")
+	message_time = 10.0
+	_open_book(0)
+
 func _make_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -606,21 +878,32 @@ func _make_hud() -> void:
 	root.theme = hud_theme
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
-	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.4")
-	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
-	hud_clock.size.x = 371.0
-	hud_clock.clip_text = true
-	hud_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hud_stats = _label(root, Vector2(23, 29), 11, Color("#f7e7af"), "")
-	hud_materials = _label(root, Vector2(23, 45), 11, Color("#f7e7af"), "")
+	# Keep the horizon free between the two compact corner displays.
+	_panel(root, Rect2(10, 8, 167, 57), Color("#163731e8"), Color("#87ab92"))
+	hud_pet = _label(root,Vector2(18,12),11,Color("#fff1c5"),"")
+	hud_pet.size = Vector2(151,49)
+	hud_pet.clip_text = true
+	_panel(root, Rect2(450,300,180,52), Color("#163731e8"),Color("#87ab92"))
+	_panel(root, Rect2(394, 8, 236, 57), Color("#163731e8"), Color("#87ab92"))
+	hud_clock = _label(root, Vector2(403, 11), 12, Color("#fff1c5"), "")
+	hud_stats = _label(root, Vector2(403, 29), 11, Color("#ffdb86"), "")
+	hud_tip = _label(root, Vector2(403, 45), 10, Color("#bde3c9"), "")
+	for line in [hud_clock,hud_stats,hud_tip]:
+		line.size.x = 217.0
+		line.clip_text = true
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud_route = _label(root, Vector2(183, 15), 12, Color("#ffea9c"), "")
+	hud_route.size.x = 205
+	hud_route.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_route.add_theme_color_override("font_outline_color",Color("#1b3331"))
+	hud_route.add_theme_constant_override("outline_size",5)
 	for i in range(3):
-		var x := 23 + i * 200
-		var label := _label(root, Vector2(x, 44), 10, Color("#f7e7af"), "")
+		var y := 302 + i * 16
+		var label := _label(root, Vector2(457, y), 11, Color("#f7e7af"), "")
 		hud_vital_labels.append(label)
 		var bar := ProgressBar.new()
-		bar.position = Vector2(x, 58)
-		bar.size = Vector2(183, 5)
+		bar.position = Vector2(527, y+5)
+		bar.size = Vector2(94, 6)
 		bar.max_value = [100.0, 30.0, 40.0][i]
 		bar.show_percentage = false
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -633,21 +916,21 @@ func _make_hud() -> void:
 		fill.set_corner_radius_all(2)
 		bar.add_theme_stylebox_override("fill", fill)
 		root.add_child(bar)
+		bar.size = Vector2(94,6)
 		hud_vital_bars.append(bar)
-	hud_livestock = _label(root, Vector2(23, 66), 10, Color("#f7e7af"), "")
-	hud_tip = _label(root, Vector2(23, 79), 10, Color("#bde3b3"), "WASD 이동 · E 작업 · R 도구 · C 휴식 · Space 숙련 · J 수첩")
-	_panel(root, Rect2(10, 305, 620, 45), Color("#263d30"), Color("#b0b789"))
-	hud_action = _label(root, Vector2(23, 312), 13, Color("#fff3c7"), "")
-	hud_action.size.x = 594.0
+	_panel(root, Rect2(10, 272, 430, 44), Color("#263d30"), Color("#b0b789"))
+	hud_action = _label(root, Vector2(20, 275), 12, Color("#fff3c7"), "")
+	hud_action.size.x = 408.0
 	hud_action.clip_text = true
-	hud_message = _label(root, Vector2(23, 325), 10, Color("#bde3b3"), "")
-	hud_message.size.x = 594.0
+	hud_message = _label(root, Vector2(20, 293), 11, Color("#bde3b3"), "")
+	hud_message.size.x = 408.0
 	hud_message.clip_text = true
-	hud_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud_message.size.y = 24.0
+	hud_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hud_message.size.y = 19.0
 	toolbelt_view = ToolbeltView.new()
 	root.add_child(toolbelt_view)
 	toolbelt_view.setup(toolbelt)
+	toolbelt_view.set_compact(true)
 	_make_guide(root)
 	book = FarmBook.new()
 	root.add_child(book)
@@ -656,6 +939,7 @@ func _make_hud() -> void:
 	book.load_requested.connect(_book_load)
 	book.toast_requested.connect(_notify)
 	book.music_toggle_requested.connect(_toggle_music)
+	book.motion_toggle_requested.connect(_toggle_gentle)
 	book.quit_requested.connect(_book_quit)
 	challenge = WorkChallenge.new()
 	root.add_child(challenge)
@@ -665,48 +949,80 @@ func _make_hud() -> void:
 	root.add_child(mine_view)
 	mine_view.returned.connect(_returned_from_mine)
 	mine_view.set_toolbelt(toolbelt)
+	stream_challenge = StreamChallenge.new()
+	root.add_child(stream_challenge)
+	stream_challenge.completed.connect(_complete_cast)
+	stream_challenge.cancelled.connect(_cancel_cast)
+	atlas = FarmAtlas.new()
+	root.add_child(atlas)
+	atlas.selected.connect(_set_pin)
+	phone = SeasonalCall.new()
+	root.add_child(phone)
+	phone.accepted.connect(_answer_call)
+	phone.deferred_call.connect(_defer_call)
+	guardians_view = GuardianView.new()
+	root.add_child(guardians_view)
+	guardians_view.chosen.connect(_choose_guardian)
+	guardians_view.changed.connect(_notify)
+	regions = RegionMap.new()
+	root.add_child(regions)
+	regions.returned.connect(_return_region)
+	regions.mining_requested.connect(_region_mine)
+	regions.fishing_requested.connect(_open_angling)
+	regions.rest_requested.connect(_take_rest)
+	root.move_child(mine_view,root.get_child_count()-1)
+	angling = CreekAngling.new()
+	root.add_child(angling)
+	angling.resolved.connect(_resolve_angling)
+	angling.cancelled.connect(_cancel_angling)
 	_make_title(root)
 
+func _set_pin(destination: Vector2, place: String) -> void:
+	pin_name = place
+	pin = destination
+	_notify("목적지  ·  %s    G로 변경  ·  도착하면 안내가 끝납니다." % place)
+
+func _has_files(path: String) -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".rollback") or FileAccess.file_exists(path+".bak")
+
+func _present_title() -> void:
+	var slot := NightSave.inspect_slot(night_path)
+	var previous := manual_path == SaveStore.DEFAULT_PATH and SaveStore.previous_demo_available()
+	var prefer_manual: bool = FileAccess.file_exists(manual_path) and (not slot.ok or (not slot.recovered and FileAccess.get_modified_time(manual_path) > FileAccess.get_modified_time(night_path)))
+	title_screen.present(_has_files(manual_path), slot, _has_files(night_path), previous, prefer_manual)
+
 func _make_title(root: Control) -> void:
-	title_screen = Control.new()
-	title_screen.mouse_filter = Control.MOUSE_FILTER_STOP
-	title_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_screen = DawnMenu.new()
 	root.add_child(title_screen)
-	_panel(title_screen, Rect2(0, 0, 640, 360), Color(0.07, 0.13, 0.11, 0.70), Color("#365b41"))
-	_panel(title_screen, Rect2(126, 63, 388, 235), Color("#263d30"), Color("#e2c17b"))
-	var heading := _label(title_screen, Vector2(145, 86), 35, Color("#ffe0a0"), "LittleVillage")
-	heading.size.x = 350
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var subtitle := _label(title_screen, Vector2(145, 132), 14, Color("#c9e6b5"), "강원도 산골, 새로 시작하는 귀농 생활")
-	subtitle.size.x = 350
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for i in range(3):
-		var button := Button.new()
-		button.position = Vector2(215, 165 + i * 32)
-		button.size = Vector2(210, 27)
-		button.text = ["새로 시작", "이어 하기", "종료"][i]
-		button.focus_mode = Control.FOCUS_NONE
-		if i == 2:
-			button.pressed.connect(func(): get_tree().quit())
-		else:
-			button.pressed.connect(_start_from_title.bind(i == 1))
-		title_screen.add_child(button)
-	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.4")
-	title_notice.size.x = 350
-	title_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_notice = title_screen.notice
+	title_screen.start_new.connect(_start_from_title.bind(false))
+	title_screen.resume_manual.connect(_start_from_title.bind(true))
+	title_screen.resume_night.connect(_start_from_title.bind(true, true))
+	title_screen.resume_previous.connect(_start_from_title.bind(true, false, true))
+	title_screen.leave.connect(func(): get_tree().quit())
 	title_screen.hide()
 
-func _start_from_title(continue_game: bool) -> void:
-	if continue_game and not _load_game():
-		title_notice.text = "저장된 게임을 불러올 수 없습니다."
+func _start_from_title(continue_game: bool, use_night := false, previous := false) -> void:
+	if continue_game and not _load_game("", use_night, previous):
+		title_notice.text = message
 		return
 	title_screen.hide()
 	toolbelt_view.show()
-	if not continue_game:
-		_notify("도시를 떠나 강원도 산골에 왔습니다. 작은 밭부터 시작해 보세요.")
-		_open_book(0)
+	guardian_orientation = not continue_game
+	if state.guardians.starter.is_empty():
+		guardians_view.open_view(state,true)
+	elif not continue_game:
+		_first_orientation()
+		guardian_orientation = false
 
 func _returned_from_mine() -> void:
+	if regional_mine:
+		regional_mine = false
+		if state.vitals.health > 0:
+			regions.open_region(state,"range")
+			regions.avatar = RegionMap.MINE + Vector2(0,27)
+			regions.message = "광산에서 돌아왔습니다."
+			return
 	if state.vitals.health == 0:
 		player = SLEEP
 		camera.position = player.round()
@@ -772,17 +1088,30 @@ func _update_hud() -> void:
 	var date_text := "%d년 %s %d일" % [floori(float(state.day - 1) / GameState.DAYS_PER_YEAR) + 1, FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()]
 	if not term_name.is_empty():
 		date_text += " · " + term_name
-	hud_clock.text = "%s  |  %s  |  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text()]
+	hud_clock.text = "%s  ·  %s  ·  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text().right(5)]
 	var sun := SeasonalLight.sun_times(state.day)
-	hud_tip.text = "WASD 이동 · E 작업 · R 도구 · C 휴식 · J 수첩  |  일출 %s · 일몰 %s" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
+	hud_tip.text = "일출 %s   일몰 %s     G 지도" % [SeasonalLight.format_time(sun.x), SeasonalLight.format_time(sun.y)]
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
-	hud_stats.text = "보유금 %s원  파종: %s ×%s  사료 %s  퇴비 %s  묘목 %s  목재 %s" % [_quantity(state.coins), crop.label, _stock(crop.seed), _stock("feed"), _stock("compost"), _stock("sapling"), _stock("wood")]
-	hud_materials.text = ""
+	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
+	hud_route.text = ""
+	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
+		hud_tip.text = "T  할머니 전화  ·  음식 받기     G 지도"
+	if not pin_name.is_empty():
+		var delta_pin := pin - player
+		if delta_pin.length() < REACH and _target_at(pin) == _target():
+			_notify("E로 당근 씨앗을 심고, E를 한 번 더 눌러 물을 주세요." if pin_name == "첫 텃밭" and state.selected_crop == "carrot" else "%s에 도착했어요." % pin_name)
+			pin_name = ""
+		else:
+			var octant := posmod(roundi(delta_pin.angle() / (PI / 4.0)), 8)
+			var direction_name: String = ["동","남동","남","남서","서","북서","북","북동"][octant]
+			hud_route.text = "%s  ·  %s쪽  %d걸음" % [pin_name,direction_name,ceili(delta_pin.length() / 16.0)]
 	var values: Array = [state.vitals.stamina,state.vitals.health,state.vitals.mana]
 	for i in range(3):
 		hud_vital_bars[i].value = values[i]
-		hud_vital_labels[i].text = "%s %d / %d" % [["스태미나","체력","마나"][i],values[i],int(hud_vital_bars[i].max_value)]
-	hud_livestock.text = "숙련도  농업 Lv.%d   축산 Lv.%d   임업 Lv.%d   탐험 Lv.%d   ·   J 수첩" % [state.progress.level("farm"), state.progress.level("ranch"), state.progress.level("forest"), state.progress.level("explore")]
+		hud_vital_labels[i].text = "%s  %d" % [["기력","체력","마나"][i],values[i]]
+	var id: String = state.guardians.active
+	hud_pet.text = "P 사방신 선택" if id.is_empty() else "%s · %s" % [GameState.GuardianPet.SPECS[id].name,state.guardians.stage_name(id)]
+	hud_pet.text += "\n%s  ·  Z 달리기\nH 탈것  ·  U 돌보기" % ("탑승" if state.rider.mounted else ("달리기" if state.rider.running else "걷기"))
 	var target := _target()
 	hud_action.text = _world_hint(target)
 	if target == 20:
@@ -791,19 +1120,23 @@ func _update_hud() -> void:
 		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
-	hud_message.text = message if message_time > 0.0 else "06:00 기상 · 새벽 02:00 자동 취침 · C 휴식 · J 보관함에서 음식 먹기"
+	hud_message.text = message if message_time > 0.0 else "WASD 이동  ·  E 작업  ·  R 도구  ·  C 휴식  ·  G 지도  ·  J 수첩  ·  K 저장"
 
 func _world_hint(target: int) -> String:
-	if target == 38: return "E: 계곡물 낚시 · 기력 6 · 오늘 %d/3회 남음" % state.fishing.remaining(state.day)
-	if target >= 34 and target <= 37: return "E: %s 이야기 읽기" % GUARDIAN_NAMES[target - 34]
+	if not _near_exit().is_empty(): return "%s  ·  E 이동" % EXIT_NAMES[_near_exit()]
+	if target == 38: return "E/Space 낚시  ·  기력 6  ·  오늘 %d/3회 남음" % state.fishing.remaining(state.day)
+	if target >= 34 and target <= 37: return "E: %s 인연 맺기" % GUARDIAN_NAMES[target - 34]
 	if state.plot_index(target) >= 0: return state.action_hint(target)
 	if target == 4: return "E: 씨앗 상점 · 씨앗 종류와 수량 선택"
-	if target in [29,30,31]:
+	if target == 31:
+		var seed := "E 산더덕 씨앗" if state.forage_available(2) else "잣나무 숲"
+		return "%s  ·  Q 황금 다람쥐  ·  인연 %d/4" % [seed, state.squirrel.stage]
+	if target in [29,30]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
 	if target == 19: return "E: 취침 · C: 휴식 · J → 요리: 집에서 조리"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
-	if target == 11: return "축사 강화 완료" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
+	if target == 11: return "축사 강화 완료 · H 조랑말" if state.barn_upgraded else "E: 목재 2개로 축사 강화"
 	if target in [8, 9]:
 		match state.tree_states[target - 8]:
 			GameState.TreeState.EMPTY: return "E: 묘목 심기"
@@ -817,7 +1150,7 @@ func _world_hint(target: int) -> String:
 			GameState.CowState.HUNGRY: return "E: %s 먹이 주기 · 사료 %d개" % [label, info.feed]
 			GameState.CowState.PROCESSING: return "%s 휴식 중 · %d초" % [label, ceili(GameState.production_real_seconds(state.animal_timer(target)))]
 			GameState.CowState.READY: return "E: %s 생산품 수집" % label
-	return "서쪽: 경작지 · 북쪽: 광산 · 동쪽: 목장 · J: 수첩"
+	return "농장 동/서/남/북/남서 길목 · E 이동 · P 사방신"
 
 # Pixel-art primitives
 func _r(x: float, y: float, w: float, h: float, tint: String) -> void:
@@ -846,6 +1179,8 @@ func _draw() -> void:
 		_draw_plot(WEST_PLOTS[i], 4 + i)
 	for i in range(FORAGE_POINTS.size()):
 		_draw_forage(FORAGE_POINTS[i], i)
+	if state.squirrel.eligible(state):
+		_draw_squirrel(FORAGE_POINTS[2] + Vector2(-18,-6))
 	for i in range(GUARDIAN_POINTS.size()):
 		_draw_guardian_stone(GUARDIAN_POINTS[i], i)
 	_draw_jangseung(Vector2(569, 390), false)
@@ -860,11 +1195,14 @@ func _draw() -> void:
 	for target in RANCH_TARGETS:
 		var p: Vector2 = TARGET_POINTS[target]
 		entities.append({"y": p.y, "position": p, "animal": target, "player": false})
+	if not state.guardians.active.is_empty(): entities.append({"y":pet_at.y,"position":pet_at.round(),"pet":true,"player":false})
 	entities.append({"y": player.y, "position": player.round(), "player": true})
 	entities.sort_custom(func(a, b): return a["y"] < b["y"])
 	for entity in entities:
 		if entity["player"]:
 			_draw_player(entity["position"])
+		elif entity.get("pet",false):
+			GuardianArt.draw_pet(self,entity.position,state.guardians.active,state.guardians.stage(state.guardians.active),ambience_phase*2.0,1 if facing.x>=0 else -1,1.0)
 		elif entity.get("cow", false):
 			_draw_cow(entity["position"])
 		elif entity.has("animal"):
@@ -872,8 +1210,18 @@ func _draw() -> void:
 		else:
 			_draw_tree(entity["position"])
 	_draw_atmosphere()
+	if not pin_name.is_empty():
+		var tip := pin + Vector2(0,-43 + roundi(2.5*sin(ambience_phase*4.0)))
+		for row in range(8):
+			_at(tip,row-8,row,17-2*row,1,"#614730")
+			_at(tip,row-7,row,15-2*row,1,"#ffdb73")
+		_at(tip,-7,-2,15,2,"#614730")
 	_draw_station_labels()
 	_draw_ranch_labels()
+	for id in EXITS:
+		var at: Vector2 = EXITS[id]
+		draw_circle(at,13,Color("#355547b0"))
+		_station_label(at+Vector2(0,-20),EXIT_NAMES[id],"#fff1c5")
 	var target := _target()
 	if target >= 0:
 		var location: Vector2 = TARGET_POINTS[target]
@@ -891,10 +1239,34 @@ func _draw_atmosphere() -> void:
 	var darkness := SeasonalLight.darkness(state.day, state.minute_of_day)
 	var twilight := SeasonalLight.twilight(state.day, state.minute_of_day)
 	if twilight > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, MAP), Color(1.0, 0.69, 0.30, twilight * 0.10))
+		draw_rect(Rect2(0,-108,MAP.x,MAP.y+246), Color(1.0, 0.69, 0.30, twilight * 0.10))
 	if darkness > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, MAP), Color(0.13, 0.22, 0.42, darkness * 0.34))
+		draw_rect(Rect2(0,-108,MAP.x,MAP.y+246), Color(0.13, 0.22, 0.42, darkness * 0.34))
+	if darkness > 0.12:
+		for x in [17,55,94,132]:
+			var window := HOUSE.position + Vector2(x,47)
+			draw_circle(window,23, Color(1,0.67,0.17,0.055*darkness))
+			for dx in [-9,-3,3]:
+				for dy in [-8,-2,4]:
+					draw_rect(Rect2(window+Vector2(dx,dy),Vector2(5,5)), Color(1.0,0.73,0.26,0.86*darkness))
 	var weather: String = state.weather_name()
+	var season := state.season_name()
+	if not gentle and weather != "Rain":
+		if season == "Summer" and darkness > 0.15:
+			for i in range(28):
+				var drift := ambience_phase * 0.8 + i
+				var light := Vector2(618+posmod(i*97,237),236+posmod(i*67,190))+Vector2(9*sin(drift),5*cos(drift*1.3))
+				var glow := darkness * smoothstep(0.1,1.0,sin(i*4+ambience_phase*1.8))
+				draw_circle(light,4,Color(0.97,1.0,0.45,glow*0.13))
+				draw_rect(Rect2(light.round(),Vector2(2,2)),Color(1.0,1.0,0.63,glow))
+		if season in ["Spring","Autumn"]:
+			var wind := 24.0 if weather == "Wind" else 6.0
+			for i in range(40):
+				var phase := ambience_phase + 2.3*i
+				var x := fposmod(i*277 + 9*sin(phase*1.5) + ambience_phase*wind, MAP.x)
+				var y := fposmod(i*113 + 4*cos(phase) + ambience_phase*13, MAP.y)
+				var petal := Color("#fbd5c4c2") if season == "Spring" else Color("#ed883abf")
+				draw_rect(Rect2(floorf(x),floorf(y),3,1 if cos(phase)<0 else 2),petal)
 	if weather == "Clear":
 		return
 	var fall_speed := 98.0 if weather == "Rain" else 19.0
@@ -927,7 +1299,30 @@ func _draw_land() -> void:
 			ground = "#d3e2da"
 			grass = "#b4cabf"
 			flower = "#f7f9df"
-	_r(0, 0, MAP.x, MAP.y, ground)
+	# Continue the hillside under the HUD so edge destinations remain in view.
+	_r(0, -108, MAP.x, MAP.y + 246, ground)
+	var snow := season == "Winter"
+	var autumn := season == "Autumn"
+	for side in [-1, 1]:
+		if side == -1 and player.y > 290 or side == 1 and player.y < 345:
+			continue
+		var edge := 0 if side < 0 else int(MAP.y)
+		_r(0,edge-108 if side < 0 else edge,MAP.x,108 if side < 0 else 138,"#a7bec4" if snow else ("#947742" if autumn else "#426c53"))
+		for row in range(3):
+			var shade: String = (["#869ea7","#729394","#456d72"] if snow else (["#9f6732","#80533a","#674539"] if autumn else ["#457759","#365f53","#264e46"]))[row]
+			for x in range(-24, int(MAP.x)+25, 36):
+				if absf(float(x)-player.x) > 780:
+					continue
+				var h := 26 + posmod(x * 7 + row * 17, 31)
+				var foot := edge + ((row-2)*36 + 7 if side < 0 else 58+row*36)
+				var center := x + (row%2)*17
+				for j in range(7):
+					var half := 3 + j*3
+					var top := foot-h+floori(h*j/7.0)
+					_r(center-half,top,half*2,10,shade)
+					if j in [1,3,5]:
+						_r(center-half,top,half+3,3,"#dce9df" if snow else ("#c6803f" if autumn else "#5a8c65"))
+				_r(center-3,foot+2,6,7,"#614b38")
 	for y in range(0, int(MAP.y), 16):
 		for x in range(0, int(MAP.x), 16):
 			var v := (x * 41 + y * 67 + (x * y) / 256) as int
@@ -1492,15 +1887,18 @@ func _draw_plot(p: Vector2, i: int) -> void:
 		return
 	var id: String = state.crop_ids[i]
 	var spec: Dictionary = GameState.CROPS[id]
-	if phase == GameState.CropState.PLANTED:
+	if phase == GameState.CropState.PLANTED and state.harvest_round(i) <= 1:
 		for o in [Vector2(-7,3), Vector2(7,-3)]:
 			_at(p + o, -2, -2, 4, 3, str(spec.color))
 		return
 	var ratio: float = state.crop_growth_ratio(i)
-	var stage := 2 if phase == GameState.CropState.RIPE else (1 if ratio >= 0.5 else 0)
+	var stage := 2 if phase == GameState.CropState.RIPE else (1 if ratio >= 0.5 or state.harvest_round(i) > 1 else 0)
 	for o in [Vector2(-8,5), Vector2(8,-3)]:
 		_draw_crop_sprite(p + o, id, stage, Color(spec.color))
-	if phase == GameState.CropState.WATERED:
+	if phase == GameState.CropState.PLANTED:
+		_at(p,12,-18,3,6,"#a1e3ff")
+		_at(p,11,-15,5,2,"#c4f2ff")
+	elif phase == GameState.CropState.WATERED:
 		_at(p,-13,-22,26,4,"#43584a")
 		_at(p,-12,-21,clampi(roundi(24.0*ratio),0,24),2,"#9cd58c")
 		if state.crop_needs_care(i):
@@ -1520,6 +1918,32 @@ func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
 	_at(p, 1, -7-stage*2, 5+stage, 4, "#9dce72")
 	if stage == 0: return
 	match id:
+		"tomato":
+			for fruit in [Vector2(-4,-4),Vector2(3,-1),Vector2(0,-8)]:
+				_at(p+fruit,-3,-2,6,5,deep)
+				_at(p+fruit,-2,-3,4,5,base if stage == 2 else "#9ab749")
+				_at(p+fruit,-2,-2,2,2,bright)
+				_at(p+fruit,-1,-4,3,2,"#427246")
+		"lettuce":
+			for leaf in [Vector2(-4,0),Vector2(4,-1),Vector2(0,2)]:
+				_at(p+leaf,-4,-5,8,7,deep)
+				_at(p+leaf,-3,-7,6,8,base)
+				_at(p+leaf,-2,-6,4,3,bright)
+				_at(p+leaf,-1,-3,2,4,"#d5e692")
+		"pepper":
+			for i in [-1,1]:
+				_at(p,i*4-2,-6,4,7,deep)
+				_at(p,i*4-1,-6,2,8,bright)
+				_at(p,i*4-2,1,3,2,base)
+				_at(p,i*4-3,3,2,1,deep)
+				_at(p,i*4-1,-8,2,2,"#ffe8b0")
+		"cucumber","zucchini":
+			var w := 3 if id == "cucumber" else 5
+			for i in [-1,1]:
+				_at(p,i*4-2,-7,w+1,10,deep)
+				_at(p,i*4-1,-7,w-1,9,base)
+				_at(p,i*4-1,-6,1,6,bright)
+				_at(p,i*4-1,3,3,2,"#ffcd57")
 		"potato":
 			_at(p,-6,-1,12,7,deep)
 			_at(p,-5,-3,8,7,base)
@@ -1564,6 +1988,30 @@ func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
 			_at(p,-3,5,6,4,deep)
 			_at(p,-4,0,3,4,bright)
 			if stage == 2: _at(p,-1,8,2,3,bright)
+
+func _draw_squirrel(p: Vector2) -> void:
+	_at(p,-10,-1,20,3,"#647346")
+	var bob := roundi(sin(ambience_phase*4.5))
+	var tail := p + Vector2(-9,bob*2)
+	_at(tail,-4,-16,11,12,"#965331")
+	_at(tail,-2,-18,8,14,"#e98c29")
+	_at(tail,-2,-16,5,8,"#ffdc6b")
+	_at(tail,2,-15,3,5,"#ffeaa6")
+	_at(tail,1,-6,8,4,"#df7b28")
+	p.y += bob
+	_at(p,-4,-10,11,10,"#a35a2a")
+	_at(p,-3,-10,9,9,"#f5a028")
+	_at(p,2,-8,5,7,"#fff1ae")
+	_at(p,1,-18,3,5,"#a35a2a")
+	_at(p,6,-18,3,5,"#a35a2a")
+	_at(p,0,-15,10,8,"#ffc23e")
+	_at(p,6,-11,6,4,"#ffedaa")
+	_at(p,6,-13,2,3,"#422e2d")
+	_at(p,11,-11,2,2,"#422e2d")
+	_at(p,6,-6,4,3,"#ad642a")
+	_at(p,7,-7,2,2,"#f2bc4f")
+	_at(p,-7,-24,1,7,"#ffffae")
+	_at(p,-10,-21,7,1,"#ffffae")
 
 func _draw_forage(p: Vector2, site: int) -> void:
 	_at(p,-15,-11,30,22,"#698c53")
@@ -1665,33 +2113,7 @@ func _draw_tree(p: Vector2) -> void:
 		_at(p, 5, -37, 17, 4, "#e8f0e8")
 
 func _draw_player(p: Vector2) -> void:
-	var step := roundi(sin(walk_phase) * 2.0) if walking else 0
-	var side := absf(facing.x) >= absf(facing.y)
-	var sign_x := 1 if facing.x >= 0 else -1
-	_at(p, -8, -3, 16, 4, "#608d51")
-	_at(p, -6, -10 + step, 5, 9, "#334e55")
-	_at(p, 1, -10 - step, 5, 9, "#334e55")
-	_at(p, -6, -2 + step, 5, 3, "#5e483b")
-	_at(p, 1, -2 - step, 5, 3, "#5e483b")
-	_at(p, -8, -20, 16, 10, "#d0a74f")
-	_at(p, -5, -19, 10, 11, "#3d8192")
-	_at(p, -9, -16, 3, 6, "#e8b78a")
-	_at(p, 6, -16, 3, 6, "#e8b78a")
-	_at(p, -6, -31, 12, 12, "#e9b487")
-	_at(p, -7, -32, 14, 6, "#704e39")
-	_at(p, -10, -31, 20, 3, "#e1bc61")
-	_at(p, -7, -36, 14, 6, "#c99a4f")
-	if side:
-		_at(p, -7 if sign_x > 0 else 2, -28, 5, 9, "#704e39")
-		_at(p, 3 if sign_x > 0 else -5, -25, 2, 2, "#403731")
-		_at(p, 5 if sign_x > 0 else -7, -23, 2, 3, "#edc398")
-	elif facing.y >= 0.0:
-		_at(p, -4, -25, 2, 2, "#403731")
-		_at(p, 2, -25, 2, 2, "#403731")
-		_at(p, -1, -22, 2, 1, "#a66e54")
-	else:
-		_at(p, -6, -29, 12, 10, "#704e39")
-		_at(p, -4, -22, 8, 4, "#95674b")
+	RuralActor.draw_actor(self,p,facing,walking,walk_phase,state.rider.mounted,state.rider.running or Input.is_physical_key_pressed(KEY_SHIFT))
 	if impact != null and impact.remaining > 0.0:
 		var phase := 1.0 - impact.remaining / ImpactFX.DURATION
 		var aim := facing.angle()

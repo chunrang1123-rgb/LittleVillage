@@ -22,6 +22,7 @@ const FISH := {
 var _day := 0
 var _attempts := 0
 var _discovered: Array[String] = []
+var _missed_only := false
 
 func discovered() -> Array[String]:
 	return _discovered.duplicate()
@@ -61,13 +62,13 @@ static func _roll(day: int, slot: int, salt: int, modulus: int) -> int:
 	var mixed := (day * 104729 + slot * 8191 + salt * 131071) ^ (day << 8) ^ (slot << 13)
 	return posmod(mixed, modulus)
 
-func _choose(pool: Array[String], day: int, slot: int, skill_success: bool) -> String:
+func _choose(pool: Array[String], day: int, slot: int, skill_success: bool, spirit_weight: int = 0) -> String:
 	var weight_total := 0
 	var weights: Array[int] = []
 	for id in pool:
 		var weight: int = FISH[id].weight
-		if skill_success and FISH[id].rare:
-			weight *= 2
+		if FISH[id].rare:
+			weight *= 1+int(skill_success)+spirit_weight
 		weights.append(weight)
 		weight_total += weight
 	var roll := _roll(day,slot,2,weight_total)
@@ -77,8 +78,10 @@ func _choose(pool: Array[String], day: int, slot: int, skill_success: bool) -> S
 		roll -= weights[i]
 	return pool.back()
 
-func attempt(farm, skill_success: bool = false) -> Dictionary:
+func attempt(farm, skill_success: bool = false, outcome: int = 0) -> Dictionary:
 	var day: int = farm.day
+	if outcome not in [-1,0,1]:
+		return _result(false,false,"","유효하지 않은 낚시 결과입니다.",day)
 	if remaining(day) == 0:
 		return _result(false,false,"","오늘의 낚시 횟수를 모두 사용했습니다.",day)
 	var pool := available_fish(farm.season_name(),farm.weather_name(),farm.minute_of_day)
@@ -92,8 +95,12 @@ func attempt(farm, skill_success: bool = false) -> Dictionary:
 	var chance: int = {"Clear":75,"Rain":85,"Wind":65,"Snow":70}.get(farm.weather_name(),65)
 	if skill_success:
 		chance = mini(95,chance+20)
-	var caught := slot == 0 or _roll(day,slot,1,100) < chance
-	var item := _choose(pool,day,slot,skill_success) if caught else ""
+	var pet = farm.get("guardians")
+	var spirit_chance: int = pet.fishing_chance() if pet != null else 0
+	var spirit_weight: int = pet.rare_weight_extra() if pet != null else 0
+	chance = mini(100,chance+spirit_chance)
+	var caught := outcome == 1 or (outcome == 0 and (slot == 0 or _roll(day,slot,1,100) < chance))
+	var item := _choose(pool,day,slot,skill_success or outcome == 1,spirit_weight) if caught else ""
 	if caught and not farm.add_item(item,1):
 		return _result(false,false,"","물고기를 넣을 보관함 공간이 부족합니다.",day)
 	# Commit only after all validation and the inventory capacity check.
@@ -102,17 +109,30 @@ func attempt(farm, skill_success: bool = false) -> Dictionary:
 	_attempts = slot+1
 	if caught and not _discovered.has(item):
 		_discovered.append(item)
+	_missed_only = _discovered.is_empty()
 	var message := "%s 1마리 낚았습니다!" % FISH[item].label if caught else "물고기가 미끼를 놓고 달아났습니다."
+	if caught and pet != null:
+		var note: String = pet.record("cheongryong",day)
+		if not note.is_empty():
+			message += " · "+note
 	return _result(true,caught,item,message,day)
 
 func snapshot() -> Dictionary:
-	return {"day":_day,"attempts":_attempts,"discovered":_discovered.duplicate()}
+	var data := {"day":_day,"attempts":_attempts,"discovered":_discovered.duplicate()}
+	if _missed_only:
+		data["missed_only"] = true
+	return data
 
 static func _whole(value: Variant, minimum: int, maximum: int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) >= minimum and float(value) <= maximum and floorf(float(value)) == float(value)
 
 func restore(data: Variant, max_day: int = MAX_DAY) -> bool:
-	if not data is Dictionary or data.size() != 3 or not _whole(data.get("day"),0,mini(MAX_DAY,max_day)) or not _whole(data.get("attempts"),0,MAX_ATTEMPTS):
+	if not data is Dictionary:
+		return false
+	var missed: bool = data.has("missed_only")
+	if missed and (typeof(data["missed_only"]) != TYPE_BOOL or not data["missed_only"]):
+		return false
+	if data.size() != 3+int(missed) or not _whole(data.get("day"),0,mini(MAX_DAY,max_day)) or not _whole(data.get("attempts"),0,MAX_ATTEMPTS):
 		return false
 	var day := int(data.day)
 	var attempts := int(data.attempts)
@@ -123,9 +143,15 @@ func restore(data: Variant, max_day: int = MAX_DAY) -> bool:
 		if not id is String or not FISH.has(id) or found.has(id):
 			return false
 		found.append(id)
-	if (day == 0) != found.is_empty() or (day > 0 and found.size() > (day - 1) * MAX_ATTEMPTS + attempts):
+	if missed:
+		if day == 0 or not found.is_empty():
+			return false
+	elif (day == 0) != found.is_empty():
+		return false
+	if day > 0 and found.size() > (day - 1)*MAX_ATTEMPTS+attempts:
 		return false
 	_day = day
 	_attempts = attempts
 	_discovered = found
+	_missed_only = missed
 	return true

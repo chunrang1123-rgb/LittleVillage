@@ -5,6 +5,7 @@ signal resume_requested
 signal save_requested
 signal load_requested
 signal music_toggle_requested
+signal motion_toggle_requested
 signal quit_requested
 signal toast_requested(message: String)
 
@@ -42,6 +43,7 @@ const SKILLS := ["farm", "ranch", "forest", "explore"]
 var _state
 var _page := 0
 var _music_enabled := true
+var _gentle := false
 var _market_allowed := false
 var _seed_shop_allowed := false
 var _kitchen_allowed := false
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_scroll.position = Vector2(16, 107)
 	_scroll.size = Vector2(572, 192)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
 	frame.add_child(_scroll)
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -183,6 +186,11 @@ func set_seed_shop_allowed(allowed: bool) -> void:
 func set_kitchen_allowed(allowed: bool) -> void:
 	_kitchen_allowed = allowed
 
+func set_gentle(value: bool) -> void:
+	_gentle = value
+	if visible and _page == 4:
+		_show_page(_page)
+
 func set_music_enabled(enabled: bool) -> void:
 	_music_enabled = enabled
 	if visible and _page == 4:
@@ -258,6 +266,7 @@ func _row(title: String, details: String, status: String = "", action: Callable 
 	labels.add_theme_constant_override("separation", 2)
 	h.add_child(labels)
 	var head := _label(title, 13, CREAM)
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	labels.add_child(head)
 	if not details.is_empty():
 		var info := _label(details, 11, MUTED)
@@ -290,6 +299,13 @@ func _overview() -> void:
 	_section("강원 산골마을의 오늘")
 	_row("농장으로", "%d개 경작지 · %d종 계절 작물 · 밭 갈기 → 파종 → 물 주기 → 수확" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
 	_row("파종할 씨앗: %s" % selected.label, "보유 %d개 · %s" % [_state.item_count(selected.seed), "파종 가능" if _state.can_plant(_state.selected_crop) else "현재 계절 파종 불가"], "씨앗 고르기", _show_page.bind(7))
+	if _state.day == 1 and _state.crop_states.count(GameState.CropState.EMPTY) == GameState.PLOT_COUNT:
+		_row("첫날 · 씨앗 네 봉지", "J를 눌러 돌아가세요. 집 앞 텃밭에 서서 E로 심고 다시 E로 물을 주세요. G 지도에서 낚시터도 찾아보세요.")
+	if _state.squirrel.stage > 0:
+		_row("황금 다람쥐 · %d/4" % _state.squirrel.stage, _state.squirrel.hint(_state))
+	var letter: Dictionary = _state.letter.details(_state)
+	if not letter.is_empty():
+		_row("할머니 전화 · %s" % letter.title, "오늘 밤 잠들기 전에 T로 다시 통화할 수 있어요.", "받음" if letter.claimed else "선물 도착")
 	_section("오늘의 밭 관리")
 	var forecast := PackedStringArray()
 	for offset in range(1, 4):
@@ -303,6 +319,8 @@ func _overview() -> void:
 	var growing := 0
 	var ripe := 0
 	for i in range(GameState.PLOT_COUNT):
+		if _state.crop_states[i] == GameState.CropState.PLANTED:
+			thirsty += 1
 		if _state.crop_states[i] == GameState.CropState.RIPE:
 			ripe += 1
 		if _state.crop_states[i] == GameState.CropState.WATERED:
@@ -311,9 +329,24 @@ func _overview() -> void:
 				thirsty += 1
 	_row("성장 %d칸 · 급수 필요 %d칸 · 수확 %d칸" % [growing, thirsty, ripe], "매일 물을 주면 풍작 기회가 생깁니다. 비와 구리 물길도 관리에 포함되며, 날씨에 따라 보상은 달라져요.")
 	for i in range(GameState.PLOT_COUNT):
-		if _state.crop_states[i] == GameState.CropState.WATERED:
-			var crop_label: String = GameState.CROPS[_state.crop_ids[i]].label
-			_row("밭 %d · %s" % [i+1, crop_label], "%s · %s" % [_state.crop_time_text(i), _state.crop_care_text(i)], "급수 필요" if _state.crop_needs_care(i) else "성장 중")
+		if _state.crop_states[i] == GameState.CropState.EMPTY:
+			continue
+		var crop: Dictionary = GameState.CROPS[_state.crop_ids[i]]
+		var title := "밭 %d · %s" % [i+1, crop.label]
+		if crop.has("harvests"):
+			title += " · 수확 %d/%d회차" % [_state.harvest_round(i), crop.harvests]
+		match _state.crop_states[i]:
+			GameState.CropState.PLANTED:
+				_row(title, "물을 주면 자라요. 기본 %d일 후 수확할 수 있습니다." % _state.crop_cycle_days(i), "급수 필요")
+			GameState.CropState.WATERED:
+				_row(title, "수확까지 %s · %s" % [_state.crop_time_text(i), _state.crop_care_text(i)], "급수 필요" if _state.crop_needs_care(i) else "성장 중")
+			GameState.CropState.RIPE:
+				var next := "수확을 마치면 새 씨앗을 심을 수 있어요."
+				if _state.can_regrow(i):
+					next = "수확 후 물을 주면 기본 %d일 뒤 다시 열려요." % crop.regrow_days
+				elif crop.has("harvests"):
+					next = "마지막 수확입니다. 새 씨앗을 준비하세요."
+				_row(title, next, "수확 가능")
 	_section("하루의 기운")
 	_vitals_card()
 	_paragraph("06:00 기상 · 다음 날 02:00 자동 취침. 작업에는 기력, 전투·함정에는 체력, 기술에는 마나가 필요합니다. C로 쉬거나 보관함의 음식을 먹어 회복하세요.")
@@ -424,6 +457,10 @@ func _inventory() -> void:
 	for id in catalog:
 		var food: Dictionary = catalog[id]
 		var stock: int = _state.item_count(id)
+		# Recipes have their own list. Keep the bag accessible
+		# without scrolling past every dish the player has yet to cook.
+		if stock == 0 and GameState.Kitchen.RECIPES.has(id):
+			continue
 		var can_eat: bool = stock > 0 and _food_helpful(food)
 		var action := "먹기" if can_eat else ("회복 불필요" if stock > 0 else "없음")
 		_row("%s  ×%d" % [food.label, stock], "기력 +%d · 체력 +%d · 마나 +%d" % [int(food.stamina), int(food.health), int(food.mana)], action, _eat_food.bind(str(id), _page_generation), can_eat)
@@ -474,6 +511,7 @@ func _inventory_group(title: String, group: Array) -> void:
 		cell.add_theme_stylebox_override("panel", _style(PANEL, EDGE, 4))
 		row.add_child(cell)
 		var l := _label("%s  ×%d" % [_item_name(id), _state.item_count(id)], 12, CREAM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cell.add_child(l)
 	for _i in range((3 - (group.size() % 3)) % 3):
 		var filler := Control.new()
@@ -565,10 +603,18 @@ func _help() -> void:
 	_row("계속하기", "수첩을 닫고 농장으로 돌아갑니다.", "계속", func(): resume_requested.emit())
 	_row("저장하기", "날짜, 보유 물품, 기력·체력·마나와 농장·숙련도 진행 상황을 저장합니다.", "저장", func(): save_requested.emit())
 	_row("불러오기", "마지막 수동 저장 상태로 돌아갑니다.", "불러오기", func(): load_requested.emit())
+	_row("아침 자동 저장", "잠에서 깨어나면 수동 기록과 별도로 저장해요. 시작 화면에서 자동 저장을 골라 이어 하세요.")
 	_row("저장 후 종료", "현재 게임을 저장하고 종료합니다. 두 번 확인하세요.", "저장 후 종료", _confirm_quit)
+	_row("화면 흔들림", "끄면 작업 시 화면이 흔들리지 않고 확대·축소가 즉시 적용됩니다.", "켜기" if _gentle else "끄기", func(): motion_toggle_requested.emit())
 	_row("배경음악", "M 키로 언제든 음악을 켜거나 끌 수 있습니다.", "끄기" if _music_enabled else "켜기", func(): music_toggle_requested.emit())
 	_paragraph("WASD / 방향키 이동 · Shift 달리기 · E 작업 · 1~0 도구 선택 · R / 좌클릭 도구 사용 · Tab 도구 세트 전환 · B 배치 · 휠 확대·축소.")
-	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · I 안내 · J 수첩 · Esc 일시 정지 · K 저장 · L 불러오기 · M 음악. 집 앞 휴식 지점에서 잠을 자고 다음 날 06:00에 일어납니다.")
+	_paragraph("F 퇴비 · Space 숙련 작업 · C 휴식 · G 지도 · I 안내 · J 수첩 · Esc 일시 정지 · K 수동 저장 · L 수동 기록 불러오기 · M 음악.")
+	_section("산골 나들이")
+	_row("계곡 낚시", "E로 바로 낚거나 Space로 도전하세요. 두 깃발 사이에 물고기가 오면 Space로 당겨요. 세 번 중 두 번 성공하면 보너스가 있어요. S 느리게 · Esc 취소")
+	_row("황금 다람쥐", "가을에 맑거나 바람 부는 날 아침 6시부터 정오 전까지 북쪽 채집지에서 Q를 눌러 보세요. 다른 날 다시 찾아가면 조금씩 가까워집니다.")
+	_row("할머니 전화", "춘분·하지·추분·동지에 할머니가 제철 음식을 보내세요. Esc로 미루고 그날 안에 T로 다시 받아도 돼요.")
+	_section("하루의 리듬")
+	_paragraph("집 앞 휴식 지점에서 잠을 자고 다음 날 06:00에 일어납니다.")
 	_paragraph("매일 02:00에는 자동으로 집에서 잠을 잡니다. 밭 갈기·벌목·채굴은 기력을, 전투·함정은 체력을, 기술은 마나를 소모합니다. 집 근처에서 C로 쉬면 기력·체력·마나가 조금 회복되고, 밖에서 쉬면 기력이 회복됩니다. 음식은 보관함에서 먹을 수 있어요.\n한 계절은 28일, 한 해는 112일이며 성장 일수와 금액은 게임 내 밸런스입니다.")
 
 func _confirm_quit() -> void:
@@ -678,9 +724,22 @@ func _seed_catalog() -> void:
 		_paragraph("종자 장터에서는 상점 씨앗만 구입할 수 있어요. 야생 씨앗은 직접 채집해야 합니다.")
 	else:
 		_paragraph("어디서나 파종할 씨앗을 바꿀 수 있어요. 구매는 농장 종자 장터에서만 가능합니다.")
-	_paragraph("계절에 맞는 씨앗을 고르고 밭을 갈아 심은 뒤 물을 주세요. 숙련도에 따라 기본 성장 일수가 줄어들고, 하루 한 번 관리하면 날씨에 따라 풍작 보너스가 생길 수 있어요.")
+	_section("한 번 심고 여러 번 수확")
+	_paragraph("수확한 자리에 물을 주면 다시 자라요. 퇴비는 한 번의 수확에만 쓰여요. 제철이 지나면 자라던 작물만 마지막으로 거둘 수 있어요.")
 	for crop_id in GameState.CROPS:
-		_seed_card(crop_id)
+		if GameState.CROPS[crop_id].has("harvests"):
+			_seed_card(crop_id)
+	_section("한 번 수확하는 작물")
+	_paragraph("밭을 갈고 계절에 맞는 씨앗을 심은 뒤 물을 주세요. 숙련도가 오르면 더 빨리 자라며 매일 돌보면 날씨에 따라 풍작 보너스를 받아요.")
+	for crop_id in GameState.CROPS:
+		if not GameState.CROPS[crop_id].has("harvests"):
+			_seed_card(crop_id)
+
+func _seasons_text(seasons: Array) -> String:
+	var names := PackedStringArray()
+	for season in seasons:
+		names.append(SEASONS.get(season, season))
+	return "사계절" if names.size() == SEASONS.size() else "·".join(names)
 
 func _seed_card(id: String) -> void:
 	var crop: Dictionary = GameState.CROPS[id]
@@ -711,12 +770,19 @@ func _seed_card(id: String) -> void:
 	var title := _label("%s · 보유 %d개" % [crop.label, stock], 13, CREAM)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	labels.add_child(title)
-	var seasons := PackedStringArray()
-	for season in crop.seasons:
-		seasons.append(SEASONS.get(season, season))
-	var detail := _label("%s · %s · 기본 %d일 · 수확 %d개" % [" / ".join(seasons), "파종 가능" if plantable else "파종 불가", int(crop.grow_days), int(crop["yield"])], 11, MUTED if plantable else RED_CLAY)
+	var cycle := "기본 %d일 · 수확 %d개" % [crop.grow_days, crop["yield"]]
+	if crop.has("harvests"):
+		cycle = "첫 수확 %d일 · 이후 %d일마다 · 최대 %d회" % [crop.grow_days, crop.regrow_days, crop.harvests]
+	var detail := _label("제철 %s · %s · %s" % [_seasons_text(crop.seasons), "파종 가능" if plantable else "파종 불가", cycle], 11, MUTED if plantable else RED_CLAY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	labels.add_child(detail)
+	if crop.has("harvests"):
+		for recipe in GameState.Kitchen.RECIPES.values():
+			if recipe.needs.has(id):
+				var pairing := _label("제철 요리  %s  ·  %s" % [recipe.label, _seasons_text(recipe.seasons)], 11, JADE)
+				pairing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				labels.add_child(pairing)
+				break
 	var choose := _button("선택됨" if selected else "선택", Vector2(78, 30))
 	choose.disabled = selected
 	choose.pressed.connect(_choose_seed.bind(id))
@@ -782,13 +848,14 @@ func _buy_seed(id: String, amount: SpinBox) -> void:
 	toast_requested.emit(message)
 
 func _kitchen() -> void:
-	_section("제철 밥상 · 요리 수첩")
-	_row("마을의 제철 밥상 소식", "재료가 준비된 날에만 가끔 추천합니다.", "끄기" if _state.kitchen.enabled else "켜기", _toggle_meal_recommendations.bind(_page_generation))
+	var in_season := GameState.Kitchen.recipe_ids(_state.day)
+	_section("제철 밥상 · 요리 수첩  |  %s 요리 %d종" % [SEASONS[_state.season_name()], in_season.size()])
+	_row("마을의 제철 밥상 소식", "재료가 있으면 2~3일 간격으로 추천해요. 같은 계절에는 같은 요리를 두 번 권하지 않아요.", "끄기" if _state.kitchen.enabled else "켜기", _toggle_meal_recommendations.bind(_page_generation))
 	if not _state.kitchen.last_recommended.is_empty():
 		var last: Dictionary = GameState.Kitchen.RECIPES[_state.kitchen.last_recommended]
 		_paragraph("최근 소식 · " + last.tip)
 	_paragraph("집 앞에서 수첩을 열면 보유 재료를 사용해 요리할 수 있어요." if not _kitchen_allowed else "집 앞 부엌 · 요리를 먹으면 기력과 체력, 마나가 회복됩니다.")
-	for id in GameState.Kitchen.recipe_ids(_state.day):
+	for id in in_season:
 		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]
 		var ingredients := PackedStringArray()
 		for item in recipe.needs:
@@ -798,21 +865,29 @@ func _kitchen() -> void:
 	_section("요리 발견 기록  %d / %d" % [_state.kitchen.discovered().size(), GameState.Kitchen.RECIPES.size()])
 	for id in GameState.Kitchen.RECIPES:
 		var recipe: Dictionary = GameState.Kitchen.RECIPES[id]
-		_row(recipe.label, "", "발견" if id in _state.kitchen.discovered() else "미발견")
+		var needs := PackedStringArray()
+		for item in recipe.needs:
+			needs.append("%s ×%d" % [_item_name(item), recipe.needs[item]])
+		_row(recipe.label, "%s  |  %s" % [_seasons_text(recipe.seasons), ", ".join(needs)], "발견" if id in _state.kitchen.discovered() else "미발견")
 	_section("계곡 어종 도감  %d / %d" % [_state.fishing.discovered().size(), GameState.StreamFishing.FISH.size()])
-	_paragraph("계절과 날씨, 시간에 따라 다른 물고기가 나타납니다.")
+	_paragraph("계곡에서 E 일반 낚시 · Space 도전 낚시 · S 느리게 · Esc 취소. 하루 %d회 중 %d회 남았어요." % [GameState.StreamFishing.MAX_ATTEMPTS, _state.fishing.remaining(_state.day)])
 	for id in GameState.StreamFishing.FISH:
 		var fish: Dictionary = GameState.StreamFishing.FISH[id]
-		var seasons := PackedStringArray()
-		for season in fish.seasons:
-			seasons.append(SEASONS.get(season, season))
-		_row(fish.label, "출현 계절: %s · 판매가 %d원" % [", ".join(seasons), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if id in _state.fishing.discovered() else "미발견")
+		var skies := PackedStringArray()
+		for weather in fish.weather:
+			skies.append(WEATHER.get(weather, weather))
+		var hours := PackedStringArray()
+		for interval in fish.hours:
+			hours.append("%02d시~%02d시" % [floori(interval[0]/60.0), floori(interval[1]/60.0)])
+		_row(fish.label, "%s  |  %s  |  %s  |  판매가 %d원" % [_seasons_text(fish.seasons), "·".join(skies), ", ".join(hours), fish.price], ("발견 · 보유 %d" % _state.item_count(id)) if id in _state.fishing.discovered() else "미발견")
 
 func _cook_one(id: String, generation: int) -> void:
 	if not visible or _page != 8 or generation != _page_generation or not _kitchen_allowed:
 		return
 	var message: String = _state.cook_meal(id)
+	var offset := _scroll.scroll_vertical
 	_show_page(8)
+	_scroll.set_deferred("scroll_vertical", offset)
 	set_notice(message)
 	toast_requested.emit(message)
 

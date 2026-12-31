@@ -19,6 +19,14 @@ var crop_care := CropCare.new(PLOT_COUNT)
 const CALENDAR_SCHEMA_VERSION := 8
 const Kitchen = preload("res://scripts/seasonal_kitchen.gd")
 const StreamFishing = preload("res://scripts/stream_fishing.gd")
+const SquirrelFriend = preload("res://scripts/squirrel_friend.gd")
+const SeasonalLetter = preload("res://scripts/seasonal_letter.gd")
+const GuardianPet = preload("res://scripts/guardian_pet.gd")
+const Rider = preload("res://scripts/rider.gd")
+var guardians := GuardianPet.new()
+var rider := Rider.new()
+var letter := SeasonalLetter.new()
+var squirrel := SquirrelFriend.new()
 var kitchen := Kitchen.new()
 var fishing := StreamFishing.new()
 const VITALS_SCHEMA_VERSION := 7
@@ -74,6 +82,7 @@ const WORK_COST := {"hoe":4,"seed":2,"water":2,"sickle":3,"feed":2,"collect":3,"
 const SKILL_MANA_COST := 5
 const FORAGE_STAMINA_COST := 3
 const FOODS := {
+	"redbean_porridge": {"label":"동지팥죽","stamina":52,"health":12,"mana":18},
 	"rice_ball": {"label":"보리주먹밥","stamina":25,"health":2,"mana":3},
 	"carrot": {"label":"당근","stamina":20,"health":10,"mana":0},
 	"springbell": {"label":"냉이","stamina":22,"health":4,"mana":5},
@@ -111,8 +120,9 @@ const WEATHER_PATTERNS := [
 	["Wind", "Clear", "Rain", "Wind", "Clear", "Wind", "Rain"],
 	["Snow", "Clear", "Snow", "Wind", "Snow", "Clear", "Snow"],
 ]
-# Provisional species catalog. Season restricts planting only, so a planted
-# crop never dies just because the calendar changes while the player is away.
+# A change of season never destroys an existing crop. Only starting a new
+# planting or regrowth cycle is restricted to in-season days.
+# For repeat crops the seed cost is paid once, and compost lasts one cycle.
 const CROPS := {
 	"potato": {"label":"감자", "seed":"potato_seed", "seed_price":100, "grow_days":3, "grow_seconds":432.0, "yield":1, "price":300, "source":"shop", "seasons":["Spring","Summer"], "color":"#CBAC74"},
 	"corn": {"label":"찰옥수수", "seed":"corn_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Summer"], "color":"#F3CD64"},
@@ -123,6 +133,11 @@ const CROPS := {
 	"ember_pumpkin": {"label":"단호박", "seed":"ember_pumpkin_seed", "seed_price":190, "grow_days":5, "grow_seconds":720.0, "yield":1, "price":550, "source":"shop", "seasons":["Autumn"], "color":"#E16E52"},
 	"frostleaf": {"label":"겨울배추", "seed":"frostleaf_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Winter"], "color":"#8DD9D4"},
 	"moonroot": {"label":"산더덕", "seed":"moonroot_seed", "seed_price":0, "grow_days":5, "grow_seconds":720.0, "yield":1, "price":750, "source":"forage", "seasons":["Spring","Autumn"], "color":"#B58ADD"},
+	"tomato": {"label":"방울토마토", "seed":"tomato_seed", "seed_price":310, "grow_days":4, "grow_seconds":576.0, "regrow_days":3, "harvests":3, "yield":1, "price":420, "source":"shop", "seasons":["Spring","Summer"], "color":"#ED5A48"},
+	"cucumber": {"label":"오이", "seed":"cucumber_seed", "seed_price":190, "grow_days":3, "grow_seconds":432.0, "regrow_days":3, "harvests":3, "yield":1, "price":300, "source":"shop", "seasons":["Spring","Summer"], "color":"#499850"},
+	"pepper": {"label":"풋고추", "seed":"pepper_seed", "seed_price":280, "grow_days":4, "grow_seconds":576.0, "regrow_days":4, "harvests":4, "yield":1, "price":420, "source":"shop", "seasons":["Summer","Autumn"], "color":"#6BAB41"},
+	"lettuce": {"label":"상추", "seed":"lettuce_seed", "seed_price":115, "grow_days":2, "grow_seconds":288.0, "regrow_days":2, "harvests":4, "yield":1, "price":180, "source":"shop", "seasons":["Spring","Autumn"], "color":"#92CD57"},
+	"zucchini": {"label":"애호박", "seed":"zucchini_seed", "seed_price":260, "grow_days":3, "grow_seconds":432.0, "regrow_days":2, "harvests":3, "yield":1, "price":300, "source":"shop", "seasons":["Summer","Autumn"], "color":"#B9CF59"},
 }
 
 # Old saves stored remaining real-time seconds using these prototype maxima.
@@ -184,6 +199,8 @@ enum CowState { HUNGRY, PROCESSING, READY }
 var coins: int = START_COINS
 var crop_states: Array[int] = [CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY, CropState.EMPTY]
 var crop_timers: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+# One-based cycle for repeating crops, zero for one-off crops and empty plots.
+var _repeat_rounds: Array[int] = []
 var selected_crop: String = CROP_ID
 var tilled: Array[bool] = [true, true, true, true, false, false, false, false, false, false, false, false]
 var auto_sleep_serial := 0
@@ -207,6 +224,8 @@ var _seasonal_claim_cycle := -1
 var _seasonal_claimed: Array[int] = []
 
 func _init() -> void:
+	_repeat_rounds.resize(PLOT_COUNT)
+	_repeat_rounds.fill(0)
 	mine.bind_vitals(vitals)
 
 var seeds: int:
@@ -264,6 +283,53 @@ func crop_time_text(index: int) -> String:
 	var hours := floori(float(minutes % MINUTES_PER_DAY) / 60.0)
 	return "%d일 %d시간" % [days, hours] if days > 0 else "%d시간 %d분" % [hours, minutes % 60]
 
+func harvest_round(index: int) -> int:
+	if index < 0 or index >= PLOT_COUNT or crop_states[index] == CropState.EMPTY:
+		return 0
+	return maxi(1, _repeat_rounds[index])
+
+func crop_cycle_days(index: int) -> int:
+	var round_no := harvest_round(index)
+	if round_no == 0:
+		return 0
+	var spec: Dictionary = CROPS[crop_ids[index]]
+	return int(spec.regrow_days) if round_no > 1 else int(spec.grow_days)
+
+static func _cycle_duration(spec: Dictionary, round_no: int) -> float:
+	if round_no <= 1:
+		return float(spec.grow_seconds)
+	return float(spec.regrow_days) * MINUTES_PER_DAY / PRODUCTION_GAME_MINUTES_PER_UNIT
+
+func _initial_water(plot: int) -> void:
+	crop_states[plot] = CropState.WATERED
+	crop_care.water(plot, day)
+	crop_timers[plot] = _cycle_duration(CROPS[crop_ids[plot]], _repeat_rounds[plot]) * progress.speed_multiplier("farm")
+
+func _begin_growth(plot: int) -> void:
+	crop_care.begin(plot, day)
+	crop_states[plot] = CropState.PLANTED
+	crop_timers[plot] = 0.0
+	if weather_name() == "Rain" or item_count("irrigator") > 0:
+		_initial_water(plot)
+
+func can_regrow(plot: int) -> bool:
+	if plot < 0 or plot >= PLOT_COUNT or _repeat_rounds[plot] == 0:
+		return false
+	var spec: Dictionary = CROPS[crop_ids[plot]]
+	if _repeat_rounds[plot] >= int(spec.harvests):
+		return false
+	# If a ripe plant is left unattended for several seasons it still yields
+	# once, but its dormant stalk cannot restart next year.
+	var start: int = crop_care.plots[plot].start
+	if start < 1 or day < start or day - start >= DAYS_PER_YEAR:
+		return false
+	var first := floori(float(start - 1) / DAYS_PER_SEASON)
+	var current := floori(float(day - 1) / DAYS_PER_SEASON)
+	for season in range(first, current + 1):
+		if not SEASONS[season % SEASONS.size()] in spec.seasons:
+			return false
+	return true
+
 func crop_needs_care(index: int) -> bool:
 	return index >= 0 and index < PLOT_COUNT and crop_states[index] == CropState.WATERED and crop_care.needs_water(index, day)
 
@@ -271,7 +337,7 @@ func crop_care_text(index: int) -> String:
 	if not crop_care.tracked(index):
 		return "기존 작물"
 	var p: Dictionary = crop_care.plots[index]
-	var needed := CropCare.target_days(int(CROPS[crop_ids[index]].grow_days))
+	var needed := CropCare.target_days(crop_cycle_days(index))
 	return "관리 %d/%d일" % [mini(int(p.count), needed), needed]
 
 func crop_bonus(index: int) -> int:
@@ -280,7 +346,7 @@ func crop_bonus(index: int) -> int:
 	var matured: int = crop_care.plots[index].ripe
 	if matured < 1:
 		return 0
-	return crop_care.bonus(index, int(CROPS[crop_ids[index]].grow_days), weather_for_day(matured))
+	return crop_care.bonus(index, crop_cycle_days(index), weather_for_day(matured))
 
 func crop_growth_ratio(index: int) -> float:
 	if index < 0 or index >= PLOT_COUNT or not CROPS.has(crop_ids[index]):
@@ -289,7 +355,7 @@ func crop_growth_ratio(index: int) -> float:
 		return 1.0
 	if crop_states[index] != CropState.WATERED:
 		return 0.0
-	return clampf(1.0 - crop_timers[index] / float(CROPS[crop_ids[index]].grow_seconds), 0.0, 1.0)
+	return clampf(1.0 - crop_timers[index] / _cycle_duration(CROPS[crop_ids[index]], _repeat_rounds[index]), 0.0, 1.0)
 
 func item_count(id: String) -> int:
 	return int(_inventory.get(id, 0))
@@ -403,19 +469,23 @@ func _animal_action(target: int, bonus: int = 0) -> String:
 			return "%s is resting." % spec.name
 		CowState.READY:
 			var product: String = spec.product
-			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus + progress.yield_bonus("ranch")
+			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus + progress.yield_bonus("ranch") + guardians.ranch_yield()
 			var manure_count: int = spec.manure
 			if not _exchange({}, {product: quantity, MANURE_ID: manure_count}):
 				return "%s or manure inventory is full." % spec.label.capitalize()
 			entry.state = CowState.HUNGRY
 			entry.timer = 0.0
 			progress.record("ranch")
+			var support := guardians.record("jujak", day)
 			var finished: String = {"gather": "Gathered", "collect": "Collected", "shear": "Sheared", "milk": "Milked"}[spec.verb]
-			return "%s %s: %d %s and %d manure." % [finished, spec.name.to_lower(), quantity, spec.label, manure_count]
+			return _guardian_note("%s %s: %d %s and %d manure." % [finished, spec.name.to_lower(), quantity, spec.label, manure_count], support)
 	return "Invalid livestock state."
 
+static func _season_for_day(value: int) -> int:
+	return posmod(floori(float(value - 1) / float(DAYS_PER_SEASON)), SEASONS.size())
+
 func _season_index() -> int:
-	return posmod(floori(float(day - 1) / float(DAYS_PER_SEASON)), SEASONS.size())
+	return _season_for_day(day)
 
 func season_name() -> String:
 	return SEASONS[_season_index()]
@@ -424,7 +494,7 @@ func season_day() -> int:
 	return posmod(day - 1, DAYS_PER_SEASON) + 1
 
 static func weather_for_day(value: int) -> String:
-	var season := posmod(floori(float(value - 1) / float(DAYS_PER_SEASON)), SEASONS.size())
+	var season := _season_for_day(value)
 	return WEATHER_PATTERNS[season][posmod(value - 1, DAYS_PER_SEASON) % LEGACY_DAYS_PER_SEASON]
 
 func weather_name() -> String:
@@ -551,17 +621,22 @@ func action_hint(target: int) -> String:
 		var fertilizer_hint := "   F 퇴비" if not fertilized[plot] else "   [퇴비 사용]"
 		if crop_states[plot] == CropState.EMPTY:
 			if not tilled[plot]:
-				return "E  밭 갈기 · 스태미너 4"
+				return "E  밭 갈기 · 스태미너 %d" % work_cost(target)
 			return "E  %s 파종 · 계절 확인" % CROPS[selected_crop].label if not can_plant(selected_crop) else "E  %s 씨앗 심기" % CROPS[selected_crop].label
 		var spec: Dictionary = CROPS[crop_ids[plot]]
+		var label: String = spec.label
+		if _repeat_rounds[plot] > 0:
+			label += " %d/%d차" % [_repeat_rounds[plot], spec.harvests]
 		match crop_states[plot]:
-			CropState.PLANTED: return "E  %s 물 주기" % spec.label + fertilizer_hint
-			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [spec.label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
+			CropState.PLANTED: return "E  %s 물 주기" % label + fertilizer_hint
+			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
 			CropState.RIPE:
-				var harvest_hint := "E  %s %d개 수확" % [spec.label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + crop_bonus(plot)]
+				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + crop_bonus(plot) + guardians.farming_yield()]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
 				if not special.is_empty():
 					harvest_hint += " + 특수 작물"
+				if _repeat_rounds[plot] > 0:
+					harvest_hint += " · 재수확 가능" if can_regrow(plot) else " · 마지막 수확"
 				return harvest_hint
 	return "Explore your farm"
 
@@ -572,13 +647,14 @@ func fertilize_plot(index: int) -> String:
 		return "Only planted or watered crops can be fertilized."
 	if fertilized[index]:
 		return "This crop is already fertilized."
-	if not vitals.can_spend(WORK_COST.fertilizer):
+	var cost := int(WORK_COST.fertilizer) - guardians.work_discount("fertilizer",true,false)
+	if not vitals.can_spend(cost):
 		return "스태미너가 부족합니다."
 	if not remove_item(COMPOST_ID, 1):
 		return "You need 1 compost."
 	fertilized[index] = true
-	vitals.spend(WORK_COST.fertilizer)
-	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm")]
+	vitals.spend(cost)
+	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + guardians.farming_yield()]
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
@@ -686,8 +762,15 @@ func use_tool(tool: String, target: int) -> String:
 func perform_action(target: int) -> String:
 	return _perform_action(target, 0)
 
+func work_cost(target: int) -> int:
+	var tool := contextual_tool(target)
+	return maxi(0,int(WORK_COST.get(tool,0)) - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target)))
+
+func _guardian_note(message: String, note: String) -> String:
+	return message if note.is_empty() else message+" · "+note
+
 func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
-	var stamina_cost := int(WORK_COST.get(contextual_tool(target), 0))
+	var stamina_cost := work_cost(target)
 	if not vitals.can_spend(stamina_cost, mana_cost):
 		return "스태미너가 부족합니다." if vitals.stamina < stamina_cost else "마나가 부족합니다."
 	# Work routines report localized failure strings, so test the authoritative
@@ -735,13 +818,13 @@ func _apply_action(target: int, bonus: int) -> String:
 			CowState.PROCESSING:
 				return "Cow is resting."
 			CowState.READY:
-				var milk_count := (2 if barn_upgraded else 1) + bonus + progress.yield_bonus("ranch")
+				var milk_count := (2 if barn_upgraded else 1) + bonus + progress.yield_bonus("ranch") + guardians.ranch_yield()
 				if not _exchange({}, {MILK_ID: milk_count, MANURE_ID: 1}):
 					return "Milk or manure inventory is full."
 				cow_state = CowState.HUNGRY
 				cow_timer = 0.0
 				progress.record("ranch")
-				return "Collected %d milk and 1 manure." % milk_count
+				return _guardian_note("Collected %d milk and 1 manure." % milk_count, guardians.record("jujak",day))
 		return "Invalid cow state."
 	if target == 8 or target == 9:
 		var index := target - 8
@@ -792,18 +875,13 @@ func _apply_action(target: int, bonus: int) -> String:
 			if not remove_item(spec.seed, 1):
 				return "%s 씨앗이 필요합니다. %s" % [spec.label, "숲에서 채집하세요." if spec.source == "forage" else "씨앗 상점을 방문하세요."]
 			crop_ids[plot] = selected_crop
-			crop_care.begin(plot, day)
-			if weather_name() == "Rain" or item_count("irrigator") > 0:
-				crop_states[plot] = CropState.WATERED
-				crop_care.water(plot, day)
-				crop_timers[plot] = float(spec.grow_seconds) * progress.speed_multiplier("farm")
+			_repeat_rounds[plot] = 1 if spec.has("harvests") else 0
+			_begin_growth(plot)
+			if crop_states[plot] == CropState.WATERED:
 				return "%s 파종 및 자동 급수 완료 · %s 후 수확" % [spec.label, crop_time_text(plot)]
-			crop_states[plot] = CropState.PLANTED
 			return "%s 파종 완료 · 이제 물을 주세요." % spec.label
 		CropState.PLANTED:
-			crop_states[plot] = CropState.WATERED
-			crop_care.water(plot, day)
-			crop_timers[plot] = float(CROPS[crop_ids[plot]].grow_seconds) * progress.speed_multiplier("farm")
+			_initial_water(plot)
 			return "%s 급수 완료 · %s 후 수확" % [CROPS[crop_ids[plot]].label, crop_time_text(plot)]
 		CropState.WATERED:
 			if crop_care.water(plot, day):
@@ -813,20 +891,28 @@ func _apply_action(target: int, bonus: int) -> String:
 			var id: String = crop_ids[plot]
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
-			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + care_bonus
+			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var harvest := {id: yield_count}
 			if not special.is_empty():
 				harvest[special] = 1
 			if not _exchange({}, harvest):
 				return "수확물을 더 보관할 수 없습니다."
+			fertilized[plot] = false
+			progress.record("farm")
+			var message := "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
+			message = _guardian_note(message,guardians.record("hyeonmu",day))
+			if can_regrow(plot):
+				_repeat_rounds[plot] += 1
+				_begin_growth(plot)
+				var next := "%s 후 재수확" % crop_time_text(plot) if crop_states[plot] == CropState.WATERED else "물을 주면 다시 자랍니다"
+				return message + " · " + next
+			_repeat_rounds[plot] = 0
 			crop_states[plot] = CropState.EMPTY
 			crop_timers[plot] = 0.0
 			crop_ids[plot] = ""
 			crop_care.clear(plot)
-			fertilized[plot] = false
-			progress.record("farm")
-			return "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
+			return message
 	return "Invalid crop state."
 
 func _advance_production(delta: float) -> void:
@@ -857,11 +943,10 @@ func _rain_on_day_change(previous_day: int) -> void:
 	if day == previous_day or (weather_name() != "Rain" and item_count("irrigator") == 0):
 		return
 	for i in range(PLOT_COUNT):
-		if crop_states[i] in [CropState.PLANTED, CropState.WATERED]:
-			crop_care.water(i, day)
 		if crop_states[i] == CropState.PLANTED:
-			crop_states[i] = CropState.WATERED
-			crop_timers[i] = float(CROPS[crop_ids[i]].grow_seconds) * progress.speed_multiplier("farm")
+			_initial_water(i)
+		elif crop_states[i] == CropState.WATERED:
+			crop_care.water(i, day)
 
 # Day counter is a 06:00-to-06:00 lifestyle day; after midnight we
 # deliberately keep that day until sleep. 02:00 forces a 4-hour sleep.
@@ -1002,7 +1087,7 @@ func time_text() -> String:
 
 func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
-	return {
+	var data := {
 		"schema_version": SCHEMA_VERSION,
 		"crop_care": crop_care.snapshot(),
 		"kitchen": kitchen.snapshot(),
@@ -1034,6 +1119,19 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	# Existing v10 saves predate the new species. A cycle ledger is required
+	# only for gardens with repeat crops, including their first cycle.
+	if _repeat_rounds.count(0) != PLOT_COUNT:
+		data["repeat_rounds"] = _repeat_rounds.duplicate()
+	if not guardians.starter.is_empty():
+		data["guardians"] = guardians.snapshot()
+	if rider.owned:
+		data["rider"] = rider.snapshot()
+	if letter.last_claim > 0:
+		data["letter"] = letter.snapshot()
+	if squirrel.stage > 0:
+		data["squirrel"] = squirrel.snapshot()
+	return data
 
 func _number_in_range(value: Variant, low: float, high: float) -> bool:
 	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
@@ -1062,6 +1160,18 @@ func restore(data: Dictionary) -> bool:
 		return false
 	var current_schema := _whole_in_range(data.get("schema_version"), CALENDAR_SCHEMA_VERSION, SCHEMA_VERSION)
 	if not _whole_in_range(data["day"], 1, MAX_DAY if current_schema else LEGACY_MAX_DAY):
+		return false
+	var next_guardians := GuardianPet.new()
+	if data.has("guardians") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_guardians.restore(data.guardians,int(data.day))):
+		return false
+	var next_rider := Rider.new()
+	if data.has("rider") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_rider.restore(data.rider)):
+		return false
+	var next_letter := SeasonalLetter.new()
+	if data.has("letter") and (not _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION) or not next_letter.restore(data.letter, int(data.day))):
+		return false
+	var next_squirrel := SquirrelFriend.new()
+	if data.has("squirrel") and (not _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION) or not next_squirrel.restore(data.squirrel, int(data.day))):
 		return false
 	var next_kitchen := Kitchen.new()
 	var next_fishing := StreamFishing.new()
@@ -1173,6 +1283,12 @@ func restore(data: Dictionary) -> bool:
 		saved_crop_ids = data.crop_ids
 	elif data.has("selected_crop") or data.has("crop_ids"):
 		return false
+	var has_rounds := data.has("repeat_rounds")
+	if has_rounds and (not _whole_in_range(data.get("schema_version"), 10, SCHEMA_VERSION) or not data.repeat_rounds is Array or data.repeat_rounds.size() != PLOT_COUNT):
+		return false
+	var next_rounds: Array[int] = []
+	next_rounds.resize(PLOT_COUNT)
+	next_rounds.fill(0)
 	var next_crop_ids: Array[String] = []
 	var next_states: Array[int] = []
 	var next_timers: Array[float] = []
@@ -1189,7 +1305,14 @@ func restore(data: Dictionary) -> bool:
 				return false
 		if not vitals_schema and not id.is_empty() and not LEGACY_CROP_SECONDS.has(id):
 			return false
-		var maximum := 0.0 if id.is_empty() else float(CROPS[id].grow_seconds if vitals_schema else LEGACY_CROP_SECONDS[id])
+		var rounds := 0 if id.is_empty() else int(CROPS[id].get("harvests", 0))
+		if has_rounds:
+			if not _whole_in_range(data.repeat_rounds[i], 1 if rounds > 0 else 0, rounds):
+				return false
+			next_rounds[i] = int(data.repeat_rounds[i])
+		elif rounds > 0:
+			return false
+		var maximum := 0.0 if id.is_empty() else (_cycle_duration(CROPS[id], next_rounds[i]) if vitals_schema else float(LEGACY_CROP_SECONDS[id]))
 		if not _number_in_range(saved_timers[i], 0.0, maximum):
 			return false
 		next_crop_ids.append(id)
@@ -1210,6 +1333,16 @@ func restore(data: Dictionary) -> bool:
 			return false
 	elif data.has("crop_care"):
 		return false
+	if has_rounds:
+		if next_rounds.count(0) == PLOT_COUNT:
+			return false
+		for i in range(PLOT_COUNT):
+			if next_rounds[i] == 0:
+				continue
+			var start: int = next_crop_care.plots[i].start
+			# The cycle must have actually started in a permitted season.
+			if start < 1 or not SEASONS[_season_for_day(start)] in CROPS[next_crop_ids[i]].seasons:
+				return false
 	var next_tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
 	var next_tree_timers: Array[float] = [0.0, 0.0]
 	var next_cow_state := int(CowState.HUNGRY)
@@ -1343,7 +1476,12 @@ func restore(data: Dictionary) -> bool:
 				if (animal_status == CowState.PROCESSING and timer <= 0.0) or (animal_status != CowState.PROCESSING and timer != 0.0):
 					return false
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
+	_repeat_rounds = next_rounds
 	crop_care = next_crop_care
+	guardians = next_guardians
+	rider = next_rider
+	letter = next_letter
+	squirrel = next_squirrel
 	kitchen = next_kitchen
 	fishing = next_fishing
 	mine = next_mine

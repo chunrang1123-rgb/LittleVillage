@@ -1,5 +1,5 @@
 extends SceneTree
-## Six distinct crops, twelve plots, legacy migration and profession bonuses.
+## Fourteen distinct crops, twelve plots, legacy migration and profession bonuses.
 const GameState = preload("res://scripts/game_state.gd")
 const SaveStore = preload("res://scripts/save_store.gd")
 var failures := 0
@@ -10,7 +10,7 @@ func _initialize() -> void:
 	test_professions()
 	test_schema()
 	if failures == 0:
-		print("CROP CATALOG TEST PASS: 9 crops, 12 target-mapped plots, season/restrictions, production/market, mastery, v5-to-v6 migration and atomic invalid-save rejection.")
+		print("CROP CATALOG TEST PASS: 14 crops, 12 target-mapped plots, season/restrictions, production/market, mastery, v5-to-v6 migration and atomic invalid-save rejection.")
 	else:
 		printerr("CROP CATALOG TEST FAIL: ", failures)
 	quit(0 if failures == 0 else 1)
@@ -22,7 +22,7 @@ func check(condition: bool, label: String) -> void:
 
 func test_catalog() -> void:
 	var seasons_day := {"Spring":1, "Summer":29, "Autumn":57, "Winter":85}
-	check(GameState.CROPS.size() == 9 and GameState.PLOT_COUNT == 12, "catalog and field size")
+	check(GameState.CROPS.size() == 14 and GameState.PLOT_COUNT == 12, "catalog and field size")
 	for raw_id in GameState.CROPS:
 		var id: String = raw_id
 		var spec: Dictionary = GameState.CROPS[id]
@@ -62,11 +62,13 @@ func test_catalog() -> void:
 		for _i in range(int(spec.grow_days)):
 			state.sleep_until_morning()
 		check(state.harvest_ready(21) and is_equal_approx(state.crop_growth_ratio(4), 1.0), "mature " + id)
+		var expected := int(spec.yield) + (state.crop_bonus(4) if spec.has("harvests") else 0)
 		state.use_tool("sickle", 21)
-		check(state.item_count(id) == int(spec.yield) and state.crop_ids[4].is_empty() and state.progress.xp("farm") == 1, "species-specific harvest " + id)
+		var expected_id := id if spec.has("harvests") else ""
+		check(state.item_count(id) == expected and state.crop_ids[4] == expected_id and state.progress.xp("farm") == 1, "species-specific harvest " + id)
 		var coins_before := state.coins
-		state.sell_goods({id: int(spec.yield)})
-		check(state.coins == coins_before + int(spec.yield) * int(spec.price) and state.item_count(id) == 0, "species-specific sale " + id)
+		state.sell_goods({id: expected})
+		check(state.coins == coins_before + expected * int(spec.price) and state.item_count(id) == 0, "species-specific sale " + id)
 
 	var poor := GameState.new()
 	poor.coins = 1

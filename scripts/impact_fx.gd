@@ -8,8 +8,11 @@ var force := 0.0
 var tool := ""
 var _sound: AudioStreamPlayer
 var _streams: Dictionary = {}
+var pickups: Array[Dictionary] = []
+var _font := SystemFont.new()
 
 func _ready() -> void:
+	_font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial"])
 	z_index = 30
 	_sound = AudioStreamPlayer.new()
 	_sound.volume_db = -12.0
@@ -35,9 +38,22 @@ func strike(at: Vector2, id: String) -> void:
 		_sound.play()
 	queue_redraw()
 
+func pickup(at: Vector2, label: String) -> void:
+	if pickups.size() >= 3:
+		pickups.pop_front()
+	for point in pickups:
+		if at.distance_to(point.pos) < 64:
+			point.pos.y -= 13
+	pickups.append({"pos":at, "text":label, "age":0.0})
+	queue_redraw()
+
 func advance(delta: float) -> void:
-	if remaining <= 0.0:
+	if remaining <= 0.0 and pickups.is_empty():
 		return
+	for index in range(pickups.size()-1,-1,-1):
+		pickups[index].age += delta
+		if pickups[index].age >= 1.12:
+			pickups.remove_at(index)
 	remaining = maxf(0.0, remaining - delta)
 	queue_redraw()
 
@@ -46,6 +62,12 @@ func shake() -> Vector2:
 	return Vector2(sin(remaining * 140.0), cos(remaining * 103.0)) * force * ratio * ratio
 
 func _draw() -> void:
+	for point in pickups:
+		var age: float = point.age
+		var visible_alpha := 1.0 - smoothstep(0.76,1.12,age)
+		var at: Vector2 = point.pos - Vector2(99,25 + roundi(15 * (1.0 - exp(-4.0*age))))
+		draw_string_outline(_font,at,point.text,HORIZONTAL_ALIGNMENT_CENTER,198,12,4, Color(0.12,0.19,0.16,visible_alpha))
+		draw_string(_font,at,point.text,HORIZONTAL_ALIGNMENT_CENTER,198,12,Color(1.0,0.92,0.65,visible_alpha))
 	if remaining <= 0.0:
 		return
 	var t := 1.0 - remaining / DURATION

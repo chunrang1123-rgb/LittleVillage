@@ -1,0 +1,132 @@
+extends Control
+signal chosen(id: String)
+signal changed(message: String)
+signal closed
+const Art = preload("res://scripts/guardian_art.gd")
+const Pet = preload("res://scripts/guardian_pet.gd")
+const COLORS := [Color("#87d9cb"),Color("#e3e8e4"),Color("#ffac77"),Color("#acc89f")]
+var farm
+var portraits: Texture2D
+var initial := false
+var index := 0
+var phase := 0.0
+var heading: Label
+var subline: Label
+var status: Label
+var info: Array[Label] = []
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if ResourceLoader.exists("res://assets/minhwa_guardians.webp"): portraits = load("res://assets/minhwa_guardians.webp")
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	heading = _label(Vector2(39,20),Vector2(560,29),22,Color("#fff1c5"))
+	subline = _label(Vector2(41,54),Vector2(560,28),12,Color("#bacfc4"))
+	for i in range(4):
+		var l := _label(Vector2(45+i*142,171),Vector2(125,65),12,COLORS[i])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.append(l)
+	status = _label(Vector2(42,246),Vector2(556,45),12,Color("#fff3d6"))
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hide()
+	set_process(false)
+func _label(at: Vector2,bounds: Vector2,sz: int,tint: Color) -> Label:
+	var l := Label.new()
+	l.position = at
+	l.size = bounds
+	l.add_theme_font_size_override("font_size",sz)
+	l.add_theme_color_override("font_color",tint)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(l)
+	return l
+func open_view(state, required := false) -> void:
+	farm = state
+	initial = required
+	index = maxi(0,Pet.IDS.find(farm.guardians.active))
+	heading.text = "산골을 지켜 온 네 수호신" if initial else "나의 사방신"
+	subline.text = "한 생명을 선택하세요. 작은 인연이 평생의 동료가 됩니다." if initial else "매일 돌보고 함께 일하면 성장해요. 동행 중인 수호신의 능력이 적용됩니다."
+	show()
+	set_process(true)
+	_refresh()
+func _select(i: int) -> void:
+	index = posmod(i,4)
+	_refresh()
+func _refresh() -> void:
+	for i in range(4):
+		var id: String = Pet.IDS[i]
+		var owned: bool = farm.guardians.has_pet(id)
+		var stage_text := "아기" if initial else ("미획득" if not owned else str(farm.guardians.stage_name(id)))
+		info[i].text = "%s · %s\n%s\n%s" % [Pet.SPECS[id].name,stage_text,Pet.SPECS[id].role,"동행 중" if farm.guardians.active == id else ("인연 맺기" if initial else ("동행 가능" if owned else "수호신 돌"))]
+	var id: String = Pet.IDS[index]
+	if initial:
+		status.text = "%s와 인연을 맺습니다. %s. 다른 수호신은 마을 각 방향의 돌에서 퀘스트를 받아 만나세요." % [Pet.SPECS[id].name,Pet.SPECS[id].description]
+	elif farm.guardians.has_pet(id):
+		status.text = "%s · %s\n%s" % [Pet.SPECS[id].name, "성체" if farm.guardians.next_xp(id)==0 else "경험 %d / %d" % [farm.guardians.xp(id),farm.guardians.next_xp(id)],farm.guardians.ability_text(id)]
+	else: status.text = str(farm.guardians.trial_text(id))
+	queue_redraw()
+func _main() -> void:
+	var id: String = Pet.IDS[index]
+	if initial:
+		hide()
+		set_process(false)
+		chosen.emit(id)
+	elif farm.guardians.activate(id):
+		changed.emit("%s가 함께합니다." % Pet.SPECS[id].name)
+		_refresh()
+func _care() -> void:
+	if not initial:
+		var result: String = farm.guardians.care(farm.day)
+		changed.emit(result)
+		_refresh()
+		status.text = result
+func _close() -> void:
+	if initial: return
+	hide()
+	set_process(false)
+	closed.emit()
+func _input(e: InputEvent) -> void:
+	if not visible: return
+	if e is InputEventKey and e.pressed and not e.echo:
+		var key: int = e.physical_keycode if e.physical_keycode else e.keycode
+		match key:
+			KEY_ESCAPE, KEY_P: _close()
+			KEY_LEFT, KEY_A: _select(index-1)
+			KEY_RIGHT, KEY_D: _select(index+1)
+			KEY_ENTER, KEY_KP_ENTER: _main()
+			KEY_U: _care()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		var pos: Vector2 = get_global_transform_with_canvas().affine_inverse()*e.position
+		for i in range(4):
+			if Rect2(40+i*142,84,135,156).has_point(pos): _select(i)
+		if Rect2(40,300,250,35).has_point(pos): _main()
+		if Rect2(300,300,172,35).has_point(pos): _care()
+		if Rect2(482,300,118,35).has_point(pos): _close()
+	get_viewport().set_input_as_handled()
+func _process(delta: float) -> void:
+	phase = fmod(phase+delta*2.0,600.0)
+	queue_redraw()
+func _draw() -> void:
+	draw_rect(Rect2(0,0,640,360),Color("#0c2325fa"))
+	for i in range(4):
+		var card := Rect2(40+i*142,84,135,156)
+		draw_rect(card,Color("#304d44") if index==i else Color("#253c3a"))
+		draw_rect(card,COLORS[i] if index==i else Color("#5b7768"),false,2 if index==i else 1)
+		if farm == null: continue
+		var id: String = Pet.IDS[i]
+		var owned: bool = farm.guardians.has_pet(id)
+		var stage: int = farm.guardians.stage(id) if owned else 0
+		var p := Vector2(107+i*142,146)
+		draw_circle(p-Vector2(0,17),29,Color(COLORS[i],0.13))
+		if portraits != null and stage == 0:
+			var source: Rect2 = [Rect2(45,560,410,335),Rect2(452,556,395,335),Rect2(818,535,420,340),Rect2(1230,566,410,335)][i]
+			draw_texture_rect_region(portraits,Rect2(45+i*142,89,125,77),source)
+		else:
+			Art.draw_pet(self,p,id,stage,phase+i,1,1.75)
+		if not owned and not initial: draw_rect(Rect2(p-Vector2(37,43),Vector2(74,48)),Color("#172d3055"))
+	var f: Font = heading.get_theme_font("font") if heading else ThemeDB.fallback_font
+	var caption := "%s와 시작하기  Enter" % Pet.SPECS[Pet.IDS[index]].name if initial else "동행하기  Enter"
+	for entry in [[Rect2(40,300,250,35),caption],[Rect2(300,300,172,35),"오늘 돌보기  U"],[Rect2(482,300,118,35),"닫기  Esc"]]:
+		if initial and entry[0].position.x > 40: continue
+		var box: Rect2 = entry[0]
+		draw_rect(box,Color("#426554"))
+		draw_rect(box,Color("#d3b87e"),false,1)
+		draw_string(f,box.position+Vector2(0,23),entry[1],HORIZONTAL_ALIGNMENT_CENTER,box.size.x,13,Color("#fff2cd"))
