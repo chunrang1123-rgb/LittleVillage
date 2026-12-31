@@ -90,9 +90,16 @@ func begin(farm) -> void:
 	_enter_floor(0, "S")
 	_reset_battle()
 	hp = MAX_HP
-	_ore_amount = 3 if farm.item_count("prism_pick") > 0 else 2
+	_ore_amount = ore_yield(farm)
 	exited = false
 	message = "광맥 위에서 E로 채굴하세요. 수호자와 싸울지는 선택할 수 있어요."
+
+func ore_yield(farm) -> int:
+	return (3 if farm.item_count("prism_pick") > 0 else 2) + farm.progress.yield_bonus("explore")
+
+func attack_power(farm) -> int:
+	var level: int = farm.progress.level("explore")
+	return BASE_DAMAGE + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0)
 
 func move(dir: Vector2i) -> void:
 	if exited or fighting or dir not in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -126,10 +133,14 @@ func act(farm) -> void:
 				message = "지하 %d층에 도착했습니다." % (floor_index + 1)
 		"C", "I", "Q":
 			var product: String = ORE[cell]
-			_ore_amount = 3 if farm.item_count("prism_pick") > 0 else 2
+			_ore_amount = ore_yield(farm)
 			if farm._exchange({}, {product: _ore_amount}):
 				_exhausted.append(_id(pos))
-				message = "%s %d개 획득!" % [LABEL[cell], _ore_amount]
+				var old_level: int = farm.progress.level("explore")
+				farm.progress.record("explore")
+				message = "%s %d개 획득! · 탐험 숙련도" % [LABEL[cell], _ore_amount]
+				if farm.progress.level("explore") > old_level: message += " Lv.%d 달성!" % farm.progress.level("explore")
+				_ore_amount = ore_yield(farm)
 			else:
 				message = "보관함이 가득 찼습니다. 광맥은 그대로 남습니다."
 		"G":
@@ -163,7 +174,7 @@ func battle(farm, action: String) -> void:
 			message = "후퇴했습니다. 채굴한 광물은 유지됩니다."
 			return
 		"attack":
-			var dealt := BASE_DAMAGE + (COUNTER_BONUS if empowered else 0)
+			var dealt := attack_power(farm)
 			if dealt >= enemy_hp:
 				# No claim is spent if the reward cannot fit. Retreat remains safe.
 				if not farm._exchange({}, {"prism": 1}):
@@ -171,7 +182,8 @@ func battle(farm, action: String) -> void:
 					return
 				_exhausted.append(_id(pos))
 				_reset_battle()
-				message = "%s 격파! 무지개 결정 1개 획득." % enemy_name()
+				farm.progress.record("explore", 2)
+				message = "%s 격파! 무지개 결정 1개 · 탐험 숙련도 +2" % enemy_name()
 				return
 			enemy_hp -= dealt
 			empowered = false

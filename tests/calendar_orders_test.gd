@@ -182,7 +182,7 @@ func test_schema() -> void:
 	s.perform_action(13)
 	s.tick(1.0)
 	var current := s.snapshot()
-	check(current.schema_version == 5 and current.completed_orders == [2], "current completion payload")
+	check(current.schema_version == 6 and current.completed_orders == [2], "current completion payload")
 	var copy := s.snapshot()
 	copy.completed_orders.append(0)
 	check(not s.order_completed(0), "snapshot completion array detached")
@@ -196,11 +196,18 @@ func test_schema() -> void:
 	bad.erase("completed_orders")
 	check_rejected(s, bad, "current missing completed_orders")
 	bad = current.duplicate(true)
-	bad.schema_version = 6
+	bad.schema_version = 7
 	check_rejected(s, bad, "future schema")
 	bad = current.duplicate(true)
 	bad.erase("mine")
 	bad.schema_version = 3
+	bad.erase("crop_ids")
+	bad.erase("selected_crop")
+	bad.erase("progress")
+	bad.erase("seasonal_claims")
+	bad.crop_states = bad.crop_states.slice(0, 4)
+	bad.crop_timers = bad.crop_timers.slice(0, 4)
+	bad.industry.fertilized = bad.industry.fertilized.slice(0, 4)
 	check_rejected(s, bad, "schema3 unexpected completed_orders")
 	bad.erase("mine")
 	bad.erase("completed_orders")

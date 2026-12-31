@@ -383,7 +383,7 @@ func _hint() -> String:
 func _sidebar() -> void:
 	_box(442,42,186,252 if _mine.fighting else 213,PANEL)
 	_box(442,42,186,2,RULE)
-	_text("광물 보관함",454,64,153,14,TEXT)
+	_text("광물 · 탐험 Lv.%d" % _farm.progress.level("explore"),454,64,153,14,TEXT)
 	var y := 85
 	for symbol in MATERIALS:
 		var item: Array = MATERIALS[symbol]
@@ -521,7 +521,7 @@ func _arena() -> void:
 	_box(168,144,6,7,Color("#8ca2ae"))
 	_box(172,149,4,6,Color("#8ca2ae"))
 	_sprite(FOE,294 + roundi(40 * _enemy_flash),112 + ((_glint>>1)%3),5,_gem_palette(accent.lerp(TEXT, _enemy_flash * 5.0)))
-	_text("공격력 13  ·  강화됨" if _mine.empowered else "공격력 7",24,231,175,12,GOLD if _mine.empowered else TEXT)
+	_text("공격력 %d%s" % [_mine.attack_power(_farm), " · 강화됨" if _mine.empowered else ""],24,231,175,12,GOLD if _mine.empowered else TEXT)
 	_text("상대 예고    %s" % _mine.intent(),199,231,219,12,PINK,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in range(4):
 		var box := _button_rect(i)

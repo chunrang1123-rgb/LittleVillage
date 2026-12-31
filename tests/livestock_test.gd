@@ -167,6 +167,13 @@ func test_migrations_and_validation() -> void:
 	var current := source.snapshot()
 	var v3 := current.duplicate(true)
 	v3.schema_version = 3
+	v3.erase("crop_ids")
+	v3.erase("selected_crop")
+	v3.erase("progress")
+	v3.erase("seasonal_claims")
+	v3.crop_states = v3.crop_states.slice(0, 4)
+	v3.crop_timers = v3.crop_timers.slice(0, 4)
+	v3.industry.fertilized = v3.industry.fertilized.slice(0, 4)
 	v3.erase("mine")
 	v3.erase("completed_orders")
 	var v2 := v3.duplicate(true)

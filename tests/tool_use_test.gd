@@ -131,7 +131,7 @@ func test_livestock_tools() -> void:
 
 func test_station_tools() -> void:
 	var s := GameState.new()
-	for target in [4, 5, 19, 20, -1, 21, 100]:
+	for target in [4, 5, 19, 20, -1, 29, 100]:
 		assert_context(s, target, "hand")
 		wrong_tools(s, target, [])
 	assert_context(s, 6, "mill")
