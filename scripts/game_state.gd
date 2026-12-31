@@ -12,7 +12,10 @@ const MILK_PRICE := 270
 const WOOD_PRICE := 100
 const COW_SECONDS := 6.0
 const TREE_SECONDS := 10.0
-const SCHEMA_VERSION := 9
+const SCHEMA_VERSION := 10
+const LIFESTYLE_SCHEMA_VERSION := 9
+const CropCare = preload("res://scripts/crop_care.gd")
+var crop_care := CropCare.new(PLOT_COUNT)
 const CALENDAR_SCHEMA_VERSION := 8
 const Kitchen = preload("res://scripts/seasonal_kitchen.gd")
 const StreamFishing = preload("res://scripts/stream_fishing.gd")
@@ -28,7 +31,7 @@ var progress := Progress.new()
 const Vitals = preload("res://scripts/player_vitals.gd")
 var vitals := Vitals.new()
 const EQUIPMENT := {
-	"irrigator": {"title":"구리 물길", "effect":"파종 시 자동 급수", "needs":{"copper":2,"wood":2}},
+	"irrigator": {"title":"구리 물길", "effect":"파종 및 매일 자동 급수", "needs":{"copper":2,"wood":2}},
 	"separator": {"title":"석영 사료 분쇄기", "effect":"당근 한 개로 사료 3개 생산", "needs":{"quartz":2,"iron":1,"wood":2}},
 	"saw": {"title":"철제 톱", "effect":"벌목할 때 목재 1개 추가", "needs":{"iron":2,"copper":1,"wood":2}},
 	"prism_pick": {"title":"무지개 곡괭이", "effect":"광맥마다 광물 1개 추가", "needs":{"prism":1,"iron":2,"wood":2}}
@@ -261,6 +264,24 @@ func crop_time_text(index: int) -> String:
 	var hours := floori(float(minutes % MINUTES_PER_DAY) / 60.0)
 	return "%d일 %d시간" % [days, hours] if days > 0 else "%d시간 %d분" % [hours, minutes % 60]
 
+func crop_needs_care(index: int) -> bool:
+	return index >= 0 and index < PLOT_COUNT and crop_states[index] == CropState.WATERED and crop_care.needs_water(index, day)
+
+func crop_care_text(index: int) -> String:
+	if not crop_care.tracked(index):
+		return "기존 작물"
+	var p: Dictionary = crop_care.plots[index]
+	var needed := CropCare.target_days(int(CROPS[crop_ids[index]].grow_days))
+	return "관리 %d/%d일" % [mini(int(p.count), needed), needed]
+
+func crop_bonus(index: int) -> int:
+	if not crop_care.tracked(index) or crop_states[index] != CropState.RIPE:
+		return 0
+	var matured: int = crop_care.plots[index].ripe
+	if matured < 1:
+		return 0
+	return crop_care.bonus(index, int(CROPS[crop_ids[index]].grow_days), weather_for_day(matured))
+
 func crop_growth_ratio(index: int) -> float:
 	if index < 0 or index >= PLOT_COUNT or not CROPS.has(crop_ids[index]):
 		return 0.0
@@ -402,8 +423,12 @@ func season_name() -> String:
 func season_day() -> int:
 	return posmod(day - 1, DAYS_PER_SEASON) + 1
 
+static func weather_for_day(value: int) -> String:
+	var season := posmod(floori(float(value - 1) / float(DAYS_PER_SEASON)), SEASONS.size())
+	return WEATHER_PATTERNS[season][posmod(value - 1, DAYS_PER_SEASON) % LEGACY_DAYS_PER_SEASON]
+
 func weather_name() -> String:
-	return WEATHER_PATTERNS[_season_index()][(season_day() - 1) % LEGACY_DAYS_PER_SEASON]
+	return weather_for_day(day)
 
 # Harvest-time weather, not planting-time weather, governs the bonus. Always
 # one special crop in addition to the ordinary carrot yield, including fertilized crops.
@@ -531,9 +556,9 @@ func action_hint(target: int) -> String:
 		var spec: Dictionary = CROPS[crop_ids[plot]]
 		match crop_states[plot]:
 			CropState.PLANTED: return "E  %s 물 주기" % spec.label + fertilizer_hint
-			CropState.WATERED: return "%s 성장 중 · %s" % [spec.label, crop_time_text(plot)] + fertilizer_hint
+			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [spec.label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
 			CropState.RIPE:
-				var harvest_hint := "E  %s %d개 수확" % [spec.label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm")]
+				var harvest_hint := "E  %s %d개 수확" % [spec.label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + crop_bonus(plot)]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
 				if not special.is_empty():
 					harvest_hint += " + 특수 작물"
@@ -621,6 +646,7 @@ func contextual_tool(target: int) -> String:
 		match crop_states[plot]:
 			CropState.EMPTY: return "seed" if tilled[plot] else "hoe"
 			CropState.PLANTED: return "water"
+			CropState.WATERED: return "water" if crop_needs_care(plot) else "hand"
 			CropState.RIPE: return "sickle"
 		return "hand"
 	if target == 8 or target == 9:
@@ -766,22 +792,28 @@ func _apply_action(target: int, bonus: int) -> String:
 			if not remove_item(spec.seed, 1):
 				return "%s 씨앗이 필요합니다. %s" % [spec.label, "숲에서 채집하세요." if spec.source == "forage" else "씨앗 상점을 방문하세요."]
 			crop_ids[plot] = selected_crop
+			crop_care.begin(plot, day)
 			if weather_name() == "Rain" or item_count("irrigator") > 0:
 				crop_states[plot] = CropState.WATERED
+				crop_care.water(plot, day)
 				crop_timers[plot] = float(spec.grow_seconds) * progress.speed_multiplier("farm")
 				return "%s 파종 및 자동 급수 완료 · %s 후 수확" % [spec.label, crop_time_text(plot)]
 			crop_states[plot] = CropState.PLANTED
 			return "%s 파종 완료 · 이제 물을 주세요." % spec.label
 		CropState.PLANTED:
 			crop_states[plot] = CropState.WATERED
+			crop_care.water(plot, day)
 			crop_timers[plot] = float(CROPS[crop_ids[plot]].grow_seconds) * progress.speed_multiplier("farm")
 			return "%s 급수 완료 · %s 후 수확" % [CROPS[crop_ids[plot]].label, crop_time_text(plot)]
 		CropState.WATERED:
-			return "성장 중입니다. 잠시 기다리세요."
+			if crop_care.water(plot, day):
+				return "오늘 급수 완료 · %s" % crop_care_text(plot)
+			return "성장 중입니다. 오늘 추가 급수는 필요 없습니다."
 		CropState.RIPE:
 			var id: String = crop_ids[plot]
 			var spec: Dictionary = CROPS[id]
-			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm")
+			var care_bonus := crop_bonus(plot)
+			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + care_bonus
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var harvest := {id: yield_count}
 			if not special.is_empty():
@@ -791,9 +823,10 @@ func _apply_action(target: int, bonus: int) -> String:
 			crop_states[plot] = CropState.EMPTY
 			crop_timers[plot] = 0.0
 			crop_ids[plot] = ""
+			crop_care.clear(plot)
 			fertilized[plot] = false
 			progress.record("farm")
-			return "%s %d개 수확 완료%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else ""]
+			return "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
 	return "Invalid crop state."
 
 func _advance_production(delta: float) -> void:
@@ -802,6 +835,7 @@ func _advance_production(delta: float) -> void:
 			crop_timers[i] = maxf(0.0, crop_timers[i] - delta)
 			if crop_timers[i] <= 0.0:
 				crop_states[i] = CropState.RIPE
+				crop_care.finish(i, day)
 	for i in range(FOREST_PLOT_COUNT):
 		if tree_states[i] == TreeState.GROWING:
 			tree_timers[i] = maxf(0.0, tree_timers[i] - delta)
@@ -820,9 +854,11 @@ func _advance_production(delta: float) -> void:
 func _rain_on_day_change(previous_day: int) -> void:
 	# Only water on reaching a new rainy day. Existing production has already
 	# advanced, so a dry crop just watered here receives no retroactive growth.
-	if day == previous_day or weather_name() != "Rain":
+	if day == previous_day or (weather_name() != "Rain" and item_count("irrigator") == 0):
 		return
 	for i in range(PLOT_COUNT):
+		if crop_states[i] in [CropState.PLANTED, CropState.WATERED]:
+			crop_care.water(i, day)
 		if crop_states[i] == CropState.PLANTED:
 			crop_states[i] = CropState.WATERED
 			crop_timers[i] = float(CROPS[crop_ids[i]].grow_seconds) * progress.speed_multiplier("farm")
@@ -968,6 +1004,7 @@ func snapshot() -> Dictionary:
 	# A detached primitive dictionary, suitable for JSON serialization.
 	return {
 		"schema_version": SCHEMA_VERSION,
+		"crop_care": crop_care.snapshot(),
 		"kitchen": kitchen.snapshot(),
 		"fishing": fishing.snapshot(),
 		"vitals": vitals.snapshot(),
@@ -1028,7 +1065,7 @@ func restore(data: Dictionary) -> bool:
 		return false
 	var next_kitchen := Kitchen.new()
 	var next_fishing := StreamFishing.new()
-	if _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION):
+	if _whole_in_range(data.get("schema_version"), LIFESTYLE_SCHEMA_VERSION, SCHEMA_VERSION):
 		if not next_kitchen.restore(data.get("kitchen"), int(data.day)) or not next_fishing.restore(data.get("fishing"), int(data.day)):
 			return false
 	elif data.has("kitchen") or data.has("fishing"):
@@ -1167,6 +1204,12 @@ func restore(data: Dictionary) -> bool:
 		next_states.append(CropState.EMPTY)
 		next_timers.append(0.0)
 		next_crop_ids.append("")
+	var next_crop_care := CropCare.new(PLOT_COUNT)
+	if _whole_in_range(data.get("schema_version"), SCHEMA_VERSION, SCHEMA_VERSION):
+		if not next_crop_care.restore(data.get("crop_care"), int(data.day), next_states):
+			return false
+	elif data.has("crop_care"):
+		return false
 	var next_tree_states: Array[int] = [TreeState.EMPTY, TreeState.EMPTY]
 	var next_tree_timers: Array[float] = [0.0, 0.0]
 	var next_cow_state := int(CowState.HUNGRY)
@@ -1300,6 +1343,7 @@ func restore(data: Dictionary) -> bool:
 				if (animal_status == CowState.PROCESSING and timer <= 0.0) or (animal_status != CowState.PROCESSING and timer != 0.0):
 					return false
 				next_livestock[target_key] = {"owned": owned, "state": animal_status, "timer": timer}
+	crop_care = next_crop_care
 	kitchen = next_kitchen
 	fishing = next_fishing
 	mine = next_mine

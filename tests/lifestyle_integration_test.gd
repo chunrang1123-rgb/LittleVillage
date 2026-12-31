@@ -47,12 +47,13 @@ func _run() -> void:
 	check(state.meal_recommendation().is_empty(), "mute")
 	var before: Dictionary = state.snapshot()
 	var restored := State.new()
-	check(restored.restore(before) and restored.snapshot() == before, "v9 save restores both systems")
+	check(restored.restore(before) and restored.snapshot() == before, "current save restores both systems")
 	var path := "user://lifestyle_integration_%d.json" % OS.get_process_id()
-	check(SaveStore.save_game(state, world.player, path).is_empty(), "v9 file save")
-	check(SaveStore.load_game(restored, path).ok and restored.snapshot() == before, "v9 file load")
+	check(SaveStore.save_game(state, world.player, path).is_empty(), "current file save")
+	check(SaveStore.load_game(restored, path).ok and restored.snapshot() == before, "current file load")
 	DirAccess.remove_absolute(path)
 	var old: Dictionary = before.duplicate(true)
+	old.erase("crop_care")
 	old.erase("kitchen")
 	old.erase("fishing")
 	old.schema_version = 8
@@ -63,5 +64,5 @@ func _run() -> void:
 	world.queue_free()
 	await process_frame
 	if failures == 0:
-		print("LIFESTYLE INTEGRATION PASS: catch, sale, cooking UI, recovery, collection, recommendations, v8 migration and v9 file roundtrip")
+		print("LIFESTYLE INTEGRATION PASS: catch, sale, cooking UI, recovery, collection, recommendations, v8 migration and current file roundtrip")
 	quit(0 if failures == 0 else 1)

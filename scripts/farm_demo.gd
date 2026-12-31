@@ -607,7 +607,7 @@ func _make_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 	_panel(root, Rect2(10, 8, 620, 89), Color("#263d30"), Color("#b0b789"))
-	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.3")
+	_label(root, Vector2(23, 12), 15, Color("#f7e7af"), "LittleVillage  v0.1.4")
 	hud_clock = _label(root, Vector2(240, 13), 13, Color("#f7e7af"), "")
 	hud_clock.size.x = 371.0
 	hud_clock.clip_text = true
@@ -691,7 +691,7 @@ func _make_title(root: Control) -> void:
 		else:
 			button.pressed.connect(_start_from_title.bind(i == 1))
 		title_screen.add_child(button)
-	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.3")
+	title_notice = _label(title_screen, Vector2(145, 265), 10, Color("#ffc68d"), "강원 산골 귀농 · v0.1.4")
 	title_notice.size.x = 350
 	title_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_screen.hide()
@@ -1480,7 +1480,7 @@ func _draw_plot(p: Vector2, i: int) -> void:
 			_at(p+o,0,0,5,2,"#577748")
 			_at(p+o,2,-3,2,5,"#71914e")
 		return
-	if phase == GameState.CropState.WATERED:
+	if phase == GameState.CropState.WATERED and not state.crop_needs_care(i):
 		_at(p, -16, -16, 32, 32, "#79604a")
 	for y in [-11, -1, 10]:
 		_at(p, -15, y, 30, 2, "#946544" if phase != GameState.CropState.WATERED else "#69543f")
@@ -1503,6 +1503,9 @@ func _draw_plot(p: Vector2, i: int) -> void:
 	if phase == GameState.CropState.WATERED:
 		_at(p,-13,-22,26,4,"#43584a")
 		_at(p,-12,-21,clampi(roundi(24.0*ratio),0,24),2,"#9cd58c")
+		if state.crop_needs_care(i):
+			_at(p,13,-19,3,5,"#79bfe1")
+			_at(p,12,-15,5,2,"#bbdfeb")
 	elif phase == GameState.CropState.RIPE:
 		_at(p,14,-19,2,6,"#fff4ae")
 		_at(p,12,-17,6,2,"#fff4ae")

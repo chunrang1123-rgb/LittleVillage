@@ -93,6 +93,7 @@ func test_forage_and_migration() -> void:
 	s.use_tool("seed",0)
 	s.use_tool("water",0)
 	var old := s.snapshot()
+	old.erase("crop_care")
 	old.erase("kitchen")
 	old.erase("fishing")
 	old.schema_version = 6
@@ -122,6 +123,7 @@ func test_v7_calendar_migration() -> void:
 		source.add_item(id, source.seasonal_orders()[0].needs[id])
 	source.complete_seasonal_order(0)
 	var prior := source.snapshot()
+	prior.erase("crop_care")
 	prior.erase("kitchen")
 	prior.erase("fishing")
 	prior.schema_version = 7

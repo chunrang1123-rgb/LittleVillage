@@ -204,6 +204,7 @@ func test_schema() -> void:
 	check_rejected(s, bad, "future schema")
 	bad = current.duplicate(true)
 	bad.erase("mine")
+	bad.erase("crop_care")
 	bad.erase("kitchen")
 	bad.erase("fishing")
 	bad.schema_version = 3
@@ -227,12 +228,14 @@ func test_schema() -> void:
 	corrupt_v3.industry.livestock["13"].timer = 0.0
 	check_rejected(restored, corrupt_v3, "legacy schema3 retains livestock consistency validation")
 	var v2 := bad.duplicate(true)
+	v2.erase("crop_care")
 	v2.erase("kitchen")
 	v2.erase("fishing")
 	v2.schema_version = 2
 	v2.industry.erase("livestock")
 	check(restored.restore(v2) and not restored.animal_owned(13) and restored.animal_owned(12) and restored.snapshot().completed_orders == [], "schema2 migration default livestock and orders")
 	var v1 := v2.duplicate(true)
+	v1.erase("crop_care")
 	v1.erase("kitchen")
 	v1.erase("fishing")
 	v1.erase("schema_version")

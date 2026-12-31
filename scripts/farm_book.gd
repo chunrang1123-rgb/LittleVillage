@@ -290,6 +290,30 @@ func _overview() -> void:
 	_section("강원 산골마을의 오늘")
 	_row("농장으로", "%d개 경작지 · %d종 계절 작물 · 밭 갈기 → 파종 → 물 주기 → 수확" % [GameState.PLOT_COUNT, GameState.CROPS.size()], "플레이", func(): resume_requested.emit())
 	_row("파종할 씨앗: %s" % selected.label, "보유 %d개 · %s" % [_state.item_count(selected.seed), "파종 가능" if _state.can_plant(_state.selected_crop) else "현재 계절 파종 불가"], "씨앗 고르기", _show_page.bind(7))
+	_section("오늘의 밭 관리")
+	var forecast := PackedStringArray()
+	for offset in range(1, 4):
+		var next_day: int = _state.day + offset
+		var season_index := posmod(floori(float(next_day - 1) / GameState.DAYS_PER_SEASON), GameState.SEASONS.size())
+		var date := "%s %d일" % [SEASONS[GameState.SEASONS[season_index]], posmod(next_day - 1, GameState.DAYS_PER_SEASON) + 1]
+		var weather: String = GameState.weather_for_day(next_day)
+		forecast.append("%s %s" % [date, WEATHER.get(weather, weather)])
+	_row("3일 기상 예보", "  ·  ".join(forecast))
+	var thirsty := 0
+	var growing := 0
+	var ripe := 0
+	for i in range(GameState.PLOT_COUNT):
+		if _state.crop_states[i] == GameState.CropState.RIPE:
+			ripe += 1
+		if _state.crop_states[i] == GameState.CropState.WATERED:
+			growing += 1
+			if _state.crop_needs_care(i):
+				thirsty += 1
+	_row("성장 %d칸 · 급수 필요 %d칸 · 수확 %d칸" % [growing, thirsty, ripe], "매일 물을 주면 풍작 기회가 생깁니다. 비와 구리 물길도 관리에 포함되며, 날씨에 따라 보상은 달라져요.")
+	for i in range(GameState.PLOT_COUNT):
+		if _state.crop_states[i] == GameState.CropState.WATERED:
+			var crop_label: String = GameState.CROPS[_state.crop_ids[i]].label
+			_row("밭 %d · %s" % [i+1, crop_label], "%s · %s" % [_state.crop_time_text(i), _state.crop_care_text(i)], "급수 필요" if _state.crop_needs_care(i) else "성장 중")
 	_section("하루의 기운")
 	_vitals_card()
 	_paragraph("06:00 기상 · 다음 날 02:00 자동 취침. 작업에는 기력, 전투·함정에는 체력, 기술에는 마나가 필요합니다. C로 쉬거나 보관함의 음식을 먹어 회복하세요.")
@@ -654,7 +678,7 @@ func _seed_catalog() -> void:
 		_paragraph("종자 장터에서는 상점 씨앗만 구입할 수 있어요. 야생 씨앗은 직접 채집해야 합니다.")
 	else:
 		_paragraph("어디서나 파종할 씨앗을 바꿀 수 있어요. 구매는 농장 종자 장터에서만 가능합니다.")
-	_paragraph("계절에 맞는 씨앗을 고르고 밭을 갈아 심은 뒤 물을 주세요. 숙련도와 시설에 따라 기본 성장 일수가 줄어들 수 있어요.")
+	_paragraph("계절에 맞는 씨앗을 고르고 밭을 갈아 심은 뒤 물을 주세요. 숙련도에 따라 기본 성장 일수가 줄어들고, 하루 한 번 관리하면 날씨에 따라 풍작 보너스가 생길 수 있어요.")
 	for crop_id in GameState.CROPS:
 		_seed_card(crop_id)
 

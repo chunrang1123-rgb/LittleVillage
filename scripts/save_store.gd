@@ -5,7 +5,8 @@ extends RefCounted
 const GameState := preload("res://scripts/game_state.gd")
 # Preserve the original slot path to automatically discover existing v0.0.3 saves.
 const DEFAULT_PATH := "user://littlevillage_save_v1.json"
-const FORMAT_VERSION := 9
+const FORMAT_VERSION := 10
+const LIFESTYLE_FORMAT_VERSION := 9
 const CALENDAR_FORMAT_VERSION := 8
 const VITALS_FORMAT_VERSION := 7
 const CROP_FORMAT_VERSION := 6
@@ -128,7 +129,7 @@ static func _read_envelope(path: String) -> Dictionary:
 	if not (value is Dictionary):
 		return _failure("Save format is invalid.")
 	var version = value.get("version")
-	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(ORDER_FORMAT_VERSION), float(MINE_FORMAT_VERSION), float(CROP_FORMAT_VERSION), float(VITALS_FORMAT_VERSION), float(CALENDAR_FORMAT_VERSION), float(FORMAT_VERSION)]:
+	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(ORDER_FORMAT_VERSION), float(MINE_FORMAT_VERSION), float(CROP_FORMAT_VERSION), float(VITALS_FORMAT_VERSION), float(CALENDAR_FORMAT_VERSION), float(LIFESTYLE_FORMAT_VERSION), float(FORMAT_VERSION)]:
 		return _failure("Save version is not supported.")
 	var position = value.get("position")
 	if not _valid_position(position):
@@ -142,6 +143,11 @@ static func _read_envelope(path: String) -> Dictionary:
 	# v6 expands crop plots and adds species, seed selection mastery and recurring commissions.
 	# Require exact generational boundaries before considering migration.
 	if int(version) >= FORMAT_VERSION:
+		if not data.get("crop_care") is Array:
+			return _failure("Saved crop care is missing or invalid.")
+	elif data.has("crop_care"):
+		return _failure("Previous save does not match crop care schema.")
+	if int(version) >= LIFESTYLE_FORMAT_VERSION:
 		if not data.get("kitchen") is Dictionary or not data.get("fishing") is Dictionary:
 			return _failure("Saved kitchen or fishing state is missing or invalid.")
 	elif data.has("kitchen") or data.has("fishing"):
