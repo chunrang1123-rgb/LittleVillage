@@ -76,7 +76,7 @@ func _run() -> void:
 	area.avatar = Vector2(45,180)
 	area.interact()
 	check(area.id=="village" and not area.blocked(area.avatar),"return village transition")
-	area.avatar = Vector2(145,135)
+	area.avatar = Region.SHOPS[0][1]
 	var before := state.snapshot()
 	check(not area.purchase("seeds") and before == state.snapshot(),"no purchase before open")
 	area.interact()
@@ -91,13 +91,13 @@ func _run() -> void:
 	area._cycle_seed(-1)
 	check(area._shop_seed==initial_crop,"seed cycling reversible")
 	area._shop = ""
-	area.avatar = Vector2(318,135)
+	area.avatar = Region.SHOPS[1][1]
 	area.interact()
 	cash = state.coins
 	var feed := state.item_count("feed")
 	check(area.purchase("feed") and state.coins==cash-170 and state.item_count("feed")==feed+1,"actual feed purchase")
 	area._shop=""
-	area.avatar=Vector2(463,244)
+	area.avatar=Region.SHOPS[3][1]
 	area.interact()
 	check(area._shop.is_empty(),"closed day-one market")
 	state.day = 5

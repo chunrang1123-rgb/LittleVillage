@@ -59,6 +59,7 @@ func run() -> void:
 
 func walk() -> void:
 	var last:={}
+	var doors:={}
 	var neighbors:=Neighbors.new()
 	var rounds:={}
 	for minute in range(360,1440):
@@ -86,6 +87,7 @@ func walk() -> void:
 					var middle:Vector2=p.lerp(last[key],i/7.0)
 					check(not area.blocked(middle),"crossed wall %s at %s %s"%[key,middle,minute])
 			else:
+				doors[key]=p
 				rounds[key]=rounds.get(key,0)+1
 				check(not person.walking,"begins on doorstep "+key)
 				check(person.activity=="inspect","checks in before leaving")
@@ -99,5 +101,10 @@ func walk() -> void:
 						collisions[label]=int(collisions.get(label,0))+1
 				waiting.append(person)
 			positions[key]=p
+		# A long route must never time out in the street, even in snow.
+		for key in last:
+			if not positions.has(key):
+				check(last[key]==doors[key],"return to station %s on day %d at %d"%[key,f.day,minute])
 		last=positions
+	check(last.is_empty(),"all staff checked in by midnight")
 	check(rounds=={"courier":2,"constable":6,"firefighter":4},"complete daily rounds "+str(rounds))

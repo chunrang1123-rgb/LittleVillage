@@ -1,0 +1,154 @@
+extends SceneTree
+## Measure the outside of each sprite box, not just distances between doors.
+## Roads, smoke, shade trees and small market props are not buildings.
+const Region := preload("res://scripts/region_map.gd")
+const D := preload("res://scripts/district.gd")
+const Farm := preload("res://scripts/game_state.gd")
+const Art := preload("res://scripts/minhwa_art.gd")
+var town := Region.new()
+var lots := {}
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		printerr("FAIL ", label)
+
+func building(label: String, foot: Vector2, w: float, h: float, solid := true) -> void:
+	var box := Rect2(foot.x-w*0.5,foot.y-h,w,h)
+	check(D.TOWN.encloses(box),"roof inside town "+label)
+	if solid:
+		check(town.blocked(foot-Vector2(0,14)),"blocker under "+label)
+	lots[label] = box
+
+func measure_town() -> void:
+	check(D.TOWN.size.x>=1800 and D.TOWN.size.y>=978,"room to spread the town")
+	for i in D.VILLAS.size():
+		var row: Array = D.VILLAS[i]
+		var feet := Vector2(row[1],row[2])
+		if i==9:
+			# Historical lot now houses the café, counted in DINERS below.
+			check(feet==D.DINERS[5],"café replaces the old villa")
+			continue
+		var school := D.SCHOOL_FEET.find(feet)
+		if school>=0:
+			building(D.SCHOOLS[school],feet,[138,115][school],[95,65][school])
+		elif i in D.PUBLIC:
+			building(D.OFFICES[D.PUBLIC.find(i)],feet,row[3]+12,row[4]+12)
+		else:
+			building("villa %d"%i,feet,row[3],row[4])
+	for i in D.DINERS.size():
+		building("diner %d"%i,D.DINERS[i],132,[105,106,80,106,116,106][i])
+	for i in Region.BLOCKERS.village.size():
+		var base: Rect2 = Region.BLOCKERS.village[i]
+		building("main %d"%i,Vector2(base.get_center().x,base.end.y+3),114,72 if i<3 else 65)
+	for prop in Region.TOWN_PROPS:
+		if prop[0] in [4,5,6]:
+			building("side %d"%prop[0],Vector2(prop[1],prop[2]),prop[3],prop[4],prop[0]!=6)
+	var stall: Rect2 = Region.MARKET_STALL
+	building("market",Vector2(stall.get_center().x,stall.end.y),stall.size.x,stall.size.y)
+	var names := lots.keys()
+	check(names.size()==33,"all village buildings retained")
+	var closest := INF
+	for i in names.size():
+		var a: Rect2 = lots[names[i]]
+		for j in i:
+			var b: Rect2 = lots[names[j]]
+			var delta := (a.get_center()-b.get_center()).abs()-(a.size+b.size)*0.5
+			var gap := delta.max(Vector2.ZERO).length()
+			check(gap>=40,"%s and %s only %.1f px apart"%[names[i],names[j],gap])
+			closest = minf(closest,gap)
+	for i in 2:
+		var left: Rect2 = lots["main %d"%i]
+		var right: Rect2 = lots["main %d"%(i+1)]
+		check(right.position.x-left.end.x>=90,"room between the three original shops")
+	print("VILLAGE GAP ",names.size()," buildings, minimum ",closest," px")
+
+func walk_map() -> void:
+	# Follow each marked path through actual movement collisions. The other
+	# gate is the start for routes back to the farm, including river crossings.
+	var west: Vector2 = Region.GATES.village[0][1]
+	var east: Vector2 = Region.GATES.village[1][1]
+	var map := town.guide
+	for public_page in [false,true]:
+		map.open_view(town)
+		map._page(public_page)
+		var entries := map.entries.duplicate()
+		map.close_view()
+		check(entries.size()==(6 if public_page else 15),"map retains every destination")
+		for i in entries.size():
+			var target: Vector2 = entries[i][1]
+			var label: String = entries[i][0]
+			check(not town.blocked(target),"standing room at "+label)
+			town.avatar = east if target==west else west
+			map.open_view(town)
+			map._page(public_page)
+			map.selected = i
+			map._guide()
+			check(map.target==target and not map.route.is_empty(),"marked path to "+label)
+			for point in map.route:
+				town.move(point-town.avatar)
+			check(town._near(target) and not town.blocked(town.avatar),"walk up to "+label)
+		map.reset()
+	for i in Region.SHOPS.size():
+		var shop: Array = Region.SHOPS[i]
+		var box: Rect2 = lots["market" if i==3 else "main %d"%i]
+		var door := Vector2(box.get_center().x,box.end.y)
+		check(door.distance_to(shop[1])<=Region.REACH and shop[1].y>door.y,
+			"counter still faces the shop "+shop[0])
+		town.avatar = shop[1]
+		town.interact()
+		check(town._shop==shop[2],"trade at "+shop[0])
+		town._shop = ""
+	for i in D.PUBLIC.size():
+		town.avatar = D.entrance(D.public_foot(i))
+		check(town._office()==i,"service at "+D.OFFICES[i])
+	for i in D.DINERS.size():
+		town.avatar = D.entrance(D.DINERS[i])
+		check(town._site()==i,"restaurant %d"%i)
+	for i in D.SCHOOLS.size():
+		town.avatar = D.entrance(D.SCHOOL_FEET[i])
+		check(lots.has(D.SCHOOLS[i]) and not town.blocked(town.avatar),"schoolyard "+D.SCHOOLS[i])
+
+func walk_bridges() -> void:
+	check(D.BRIDGES.size()==3,"three footbridges")
+	for y in D.BRIDGES:
+		var p := Vector2(D.river(y),y)
+		for side in [-1,1]:
+			town.avatar = p-Vector2(55*side,0)
+			town.move(Vector2(110*side,0))
+			check(town.avatar.distance_to(p+Vector2(55*side,0))<0.1,"cross bridge at %d"%y)
+			var off: int = y+side*35
+			check(town.blocked(Vector2(D.river(off),off)),"water remains solid near %d"%y)
+	# A player holding one horizontal direction should be able to stay on
+	# the main road in both directions, not just find a detour on the map.
+	for i in 2:
+		var start: Vector2 = Region.GATES.village[i][1]
+		var finish: Vector2 = Region.GATES.village[1-i][1]
+		for dy in [-12,0,12]:
+			town.avatar = start+Vector2(0,dy)
+			for j in 16:
+				town.move((finish-start)/16.0)
+			check(town.avatar.distance_to(finish+Vector2(0,dy))<0.1,
+				"unobstructed main street from gate %d, offset %d"%[i,dy])
+
+func run() -> void:
+	var farm := Farm.new()
+	farm.day = 5
+	farm.minute_of_day = 650
+	root.add_child(town)
+	check(town.open_region(farm,"village"),"enter from farm")
+	town.set_process(false)
+	measure_town()
+	walk_map()
+	walk_bridges()
+	town.queue_free()
+	await process_frame
+	Art.clear_cache()
+	print("VILLAGE SPACE ",checks," checks, ",failures," failures")
+	quit(int(failures>0))

@@ -30,7 +30,7 @@ var errors := 0
 func mark(ok: bool, title: String) -> void:
 	print("SHOT ", Engine.get_process_frames(), " ", title, " ", ok)
 	if not ok: errors += 1
-func stage(day:int,minute:int,p:=Vector2(218,192)) -> void:
+func stage(day:int,minute:int,p:=Vector2(267,194)) -> void:
 	var s=world.state
 	s.day=day
 	s.minute_of_day=minute
@@ -108,7 +108,7 @@ func run() -> void:
 	await frames(53)
 	await tap(KEY_ESCAPE)
 	r.open_region(s,"village")
-	stage(30,710,Vector2(346,282))
+	stage(30,710,Vector2(427,302))
 	await frames(54)
 	await tap(KEY_T)
 	mark(s.life.remembered("forest"),"seasonal lunch at the pavilion")

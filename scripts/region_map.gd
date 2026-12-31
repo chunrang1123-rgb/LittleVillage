@@ -66,9 +66,15 @@ var _memo_time:=-1.0
 var _memo_area:=""
 var _memo_day:=0
 var _visitors:Array=[]
+# The stall rectangle is shared by the market painting and mouse picking.
+const MARKET_STALL := Rect2(530,185,86,64)
+const TOWN_PROPS := [
+	[4,69,-27,60,55],[5,719,-26,65,58],[6,397,275,85,74],[7,312,260,71,71],
+	[8,220,119,37,26],[9,348,128,32,26],[11,80,259,50,30],[11,708,286,52,29]
+]
 const VILLAGE_PROPS := [
-	Rect2(38,73,49,34),Rect2(552,77,52,30),Rect2(45,225,48,20),
-	Rect2(425,200,76,30),Rect2(252,232,12,11),Rect2(547,248,47,18)
+	Rect2(45,-61,49,34),Rect2(693,-56,52,30),Rect2(56,238,48,20),
+	Rect2(535,211,76,30),Rect2(310,245,12,11),Rect2(684,265,47,18)
 ]
 
 const Actor = preload("res://scripts/rural_actor.gd")
@@ -145,7 +151,7 @@ const PALETTES := {
 # Entrances are always open 34-pixel interaction zones. Opposing travel
 # endpoints share the same edge or bridge and never spawn inside obstacles.
 const GATES := {
-	"village":[["farm",Vector2(45,180),"농장"],["coast",Vector2(1443,180),"바닷가"]],
+	"village":[["farm",Vector2(45,180),"농장"],["coast",Vector2(District.TOWN.end.x-21,180),"바닷가"]],
 	"coast":[["village",Vector2(45,180),"솔내마을"]],
 	"creek":[["farm",Vector2(320,67),"농장"],["reservoir",Vector2(320,285),"저수지"],["meadow",Vector2(45,143),"초원"]],
 	"reservoir":[["creek",Vector2(320,67),"계곡"]],
@@ -157,7 +163,7 @@ const GATES := {
 }
 # Obstacle rectangles mirror drawn solid houses, forests, water and fields.
 const BLOCKERS := {
-	"village":[Rect2(92,41,106,60),Rect2(266,68,105,51),Rect2(438,30,106,64),Rect2(120,241,116,42)],
+	"village":[Rect2(122,25,106,60),Rect2(340,56,105,51),Rect2(555,13,106,64),Rect2(159,262,116,42)],
 	"coast":[Rect2(441,53,175,246),Shore.HOUSE,Shore.SHED,Shore.RACK,Shore.NET],
 	"creek":[Rect2(24,191,253,43),Rect2(362,191,254,43)],
 	"reservoir":[Rect2(144,104,448,133),Rect2(24,267,124,32)],
@@ -167,7 +173,7 @@ const BLOCKERS := {
 	"plain":[Rect2(49,73,262,74),Rect2(354,76,230,68),Rect2(84,223,454,57)],
 	"meadow":[Rect2(124,193,150,42),Rect2(274,211,168,44),Rect2(441,236,175,42)]}
 const NPC := {
-	"village":["마을 이장님",Vector2(243,184),"이웃과 인사하고 오일장에도 가 보렴. 장은 다섯 날 간격으로 열리지."],
+	"village":["마을 이장님",Vector2(298,185),"이웃과 인사하고 오일장에도 가 보렴. 장은 다섯 날 간격으로 열리지."],
 	"coast":["해변지기",Vector2(366,182),"동쪽 잔교에선 찌를 흘리거나, 저 멀리 원투로 던져 보렴."],
 	"creek":["계곡 안내인",Vector2(107,103),"물살이 빠른 곳보다 잔잔한 곳에서 물고기를 기다려 보렴."],
 	"reservoir":["댐 관리인",Vector2(359,269),"이곳은 산에서 흘러온 물이 모이는 곳이란다. 물가에서는 항상 조심하렴."],
@@ -222,7 +228,7 @@ const NPC_SEASON_LINES := {
 		"meadow":"마른 줄기 위에 눈이 얹히면 바람 지나는 모양이 풀밭에 고스란히 남아.",
 	},
 }
-const VILLAGE_SUPPLY_FEET := [Vector2(530,249),Vector2(565,249)]
+const VILLAGE_SUPPLY_FEET := [Vector2(650,263),Vector2(689,263)]
 # The delivered goods are pictured in the village in order-list order.
 const VILLAGE_SUPPLIES := {
 	"Spring":{
@@ -243,10 +249,10 @@ const VILLAGE_SUPPLIES := {
 	},
 }
 const SHOPS := [
-	["동네 마트·씨앗",Vector2(145,135),"seeds"],
-	["철물점·사료",Vector2(318,135),"feed"],
-	["편의점·먹거리",Vector2(488,135),"food"],
-	["중앙시장 오일장",Vector2(463,244),"market"],
+	["동네 마트·씨앗",Vector2(175,114),"seeds"],
+	["철물점·사료",Vector2(392,126),"feed"],
+	["편의점·먹거리",Vector2(608,106),"food"],
+	["중앙시장 오일장",Vector2(573,257),"market"],
 ]
 const STALL_BUTTON := Rect2(338,80,182,24)
 const FISHING := {"coast":Vector2(424,204),"creek":Vector2(442,172),"reservoir":Vector2(450,86)}
@@ -625,7 +631,7 @@ func _input(event: InputEvent) -> void:
 		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 			return
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if id=="village" and _shop.is_empty() and _near(SHOPS[3][1]) and _farm.market_class_open() and Rect2(420,174,86,64).has_point(view.position+(point-PLAY.position)/_zoom):
+		if id=="village" and _shop.is_empty() and _near(SHOPS[3][1]) and _farm.market_class_open() and MARKET_STALL.has_point(view.position+(point-PLAY.position)/_zoom):
 			_visit_kitchen()
 			return
 		if voyage.mode!="":
@@ -1519,7 +1525,7 @@ func _draw_village_supplies() -> void:
 		_r(Rect2(feet+Vector2(-12,-4),Vector2(24,1)),"#d0a676")
 		for x in range(-10,12,4):
 			_r(Rect2(feet+Vector2(x,-3),Vector2(1,3)),"#89613f")
-	_tag(Vector2(548,218),"계절 꾸러미",70)
+	_tag(Vector2(670,232),"계절 꾸러미",70)
 
 func _draw() -> void:
 	if not _active or id.is_empty():
@@ -1602,11 +1608,11 @@ func _draw() -> void:
 	if id=="village":
 		_town_props()
 		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
-		_ellipse_shadow(Vector2(463,237),78,15)
-		var painted:bool = (market_day() or _farm.market_class_open()) and Art.sprite(self,"market_life",0,Rect2(420,174,86,64))
-		if not painted and not _object(8,Vector2(463,238),Vector2(78,60),stall_tint):
-			_box(Rect2(434,210,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
-			_r(Rect2(440,227,46,10),"#806747")
+		_ellipse_shadow(Vector2(573,248),78,15)
+		var painted:bool = (market_day() or _farm.market_class_open()) and Art.sprite(self,"market_life",0,MARKET_STALL)
+		if not painted and not _object(8,Vector2(573,249),Vector2(78,60),stall_tint):
+			_box(Rect2(544,221,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
+			_r(Rect2(550,238,46,10),"#806747")
 		_draw_village_supplies()
 	if id=="range":
 		_ellipse_shadow(MINE,64,14)
@@ -1732,8 +1738,7 @@ func _draw_avatar() -> void:
 	Actor.draw_actor(self,(avatar-view.position+PLAY.position).round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))
 
 func _town_props() -> void:
-	for spec in [[4,60,90,60,55],[5,580,95,65,58],[6,322,259,85,74],[7,254,247,71,71],
-		[8,190,136,37,26],[9,278,137,32,26],[11,69,246,50,30],[11,571,268,52,29]]:
+	for spec in TOWN_PROPS:
 		var tint:=Color.WHITE
 		if _farm.season_name()=="Winter" and spec[0] in [7,11]: tint=Color("#c0d6db")
 		if _farm.season_name()=="Autumn" and spec[0]==7: tint=Color("#ffac62")
@@ -1741,10 +1746,10 @@ func _town_props() -> void:
 		_ellipse_shadow(Vector2(spec[1],spec[2]),spec[3],8)
 		Art.sprite(self,"village_life",spec[0],b,tint)
 	if _farm.minute_of_day>=410 and _farm.minute_of_day<1220:
-		Art.sprite(self,"village_life",10,Rect2(376,203,43,39))
+		Art.sprite(self,"village_life",10,Rect2(469,216,43,39))
 		for j in range(5):
 			var lift:=fposmod(_clock*0.62+j*0.2,1.0)
-			draw_circle(Vector2(397+4*sin(_clock*2+j),215-20*lift),1.3+lift*2,Color(1,1,0.92,0.5*(1-lift)))
+			draw_circle(Vector2(490+4*sin(_clock*2+j),228-20*lift),1.3+lift*2,Color(1,1,0.92,0.5*(1-lift)))
 
 func _town_labels() -> void:
 	var who:=_nearest()
@@ -1752,7 +1757,7 @@ func _town_labels() -> void:
 		for i in range(3):
 			var shop:Array=SHOPS[i]
 			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),shop[0],64,_near(shop[1]))
-		_tag(Vector2(463,188),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
+		_tag(Vector2(573,199),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
 		for person in residents():
 			if not view.has_point(person.pos): continue
 			if person.has("heart_index") and who.get("id","")!=person.id:

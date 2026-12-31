@@ -49,13 +49,19 @@ func run()->void:
 	await frames(31)
 	await tap(KEY_ENTER)
 	mark(r.guide.goal=="돌담찌개","directions")
+	var door:=D.entrance(D.DINERS[3])
 	key(KEY_D,true)
-	for i in range(315):
-		if r.avatar.x>=1185: break
+	for i in range(550):
+		if r.avatar.x>=door.x-7: break
 		await frames(1)
 	key(KEY_D,false)
+	key(KEY_W,true)
+	for i in range(24):
+		if r.avatar.y<=door.y+6: break
+		await frames(1)
+	key(KEY_W,false)
 	await frames(13)
-	mark(r.avatar.x>=1185 and r.id=="village","cross town "+str(r.avatar))
+	mark(r.avatar.x>=door.x-7 and r.id=="village","cross town "+str(r.avatar))
 	await tap(KEY_E)
 	mark(r.dining.visible and r.dining.shop==3,"kimchi")
 	await frames(30)

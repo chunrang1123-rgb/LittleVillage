@@ -98,7 +98,7 @@ func run() -> void:
 	s.add_item("carrot",7)
 	s.add_item("milk",3)
 	world.regions.open_region(s,"village")
-	world.regions.avatar=Vector2(463,244)
+	world.regions.avatar=world.regions.SHOPS[3][1]
 	await frames(32)
 	await tap(KEY_F)
 	mark(world.stall.visible,"market day")

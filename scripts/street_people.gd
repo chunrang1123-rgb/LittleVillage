@@ -61,10 +61,10 @@ const CLERKS := [
 	["축산물 담당",Vector2(-112,15),Vector2(-129,56),"축산물 포장","달걀은 깨지지 않게 짚을 깔고 담아 드려요.","우유는 볕을 피해서 여기 그늘에 둘게요."],
 ]
 const WALKERS := [
-	["풀잎 할머니","neighbors",15,Vector2(905,-75),Vector2(1210,-75),"산책","아침 물안개 걷히는 걸 보고 나면 하루가 시작된 것 같아."],
-	["사진가 인호","characters",15,Vector2(886,445),Vector2(1234,445),"물빛 감상","해가 저 다리에 걸리는 순간을 기다리고 있어요."],
-	["꽃집 다솔","outings",8,Vector2(444,-80),Vector2(630,-76),"우편물 찾기","네모난 봉투 보셨어요? 올해 심을 꽃씨를 주문했거든요."],
-	["방앗간 형배","neighbors",8,Vector2(139,431),Vector2(372,419),"쌀자루 살피기","햅쌀 찧는 날에는 이 골목에 고소한 냄새가 가득해."],
+	["풀잎 할머니","neighbors",15,Vector2(1125,-126),Vector2(1507,-126),"산책","아침 물안개 걷히는 걸 보고 나면 하루가 시작된 것 같아."],
+	["사진가 인호","characters",15,Vector2(1102,498),Vector2(1537,498),"물빛 감상","해가 저 다리에 걸리는 순간을 기다리고 있어요."],
+	["꽃집 다솔","outings",8,Vector2(549,-132),Vector2(782,-127),"우편물 찾기","네모난 봉투 보셨어요? 올해 심을 꽃씨를 주문했거든요."],
+	["방앗간 형배","neighbors",8,Vector2(168,481),Vector2(459,467),"쌀자루 살피기","햅쌀 찧는 날에는 이 골목에 고소한 냄새가 가득해."],
 ]
 const PACES := {"Snow":0.82,"Rain":0.90}
 const SEASONS := {"Spring":"바람에 꽃잎이 날려서 가게 문을 활짝 열었어요.","Summer":"이 시간만 되면 다들 시원한 걸 찾아요.","Autumn":"뒷산 물든 게 주방 창으로도 보여요.","Winter":"냄비가 끓기 시작해야 가게 안도 훈훈해져요."}
@@ -136,13 +136,13 @@ static func _diner(entry:Array,farm,minute:float,weather:String) -> Dictionary:
 	var speed:float=(26+guest)*PACES.get(weather,1.0)
 	var seat:Vector2=Map.DINERS[idx]+(Vector2(30,37) if idx==2 else Vector2(37,19))
 	var west:bool=entry[4]
-	var approach:=Vector2(468 if west else 1412,176+guest%3*5)
-	var turn:=Vector2(857 if idx==2 else seat.x,approach.y)
+	var approach:=Vector2(579 if west else 1759,176+guest%3*5)
+	var turn:=Vector2(1065 if idx==2 else seat.x,approach.y)
 	var path:=[approach,turn,seat]
-	if idx==2: path=[approach,turn,Vector2(857,352),Vector2(seat.x,352),seat]
+	if idx==2: path=[approach,turn,Vector2(turn.x,seat.y),seat]
 	if idx==Food.CAFE:
 		# Walk around the veranda, not through the wall behind the counter.
-		path=[approach,Vector2(844,approach.y),Vector2(844,seat.y),seat]
+		path=[approach,Vector2(1049,approach.y),Vector2(1049,seat.y),seat]
 	var length:=0.0
 	for i in range(1,path.size()): length+=path[i-1].distance_to(path[i])
 	# Mirror the distance from the table, so the return journey precisely

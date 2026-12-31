@@ -41,7 +41,7 @@ func run()->void:
 	zone.set_process(false)
 	var m=zone.guide
 	var before:=farm.snapshot()
-	for origin in [zone.avatar,Vector2(1410,180)]:
+	for origin in [zone.avatar,zone.GATES.village[1][1]-Vector2(33,0)]:
 		zone.avatar=origin
 		tap(KEY_M)
 		check(m.visible and zone.suspended and not m.civic,"M shows streets")

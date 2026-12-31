@@ -77,6 +77,24 @@ func _appointments()->void:
 	farm.day=1
 	farm.minute_of_day=600
 
+func _spacing()->void:
+	# Check shared counters and pavements across schedules, including market days.
+	for day in [1,5,6,29,57,85,90]:
+		farm.day=day
+		var conflicts:={}
+		for minute in range(420,1260,15):
+			farm.minute_of_day=minute
+			var waiting:=[]
+			for actor in zone.residents():
+				if actor.walking: continue
+				for prior in waiting:
+					if actor.pos.distance_to(prior.pos)<16:
+						conflicts[actor.id+" / "+prior.id]=minute
+				waiting.append(actor)
+		check(conflicts.is_empty(),"stationary overlap on day %d %s"%[day,conflicts])
+	farm.day=1
+	farm.minute_of_day=600
+
 func _places()->void:
 	var home:=Vector2(85,180)
 	for i in 6:
@@ -132,6 +150,7 @@ func run()->void:
 	var original:=farm.snapshot()
 	_lanes()
 	_appointments()
+	_spacing()
 	_places()
 	check(farm.snapshot()==original,"navigation and sampling preserve all progress")
 	zone.heart_open=true

@@ -70,7 +70,7 @@ func _entries()->void:
 			entries.append([info.title,D.entrance(D.DINERS[i]),info.hours])
 		for shop in _area.SHOPS:
 			entries.append([shop[0],shop[1],("장날" if _area.market_day() else "첫날 마중" if _area._farm.market_class_open() else "휴장") if shop[2]=="market" else "상점"])
-		entries.append(["물가 정자",Vector2(318,272),"새참"])
+		entries.append(["물가 정자",Vector2(392,290),"새참"])
 	else:
 		var data:Array=_area._farm.coop.rows(_area._farm)
 		for i in data.size():
@@ -265,7 +265,7 @@ func _draw()->void:
 		draw_polyline(line,Color("#f8e7b6"),float(road[0])*0.19,true)
 	if town:
 		var line:=PackedVector2Array()
-		for j in range(-210,625,10): line.append(_project(Vector2(D.river(j),j)))
+		for j in range(int(D.TOWN.position.y),int(D.TOWN.end.y)+1,10): line.append(_project(Vector2(D.river(j),j)))
 		draw_polyline(line,Color("#598e97"),16,true)
 		for j in D.BRIDGES:
 			var mid:=_project(Vector2(D.river(j),j))

@@ -118,7 +118,7 @@ func run()->void:
 	s.add_item("carrot",20)
 	s.add_item("carrot_seed",1)
 	r.open_region(s,"village")
-	r.avatar=Vector2(640,566)
+	r.avatar=r.heart_location(s,0).pos-Vector2(76,0)
 	r.pet_position=r.avatar-Vector2(22,0)
 	r.message=""
 	r.queue_redraw()

@@ -21,18 +21,18 @@ const NEW_FRAMES := ["mail","farmer","cook","child"]
 # The path to every destination joins the public lane. The marked front
 # apron below the market has its own approach around the awning.
 const P := {
-	"home_w":Vector2(61,121),"home_e":Vector2(566,122),"hall":Vector2(153,230),
-	"side":Vector2(204,228),"chief":Vector2(243,184),"west":Vector2(51,181),
-	"east":Vector2(587,180),"post":Vector2(229,133),"seed":Vector2(137,138),
-	"rack":Vector2(171,151),"iron":Vector2(323,136),"anvil":Vector2(301,151),
-	"store":Vector2(482,136),"parcel":Vector2(518,149),"sacks":Vector2(363,140),
-	"garden":Vector2(110,234),"sprouts":Vector2(74,214),"eastbed":Vector2(557,231),
-	"tea_l":Vector2(304,259),"tea_r":Vector2(341,259),"tree":Vector2(272,235),
-	"gate":Vector2(108,171),"corner":Vector2(537,182),"soup":Vector2(377,251),
-	"cart":Vector2(408,251),"stall":Vector2(486,252),"awning":Vector2(498,255),
-	"square":Vector2(349,187),"road":Vector2(215,174),"brook":Vector2(532,271),
-	"patio":Vector2(115,149),"meet":Vector2(250,150),"mailbox":Vector2(453,149),
-	"porch":Vector2(183,224),"path":Vector2(372,164),"shade":Vector2(297,225)
+	"home_w":Vector2(70,-8),"home_e":Vector2(721,-7),"hall":Vector2(185,240),
+	"side":Vector2(249,238),"chief":Vector2(298,185),"west":Vector2(58,181),
+	"east":Vector2(728,180),"post":Vector2(280,124),"seed":Vector2(165,130),
+	"rack":Vector2(208,145),"iron":Vector2(398,127),"anvil":Vector2(370,145),
+	"store":Vector2(597,127),"parcel":Vector2(642,143),"sacks":Vector2(448,132),
+	"garden":Vector2(132,245),"sprouts":Vector2(87,221),"eastbed":Vector2(690,241),
+	"tea_l":Vector2(374,275),"tea_r":Vector2(420,275),"tree":Vector2(334,246),
+	"gate":Vector2(129,169),"corner":Vector2(665,182),"soup":Vector2(465,265),
+	"cart":Vector2(504,265),"stall":Vector2(602,266),"awning":Vector2(617,270),
+	"square":Vector2(430,188),"road":Vector2(263,173),"brook":Vector2(659,289),
+	"patio":Vector2(138,143),"meet":Vector2(307,144),"mailbox":Vector2(560,143),
+	"porch":Vector2(223,233),"path":Vector2(459,161),"shade":Vector2(365,234)
 }
 const LABEL := {
 	"walk":"이동 중","carry":"물건 나르기","cart":"짐수레 끌기","talk":"이웃과 담소","sit":"잠깐 쉬는 중",
@@ -64,16 +64,16 @@ var _close := 0
 # Meet at opposite sides of a bench, counter or garden. These are shared
 # destinations, not shared footprints. Use the same seat on arrival/departure.
 const SEATS:={
-	"village":{"porch":Vector2(158,226),"awning":Vector2(525,253),"sacks":Vector2(389,142),"tree":Vector2(274,214),"post":Vector2(230,127)},
-	"seeds":{"soup":Vector2(361,271),"shade":Vector2(275,223)},
-	"food":{"soup":Vector2(391,274)},
-	"smith":{"cart":Vector2(409,277)},
-	"grandma":{"side":Vector2(182,224),"garden":Vector2(109,260),"hall":Vector2(132,228),"porch":Vector2(155,211)},
-	"farmer":{"rack":Vector2(201,153),"patio":Vector2(106,143),"tea_l":Vector2(282,276),"anvil":Vector2(274,149),"awning":Vector2(491,278)},
-	"mail":{"mailbox":Vector2(433,145),"iron":Vector2(344,147),"patio":Vector2(118,190),"side":Vector2(228,229),"tree":Vector2(279,257),"parcel":Vector2(538,137),"hall":Vector2(134,207),"home_e":Vector2(560,145),"home_w":Vector2(83,137)},
-	"cook":{"side":Vector2(203,209),"tea_r":Vector2(324,282)},
-	"child":{"corner":Vector2(555,193),"home_e":Vector2(585,138),"tree":Vector2(249,210),"cart":Vector2(383,274),"shade":Vector2(334,232),"tea_r":Vector2(350,231),"parcel":Vector2(497,161),"east":Vector2(567,213)},
-	"market":{"east":Vector2(580,204)}
+	"village":{"porch":Vector2(192,235),"awning":Vector2(650,268),"sacks":Vector2(480,134),"tree":Vector2(337,221),"post":Vector2(282,116)},
+	"seeds":{"soup":Vector2(445,289),"shade":Vector2(338,232)},
+	"food":{"soup":Vector2(483,293)},
+	"smith":{"cart":Vector2(505,296)},
+	"grandma":{"side":Vector2(222,233),"garden":Vector2(130,276),"hall":Vector2(159,238),"porch":Vector2(188,217)},
+	"farmer":{"rack":Vector2(245,148),"patio":Vector2(127,136),"tea_l":Vector2(347,295),"anvil":Vector2(337,143),"awning":Vector2(608,298)},
+	"mail":{"mailbox":Vector2(535,138),"iron":Vector2(424,140),"patio":Vector2(142,192),"side":Vector2(279,239),"tree":Vector2(343,272),"parcel":Vector2(667,128),"hall":Vector2(162,212),"home_e":Vector2(694,11),"home_w":Vector2(98,10)},
+	"cook":{"side":Vector2(248,215),"tea_r":Vector2(399,302)},
+	"child":{"corner":Vector2(688,196),"home_e":Vector2(742,8),"tree":Vector2(305,216),"cart":Vector2(473,293),"shade":Vector2(412,242),"tea_r":Vector2(432,241),"parcel":Vector2(615,157),"east":Vector2(703,220)},
+	"market":{"east":Vector2(719,209),"awning":Vector2(591,279)}
 }
 
 func _point(spot:String)->Vector2:
@@ -86,15 +86,15 @@ func _leg(from: String, to: String) -> Array:
 	var b: Vector2=_point(to)
 	var path: Array[Vector2]=[a]
 	if from!=to:
-		if (from in ["stall","awning"] and to in ["stall","awning"]) or (absf(a.x-b.x)<58 and (a.y<=192 and b.y<=192 or a.y>=212 and b.y>=212 and minf(a.x,b.x)>268 and maxf(a.x,b.x)<415)):
+		if (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<72 and (a.y<=194 and b.y<=194 or a.y>=218 and b.y>=218 and minf(a.x,b.x)>329 and maxf(a.x,b.x)<513)):
 			path.append(b)
 		else:
 			var edge_a:=a
 			var edge_b:=b
-			if from in ["stall","awning"] and a.x<514:
-				edge_a=Vector2(514,a.y)
+			if from in ["stall","awning"] and a.x<637:
+				edge_a=Vector2(637,a.y)
 				path.append(edge_a)
-			if to in ["stall","awning"] and b.x<514: edge_b=Vector2(514,b.y)
+			if to in ["stall","awning"] and b.x<637: edge_b=Vector2(637,b.y)
 			path.append(Vector2(edge_a.x,_lane))
 			path.append(Vector2(edge_b.x,_lane))
 			if b!=edge_b: path.append(edge_b)

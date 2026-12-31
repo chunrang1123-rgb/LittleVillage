@@ -106,7 +106,7 @@ func run()->void:
 	s.day=10
 	s.minute_of_day=667
 	r.open_region(s,"village")
-	r.avatar=Vector2(276,179)
+	r.avatar=r.SHOPS[3][1]-Vector2(187,65)
 	r.pet_position=r.avatar-Vector2(22,0)
 	r.message=""
 	r.queue_redraw()

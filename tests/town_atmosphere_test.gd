@@ -1,4 +1,5 @@
 extends SceneTree
+const District=preload("res://scripts/district.gd")
 
 const Air = preload("res://scripts/town_atmosphere.gd")
 const Light = preload("res://scripts/seasonal_light.gd")
@@ -41,7 +42,7 @@ func run() -> void:
 		check(initial==Air._air_point(13,1.0,weather),"no random jitter in paused "+weather)
 		check(initial!=Air._air_point(13,1.75,weather),"motion in "+weather)
 	for eave: Vector2 in Air.EAVES:
-		check(Air.PLAY.grow(-18).has_point(eave),"lamp does not overlap status bars")
+		check(District.TOWN.grow(-18).has_point(eave),"lamp is on village land")
 	for bank in Air.FIREFLIES.values():
 		for p: Vector2 in bank:
 			check(Air.PLAY.encloses(Rect2(p-Vector2(43,19),Vector2(86,38))),"firefly patch stays in view")
