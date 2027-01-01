@@ -317,6 +317,11 @@ var _foliage_cache: Dictionary = {}
 var _grove_cache: Dictionary = {}
 
 
+const Hills=preload("res://scripts/hill_stamps.gd")
+const HillStops=preload("res://scripts/hill_stops.gd")
+const HillVisitors=preload("res://scripts/hill_visitors.gd")
+var rooms:=preload("res://scripts/hill_rooms.gd").new()
+var outing_game:=preload("res://scripts/hill_games.gd").new()
 const CouncilStreet=preload("res://scripts/council_street.gd")
 var council_view:=preload("res://scripts/council_view.gd").new()
 
@@ -325,7 +330,7 @@ func _init() -> void:
 	add_child(road_sounds)
 	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -337,7 +342,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -429,7 +434,7 @@ func close_region() -> void:
 	voyage.clear()
 	wild.reset("")
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game]: modal.close_view()
 	sound.reset()
 	road_sounds.reset()
 	pause_seat.reset()
@@ -554,7 +559,13 @@ func _process(delta: float) -> void:
 	var direction := Vector2(
 		int(_held([KEY_D,KEY_RIGHT]))-int(_held([KEY_A,KEY_LEFT])),
 		int(_held([KEY_S,KEY_DOWN]))-int(_held([KEY_W,KEY_UP])))
-	if direction != Vector2.ZERO and _shop.is_empty():
+	if guide.strolling and direction==Vector2.ZERO and _shop.is_empty():
+		var prev:Vector2=avatar
+		guide.step_walk(speed,delta)
+		walking=prev.distance_to(avatar)>0.01
+		if walking:step_phase+=delta*float(_farm.rider.animation_rate(_held([KEY_SHIFT])))
+	elif direction != Vector2.ZERO and _shop.is_empty():
+		if guide.strolling:guide.cancel_pin()
 		var previous_position := avatar
 		move(direction.normalized() * speed * delta)
 		if transport.kind!="walk":
@@ -721,6 +732,9 @@ func _input(event: InputEvent) -> void:
 		_keys[key] = event.pressed
 		if not event.pressed or event.echo:
 			return
+		if guide.strolling and key!=KEY_SHIFT:
+			guide.cancel_pin()
+			if key in [KEY_X,KEY_SPACE,KEY_ESCAPE]:return
 		if voyage.mode!="":
 			voyage.key(self,key)
 			return
@@ -867,6 +881,29 @@ func interact() -> void:
 		return
 	if voyage.mode!="": return
 	if pause_seat.sitting:pause_seat.get_up(self)
+	if id=="village":
+		var stop:=Hills.near(avatar)
+		if stop>=0:
+			guide.cancel_pin()
+			_keys.clear()
+			walking=false
+			transport.kind="walk"
+			_farm.rider.dismount()
+			if stop<4:
+				suspended=true
+				rooms.open_view(_farm,stop,listening)
+			elif stop in Hills.PHOTO or stop in Hills.STACK:
+				suspended=true
+				outing_game.open_view(_farm,stop,listening)
+			else:
+				message=_farm.hills.finish(_farm,stop)
+				_speech_left=4.0
+				_last_dialogue=message
+				if stop==Hills.START:
+					suspended=true
+					guide.open_walk(self)
+			queue_redraw()
+			return
 	if _outings(KEY_E):return
 	if id=="coast":
 		if _near(voyage.ROCKS):
@@ -957,6 +994,7 @@ func residents() -> Array:
 					person.name="전임 이장님"
 					person.line="이장님, 오래갈 사업은 주민들 얘기부터 들어 봐요."
 		_visitors.append_array(CivicWalks.people(_farm))
+		_visitors.append_array(HillVisitors.people(_farm))
 		_visitors.append_array(hearts.people(_farm))
 	elif NPC.has(id):
 		var person:=RegionalWork.person(id,_farm,NPC[id][1],NPC_ART[id].x)
@@ -1212,6 +1250,9 @@ func hint() -> String:
 	if pause_seat.sitting:
 		return "B  10분 더 쉬기   ·   방향키로 일어서기   ·   "+pause_seat.detail(self)
 	if id=="village":
+		var hill:=Hills.near(avatar)
+		if hill>=0:
+			return "E  "+Hills.title(hill)+"   ·   "+("실내로 들어가기" if hill<4 else Hills.ACTIONS[hill])+("  ·  오늘 방문" if _farm.hills.done(_farm.day,hill) else "")+"   ·   M → H 마실길"
 		var j:=_arts()
 		if j>=0:return "E  "+District.VENUES[j]+" 둘러보기    ·    F  "+(leisure.TITLES[j] if j<6 else "탁구" if j==6 else "당구")+" 바로 시작"
 		if _machine()>=0:return "E  자판기   ·   %s 한 잔 30원   ·   기력 +8   마나 +3"%_drink()
@@ -1879,6 +1920,7 @@ func _draw() -> void:
 			_r(Rect2(879,283,46,10),"#806747")
 		_draw_village_supplies()
 		CouncilStreet.draw(self,_farm.council.levels)
+		HillStops.draw(self)
 	if id=="range":
 		_ellipse_shadow(MINE,64,14)
 		if not _object(11,MINE+Vector2(0,2),Vector2(63,70)):
@@ -1949,7 +1991,7 @@ func _draw() -> void:
 
 	# Shared palette with quieter chrome. Show only actionable information.
 	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
-	_t(TITLES[id],Vector2(22,28),128,17)
+	_t("솔내 웃마을" if id=="village" and avatar.y < -654 else TITLES[id],Vector2(22,28),128,17)
 	if _extended:
 		_t(transport.summary(self) if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
 	elif id in ["backmountain","range"] and not wild.active:
@@ -2009,6 +2051,14 @@ func _draw() -> void:
 		note="P 이동수단  ·  6 마실택시  ·  M → P 나들이 지도  ·  F2 인연"
 	if id=="village" and guide.goal=="" and _speech_left<=0 and transport.service(self)!="" and (_job_site()>=0 or _porch_site()>=0) and (message=="" or message.ends_with("에 도착했습니다.")):
 		note="L 꾸러미 주문  ·  주먹밥, 씨앗, 사료를 집으로 배달해 드려요."
+	if id=="village" and _speech_left<=0 and not pause_seat.sitting:
+		if guide.strolling:note="함께 걷는 길  ·  "+guide.goal+"    Shift 달리기    방향키 / X 산책 중지"
+		elif guide.goal=="" and (avatar.y < -654 or avatar.x<200) and not park.playing:
+			var local:Dictionary=_nearest()
+			if not local.is_empty() and str(local.id).begins_with("hill_"):
+				note=local.name+"   ·   "+local.label+"     T 이야기    ·   M → H 마실길"
+			else:
+				note="M → H 마실길   ·   ↑↓ 목적지 선택   ·   Space 산책 출발   ·   도착하면 E"
 	if pause_seat.sitting:note=message
 	_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():

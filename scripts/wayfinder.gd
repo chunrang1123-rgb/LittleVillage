@@ -1,5 +1,8 @@
 extends Control
-## A paper map that marks real, walkable approaches. It never moves the player.
+## Preview a route without moving. Only an explicit walk request follows it on foot.
+const Hills=preload("res://scripts/hill_stamps.gd")
+const WALK_TAB:=Rect2(461,22,68,28)
+const START_BUTTON:=Rect2(401,312,206,27)
 const D=preload("res://scripts/district.gd")
 const Food=preload("res://scripts/eateries.gd")
 const Service=preload("res://scripts/civic_service.gd")
@@ -22,6 +25,9 @@ var selected:=0
 var entries:Array=[]
 var civic:=false
 var outing:=false
+var walk_map:=false
+var strolling:=false
+var _stuck:=0.0
 var grid:AStarGrid2D
 var grid_id:=""
 var route:=PackedVector2Array()
@@ -39,6 +45,8 @@ func _ready()->void:
 
 func reset()->void:
 	hide()
+	walk_map=false
+	strolling=false
 	civic=false
 	outing=false
 	tracked=-1
@@ -50,8 +58,16 @@ func open_view(area)->void:
 	_area=area
 	_bounds=D.limits(area.id)
 	_pos=area.avatar
+	strolling=false
 	_page(area.id=="village" and goal in D.OFFICES,area.id=="village" and goal!="" and goal in _outing_names())
+	if area.id=="village":
+		for site in Hills.SIZE:
+			if Hills.title(site)==goal:_page(false,false,true)
 	show()
+
+func open_walk(area)->void:
+	open_view(area)
+	_page(false,false,true)
 
 func _outing_names()->Array:
 	var names:=["솔내주유소"]
@@ -61,18 +77,39 @@ func _outing_names()->Array:
 	names.append_array(D.VENUES.slice(6))
 	return names
 
-func _page(public_map:bool,outdoor_map:=false)->void:
+func _page(public_map:bool,outdoor_map:=false,walk:=false)->void:
+	walk_map=walk and _area.id=="village"
 	outing=outdoor_map and _area.id=="village"
 	civic=public_map and _area.id=="village" and not outing
 	_entries()
 	selected=0
 	for i in entries.size():
 		if entries[i][0]==goal: selected=i
-	if civic or outing: _prepare()
+	if walk_map and goal=="":
+		var ledger=_area._farm.hills
+		for i in Hills.SIZE:
+			if (ledger.masks[Hills.VISIT_ORDER[i]]&(1<<_area._farm._season_index()))==0:
+				selected=i
+				break
+	if civic or outing or walk_map: _prepare()
 	queue_redraw()
+
+func _walk_tip()->String:
+	# A festival call or an election notice can coincide with postcard delivery.
+	# Keep it readable from the mailbox row that day, including after a reload.
+	if walk_map and Hills.VISIT_ORDER[selected]==Hills.LETTER:
+		var card:String=_area._farm.hills.letter(_area._farm.day)
+		if card!="":return card
+	return "↑↓ 장소 선택    Enter 길 안내    X 취소"
 
 func _entries()->void:
 	entries=[]
+	if walk_map:
+		var f=_area._farm
+		for i in Hills.VISIT_ORDER:
+			var tick:bool=(f.hills.masks[i]&(1<<f._season_index()))!=0
+			entries.append([Hills.title(i),Hills.point(i),"도장 완료" if tick else Hills.ACTIONS[i]])
+		return
 	if outing:
 		var names:=_outing_names()
 		entries.append([names[0],D.GAS,"주유"])
@@ -109,6 +146,7 @@ func _entries()->void:
 			entries.append([D.SCHOOLS[i],D.entrance(D.SCHOOL_FEET[i]),"배움터"])
 
 func track(area,i:int,name_:String,point:Vector2)->bool:
+	strolling=false
 	_area=area
 	_bounds=D.limits(area.id)
 	_prepare()
@@ -131,7 +169,11 @@ func _prepare()->void:
 	for x in grid.region.size.x:
 		for y in grid.region.size.y:
 			var pt:=Vector2i(x,y)
-			if _area.blocked(grid.get_point_position(pt)): grid.set_point_solid(pt)
+			var p:=grid.get_point_position(pt)
+			# A 12-unit step may otherwise skip the narrow low walls and bridge ends.
+			var tight:bool=grid_id=="village" and (absf(p.x-D.RIVER_X)<102 or p.y < -654)
+			if _area.blocked(p) or (tight and (_area.blocked(p-Vector2(0,3)) or _area.blocked(p+Vector2(0,3)))):
+				grid.set_point_solid(pt)
 
 func _walkable(p:Vector2)->Vector2i:
 	var at:=Vector2i(((p-grid.offset)/CELL).round())
@@ -148,7 +190,7 @@ func _walkable(p:Vector2)->Vector2i:
 	return near
 
 func follow()->void:
-	if goal=="": return
+	if goal=="" or strolling: return
 	if tracked>=0:
 		var place:Dictionary=_area.heart_location(_area._farm,tracked)
 		if not place.available:
@@ -167,7 +209,30 @@ func follow()->void:
 	route=grid.get_point_path(_walkable(_area.avatar),_walkable(target))
 	if route.is_empty(): cancel_pin()
 
+# Keep the same collisions, speed, pet and stamina as manual walking.
+# A changing obstacle stops the walk rather than teleporting past it.
+func step_walk(speed:float,dt:float)->void:
+	if not strolling:return
+	var before:Vector2=_area.avatar
+	var left:=minf(50,speed*dt)
+	while left>0.001 and not route.is_empty():
+		var delta:Vector2=route[0]-_area.avatar
+		if delta.length()<0.1:
+			route.remove_at(0)
+			continue
+		var amount:=delta.limit_length(left)
+		var old:Vector2=_area.avatar
+		_area.move(amount)
+		if _area.avatar.distance_squared_to(old)<0.001:break
+		left-=amount.length()
+	_stuck=_stuck+dt if before.distance_squared_to(_area.avatar)<0.01 else 0.0
+	if _area.avatar.distance_to(target)<14 or route.is_empty() or _stuck>0.45:
+		_area.message=goal+(" 도착  ·  E로 둘러보기" if _area._near(target) else " 근처예요. 방향키로 이동하세요.")
+		cancel_pin()
+
 func cancel_pin()->void:
+	strolling=false
+	_stuck=0.0
 	tracked=-1
 	route.clear()
 	goal=""
@@ -177,13 +242,20 @@ func close_view()->void:
 	hide()
 	closed.emit()
 
-func _guide()->void:
+func _guide(walk:=false)->void:
+	strolling=false
 	tracked=-1
 	_prepare()
 	route.clear()
 	goal=entries[selected][0]
 	target=entries[selected][1]
 	follow()
+	if walk and walk_map and not route.is_empty():
+		strolling=true
+		_stuck=0
+		_area.transport.kind="walk"
+		_area._farm.rider.dismount()
+		_area._keys.clear()
 	close_view()
 
 func _input(e:InputEvent)->void:
@@ -197,11 +269,15 @@ func _input(e:InputEvent)->void:
 			KEY_X: cancel_pin();close_view()
 			KEY_TAB:
 				if _area.id=="village": _page(not civic)
+			KEY_H:
+				if _area.id=="village":_page(false,false,not walk_map)
+			KEY_SPACE:
+				if walk_map:_guide(true)
 			KEY_P:
 				if _area.id=="village": _page(false,not outing)
 			KEY_0,KEY_KP_0:
 				if _area.id=="village":
-					if civic or outing: _page(false)
+					if civic or outing or walk_map: _page(false)
 					for i in entries.size():
 						if entries[i][1]==_area.SHOPS[3][1]: selected=i
 			KEY_UP,KEY_W: selected=posmod(selected-1,entries.size())
@@ -216,15 +292,18 @@ func _input(e:InputEvent)->void:
 		if not e.pressed or e.button_index!=MOUSE_BUTTON_LEFT or e.double_click: return
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
 		if EXIT.has_point(p): close_view();return
+		if _area.id=="village" and WALK_TAB.has_point(p):_page(false,false,true);return
+		if walk_map and START_BUTTON.has_point(p):_guide(true);return
 		if _area.id=="village" and (STREETS.has_point(p) or SERVICES.has_point(p) or OUTINGS.has_point(p)):
 			if OUTINGS.has_point(p) and not outing: _page(false,true)
 			elif SERVICES.has_point(p) and not civic: _page(true)
-			elif STREETS.has_point(p) and (civic or outing): _page(false)
+			elif STREETS.has_point(p) and (civic or outing or walk_map): _page(false)
 			return
 		for i in entries.size():
 			if _button(i).has_point(p) or _project(entries[i][1]).distance_to(p)<8:
 				selected=i
-				_guide()
+				if walk_map:queue_redraw()
+				else:_guide()
 				return
 
 func _button(i:int)->Rect2:
@@ -279,10 +358,11 @@ func _draw()->void:
 	var town:bool=_area.id=="village"
 	_label("솔내마을 지도" if town else "서쪽 일터 지도",Vector2(35,42),135,17,GOLD)
 	if town:
-		_tab(STREETS,"골목과 장터",not civic and not outing)
+		_tab(STREETS,"골목과 장터",not civic and not outing and not walk_map)
 		_tab(SERVICES,"Tab  공공시설",civic)
 		_tab(OUTINGS,"P  나들이",outing)
-	_label("● 내 위치",Vector2(469,42),64,11,Color("#8ff2de"))
+		_tab(WALK_TAB,"H 마실길",walk_map)
+	else:_label("● 내 위치",Vector2(469,42),64,11,Color("#8ff2de"))
 	_label("닫기  M",Vector2(534,42),73,12,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(FRAME,Color("#bfd096"))
 	for j in range(86):
@@ -305,13 +385,13 @@ func _draw()->void:
 		draw_rect(Rect2(p-Vector2(9,6),Vector2(18,10)),Color("#8b6f53"))
 		draw_rect(Rect2(p-Vector2(11,9),Vector2(22,7)),Color("#546a61"))
 	if town:
-		for p in D.ARTS+[D.GAS]:
+		for p in D.ARTS+[D.GAS]+D.HillArt.FEET:
 			var center:=_project(p)
 			draw_rect(Rect2(center-Vector2(10,6),Vector2(20,9)),Color("b68e61"))
 			draw_rect(Rect2(center-Vector2(11,10),Vector2(22,5)),Color("73473a"))
 		var park_origin:=_project(Park.PARK.position)
 		draw_rect(Rect2(park_origin,_project(Park.PARK.end)-park_origin),Color("608a685e"))
-	if civic or outing: _preview()
+	if civic or outing or walk_map: _preview()
 	var me:=_project(_pos)
 	var overlaps:=false
 	for i in entries.size():
@@ -322,7 +402,7 @@ func _draw()->void:
 			overlaps=true
 			draw_circle(p,13,Color.WHITE)
 			draw_circle(p,12,Color("#078d98"))
-		draw_circle(p,10 if on else 7.7,RUST if on else Color("31557d") if outing and i>=8 and i<8+D.STOPS.size() else TEAL)
+		draw_circle(p,10 if on else 7.7,RUST if on else Color("ac782e") if walk_map and entries[i][2]=="도장 완료" else Color("31557d") if outing and i>=8 and i<8+D.STOPS.size() else TEAL)
 		_label(str(i+1),p+Vector2(-11,4),22,11,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 		draw_rect(b,TEAL if on else Color("#f1e3c8"))
 		var baseline:=b.position+Vector2(0,18 if civic else 12 if entries.size()>13 else 14)
@@ -336,7 +416,16 @@ func _draw()->void:
 	if civic: help_line="1~6 선택    Enter 길 안내    X 안내 끄기    도착 후 F 입장·알바"
 	elif outing: help_line="1~9 또는 ↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기    P 골목 지도"
 	elif town: help_line="0 중앙시장    "+help_line
-	_label(help_line,Vector2(34,331),575,12,INK)
+	if walk_map:
+		var f=_area._farm
+		var season:int=f._season_index()
+		var score:String="%s 도장 %d/14  ·  사계절 %d/56"%[Hills.SEASONS[season],f.hills.count_at(season),f.hills.total()]
+		_label(score+"    ·    내 위치",Vector2(36,316),356,11,TEAL)
+		draw_circle(Vector2(36+_area._font.get_string_size(score+"   ",0,-1,11).x,312),3.8,Color("078d98"))
+		_label(_walk_tip(),Vector2(36,335),360,11,INK)
+		draw_rect(START_BUTTON,TEAL)
+		_label("Space   "+entries[selected][0]+" 출발",Vector2(402,331),203,12,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	else:_label(help_line,Vector2(34,331),575,12,INK)
 	if civic:
 		var opened:=Service.is_open(_area._farm,selected)
 		_label(("운영 중" if opened else "닫힘") + "  ·  " + Service.HOURS[selected],Vector2(410,270),195,11,TEAL if opened else RUST)

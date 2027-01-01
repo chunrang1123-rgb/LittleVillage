@@ -10,9 +10,11 @@ const DINERS := [Vector2(1397,65),Vector2(1770,-21),Vector2(1890,446),Vector2(23
 const SITES := [Vector2(204,-20),Vector2(469,382),Vector2(-413,109),Vector2(-634,-44),Vector2(-165,61),Vector2(-287,397)]
 const Trail=preload("res://scripts/trail_walk.gd")
 const OLD := Rect2(24,53,592,246)
-const TOWN := Rect2(24,-696,4050,1812)
+const TOWN := Rect2(24,-1656,4050,2772)
+const HillArt=preload("res://scripts/hill_art.gd")
+const HillWalk=preload("res://scripts/hill_walk.gd")
 const ESTATE := Rect2(-752,-205,1368,816)
-const BRIDGES := [-325,180,705]
+const BRIDGES := [-325,180,705,-1120]
 const RIVER_X := 2086
 const COUNTER := Vector2(108,7)
 const BEDS := [Rect2(-449,300,24,82),Rect2(-477,300,24,82),Rect2(-505,300,24,82),Rect2(-533,300,24,82)]
@@ -46,6 +48,7 @@ static func blocked(id:String,p:Vector2)->bool:
 	if id!="village" and id!="westfield": return false
 	var town:=id=="village"
 	if town:
+		if p.y < -665 and (HillArt.blocked(p) or HillWalk.blocked(p)):return true
 		if Park.blocked(p) or Rect2(331,-201,158,54).has_point(p): return true
 		for house in ARTS:
 			var size:Vector2=Motors.ARTS_SIZE[ARTS.find(house)]
@@ -105,7 +108,14 @@ const TOWN_ROADS:=[
 	[18,101,173,86,12,94,-142,150,-267],
 	[17,320,738,251,682,254,627],[17,661,624,722,613],
 	[18,1650,725,1536,530,1499,413],[18,1862,513,1890,437],
-	[19,1406,939,1408,886],[17,1840,954,1842,913],[18,2374,162,2362,84]
+	[19,1406,939,1408,886],[17,1840,954,1842,913],[18,2374,162,2362,84],
+	[32,24,-960,248,-928,480,-950,696,-1010,975,-1140,1240,-1155,1470,-1250,1657,-1194,1810,-1140,1960,-1120,2188,-1120,2410,-978,2580,-920,2820,-952,3030,-1050,3350,-1240,3670,-1260,3880,-1215,4050,-1130],
+	[27,480,-978,480,-950,596,-748,622,-548,632,-297],
+	[23,1470,-1278,1470,-1250,1372,-1020,1431,-750,1360,-547,1410,-341,1520,-345],
+	[29,2580,-948,2580,-920,2470,-759,2522,-553,2422,-287],
+	[25,3670,-1288,3670,-1260,3560,-1024,3450,-888,3450,-612,3515,-410],
+	[17,975,-1140,1025,-1310,1060,-1450],[18,3030,-1050,3080,-1270,3180,-1450],
+	[16,153,208,158,166],[16,958,460,983,443,1013,352],[18,1610,756,1650,725]
 ]
 const FIELD_ROADS:=[
 	[41,-775,180,-676,168,-556,194,-401,173,-248,191,-139,171,-20,188,85,169,188,184,313,164,427,178,539,159,634,183],
@@ -391,6 +401,7 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 	var grass:Color={"Spring":Color("#e4f1c7"),"Summer":Color("#b4ddb6"),"Autumn":Color("#ffda92"),"Winter":Color("#c6d1d8")}[_season]
 	Art.tile(c,0,_current,grass,138.0)
 	if is_snow: c.draw_rect(_current,Color("#e3ecedd0"))
+	if town and view.position.y < -540:HillWalk.terrain(c)
 	var roads:Array=TOWN_ROADS if town else FIELD_ROADS
 	for road in roads:
 		_ribbon(c,road,road[0]+10,1,Color(0.93,0.91,0.82,0.38))
@@ -404,7 +415,9 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 		elif j%5==0: c._object(13,p,Vector2(12,10))
 		elif not is_snow and j%3==0: c._object(12,p,Vector2(13+j%9,12+j%5))
 	if town:
+		if view.position.y < -540:HillWalk.details(c)
 		_river(c)
+		if view.position.y < -615:HillArt.draw(c)
 		Avenue.draw(c,self,view)
 		c.park.draw(c,view)
 		Motors.frontage(c,self,view)
@@ -453,6 +466,7 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 func lights(c,dark:float,rows:Array) -> void:
 	var town:bool=c.id=="village"
 	if town:
+		if c.view.position.y < -615:HillArt.lights(c,dark)
 		for i in SCHOOLS.size():
 			var school:Vector2=SCHOOL_FEET[i]
 			c._tag(school-Vector2(0,95 if i==0 else 65),SCHOOLS[i],78 if i==0 else 64,c._near(entrance(school)))

@@ -167,7 +167,7 @@ func walk_map() -> void:
 		check(town._job_site()==15+i,"school workplace "+D.SCHOOLS[i])
 
 func walk_bridges() -> void:
-	check(D.BRIDGES.size()==3,"three footbridges")
+	check(D.BRIDGES.size()==4,"four footbridges")
 	for y in D.BRIDGES:
 		var p := Vector2(D.river(y),y)
 		for side in [-1,1]:

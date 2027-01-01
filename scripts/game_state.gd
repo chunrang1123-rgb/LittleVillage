@@ -77,6 +77,8 @@ const NeighborJobs=preload("res://scripts/neighbor_jobs.gd")
 var jobs:=NeighborJobs.new()
 const Council=preload("res://scripts/council.gd")
 var council:=Council.new()
+const Hills=preload("res://scripts/hill_stamps.gd")
+var hills:=Hills.new()
 const Travel=preload("res://scripts/local_travel.gd")
 var travel:=Travel.new()
 
@@ -1066,11 +1068,11 @@ func stall_prices() -> Dictionary:
 	var eligible := CROPS.keys()+SPECIAL_CROPS.keys()+[MILK_ID,"shiitake"]
 	if frontier:eligible.append_array(FRUIT_PRICES.keys())
 	for spec in LIVESTOCK.values(): eligible.append(spec.product)
-	var hills:=mountain_goods()
+	var mountain_items:=mountain_goods()
 	eligible.append_array(TrailFood.BASIC)
 	eligible.append_array(TrailFood.RARE)
 	for id in eligible:
-		var percent:int=120+3*council.levels[1]+(10 if id in hills else 0)
+		var percent:int=120+3*council.levels[1]+(10 if id in mountain_items else 0)
 		prices[id]=roundi(int(base[id])*percent/100.0)
 	return prices
 
@@ -1668,6 +1670,7 @@ func snapshot() -> Dictionary:
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
 	if mushroom_day>0: data["mushroom_day"]=mushroom_day
+	if hills.last.max()>0:data["hill_walk"]=hills.snapshot()
 	if not council.empty():data["council"]=council.snapshot()
 	if snowman_stage > 0 and weather_name()=="Snow": data["snowman_stage"] = snowman_stage
 	if home_level > 1:
@@ -1796,6 +1799,8 @@ func restore(data: Dictionary) -> bool:
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
 	var next_travel:=Travel.new()
 	if data.has("travel") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_travel.restore(data.travel,int(data.day))): return false
+	var next_hills:=Hills.new()
+	if data.has("hill_walk") and (not current_schema or not next_hills.restore(data.hill_walk,int(data.day))):return false
 	var next_council:=Council.new()
 	if data.has("council") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_council.restore(data.council,int(data.day))):return false
 	var next_jobs:=NeighborJobs.new()
@@ -2148,6 +2153,7 @@ func restore(data: Dictionary) -> bool:
 	goblin=next_goblin
 	family=next_family
 	jobs=next_jobs
+	hills=next_hills
 	council=next_council
 	travel=next_travel
 	civic=next_civic

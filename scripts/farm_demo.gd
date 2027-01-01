@@ -598,6 +598,9 @@ func _save_morning() -> void:
 		message_time = 7.0
 	if not state.letter.details(state).is_empty():
 		_open_call()
+	if state.hills.letter(state.day)!="":
+		_notify(state.hills.letter(state.day))
+		message_time=10.0
 	if state.day==113:
 		_notify("마을 청년회에서 새 식구를 받아요!  ·  마을 F4  ·  오전 9시~오후 6시")
 		message_time=10.0
