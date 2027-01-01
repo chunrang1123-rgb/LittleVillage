@@ -82,7 +82,7 @@ func walk() -> void:
 			seen[person.spot]=true
 			seen[person.label]=true
 			if last.has(key):
-				check(last[key].distance_to(p)<=22.01,"shift jump %s %s %s %s"%[key,minute,last[key],p])
+				check(last[key].distance_to(p)<=Walks.STAFF[["courier","constable","firefighter"].find(key)][3]+0.01,"shift jump %s %s %s %s"%[key,minute,last[key],p])
 				for i in range(1,7):
 					var middle:Vector2=p.lerp(last[key],i/7.0)
 					check(not area.blocked(middle),"crossed wall %s at %s %s"%[key,middle,minute])

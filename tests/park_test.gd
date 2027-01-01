@@ -42,7 +42,7 @@ func drag(p:Vector2)->void:
 	park.input_event(c,e)
 
 func basket(wins:int)->void:
-	c.avatar=Vector2(3550,775)
+	c.avatar=Vector2(6482,1149)
 	check(park.interact(c) and park.playing and park.sport=="basket","start basketball")
 	mouse(Vector2.ZERO,true)
 	check(not park.dragging,"outside ball")
@@ -156,7 +156,7 @@ func _initialize()->void:
 	park.advance(c,0.03)
 	check(park.laps<0,"abandon when mounting")
 	c._farm.rider.mounted=false
-	c.avatar=Vector2(3550,775)
+	c.avatar=Vector2(6482,1149)
 	park.interact(c)
 	for j in 5: tap(KEY_RIGHT)
 	tap(KEY_ENTER)

@@ -3,10 +3,10 @@ extends RefCounted
 ## Baked segments are bucketed in world space, never by camera pixels.
 const WIDTH:={0:50,1:45,2:27,13:24,14:38,16:36,19:37,24:40,25:37,26:36,27:32,29:38,30:37,32:36,41:27,42:28}
 const CROSSINGS:=[
-	[272,180,0],[660,180,0],[937,180,0],[1463,180,0],[1880,180,0],
-	[2424,180,0],[3020,180,0],[3402,180,0],[3870,180,0],[4302,180,0],
-	[228,-241,14],[536,-297,14],[922,-282,14],[1182,-290,14],
-	[236,706,24],[720,676,26],[1380,940,29],[1754,954,41],[875,341,25]]
+	[503,180,0],[1221,180,0],[1733,180,0],[2707,180,0],[3478,180,0],
+	[4484,180,0],[5587,180,0],[6294,180,0],[7160,180,0],[7959,180,0],
+	[422,-599,14],[992,-702,14],[1706,-675,14],[2187,-690,14],
+	[437,1153,24],[1332,1098,26],[2553,1586,29],[3245,1612,41],[1619,478,25]]
 var paths:={}
 var segments:=[]
 var grid:={}
@@ -158,13 +158,13 @@ func draw(c,visible:Rect2)->void:
 			c.draw_line(lid-d*.6,lid+d*.6,Color("393c41"),1)
 	for row in crossings:
 		if view.has_point(row[0]):_cross(c,row)
-	for x in [87,756,1141,1613,2207,2685,3220,3673,4172,4506]:
+	for x in [161,736,1399,2111,2984,3534,4083,4967,5411,5957,6795,7718,8336]:
 		if not view.has_point(Vector2(x,180)):continue
 		for side in [-1,1]:
 			var a:Vector2=Vector2(x,180+side*12)
 			c.draw_line(a-Vector2(side*9,0),a+Vector2(side*9,0),Color("e8e6d6"),2.3)
 			for t in [-1,1]:c.draw_line(a+Vector2(side*9,0),a+Vector2(side*2,t*4),Color("e8e6d6"),2)
-	for row in [[180,41],[-325,30],[705,30]]:
+	for row in [[180,41],[-754,30],[1151,30]]:
 		var x:float=c.District.river(row[0])
 		if not view.has_point(Vector2(x,row[0])):continue
 		for side in [-1,1]:

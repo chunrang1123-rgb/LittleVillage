@@ -9,7 +9,7 @@ const PAPER=Color("fff0ce")
 const INK=Color("233e36")
 const GOLD=Color("ffd684")
 const TAXI_NAMES:=["솔내공원","솔내병원","주유소","농장 입구"]
-const TAXI_POINTS:=[Vector2(3450,620),Vector2(720,613),D.GAS,Vector2(70,180)]
+const TAXI_POINTS:=[Vector2(6382,994),Vector2(1332,965),D.GAS,Vector2(70,180)]
 var kind:="walk"
 var page:=""
 var _area

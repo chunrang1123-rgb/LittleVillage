@@ -115,14 +115,14 @@ var _visitors:Array=[]
 var _greetings:={}
 var _npc_obstacles:Array=[]
 # The stall rectangle is shared by the market painting and mouse picking.
-const MARKET_STALL := Rect2(859,230,86,64)
+const MARKET_STALL := Rect2(1626,327,86,64)
 const TOWN_PROPS := [
-	[4,96,-162,60,55],[5,1042,-172,86,62],[6,621,337,85,74],[7,485,312,71,71],
-	[8,338,79,37,26],[9,542,94,32,26],[11,114,310,50,30],[11,1118,355,52,29]
+	[4,178,-453,60,55],[5,1928,-471,86,62],[6,1149,470,85,74],[7,897,424,71,71],
+	[8,625,-7,37,26],[9,1003,21,32,26],[11,211,420,50,30],[11,2068,504,52,29]
 ]
 const VILLAGE_PROPS := [
-	Rect2(72,-196,49,34),Rect2(1007,-211,70,39),Rect2(90,289,48,20),
-	Rect2(864,256,76,30),Rect2(483,297,12,11),Rect2(1094,334,47,18)
+	Rect2(154,-487,49,34),Rect2(1893,-510,70,39),Rect2(187,399,48,20),
+	Rect2(1631,353,76,30),Rect2(895,409,12,11),Rect2(2044,483,47,18)
 ]
 
 const Actor = preload("res://scripts/rural_actor.gd")
@@ -212,7 +212,7 @@ const GATES := {
 }
 # Obstacle rectangles mirror drawn solid houses, forests, water and fields.
 const BLOCKERS := {
-	"village":[Rect2(213,-37,106,60),Rect2(561,9,105,51),Rect2(905,-54,106,64),Rect2(275,343,116,42)],
+	"village":[Rect2(439,-168,106,60),Rect2(1083,-90,105,51),Rect2(1719,-196,106,64),Rect2(558,520,116,42)],
 	"coast":[Rect2(441,53,175,246),Shore.HOUSE,Shore.SHED,Shore.RACK,Shore.NET],
 	"creek":[Rect2(24,191,253,43),Rect2(362,191,254,43)],
 	"reservoir":[Rect2(144,104,448,133),Rect2(24,267,124,32)],
@@ -222,7 +222,7 @@ const BLOCKERS := {
 	"plain":[Rect2(49,73,262,74),Rect2(354,76,230,68),Rect2(84,223,454,57)],
 	"meadow":[Rect2(124,193,150,42),Rect2(274,211,168,44),Rect2(441,236,175,42)]}
 const NPC := {
-	"village":["마을 이장님",Vector2(462,215),"이웃과 인사하고 오일장에도 가 보렴. 장은 다섯 날 간격으로 열리지."],
+	"village":["마을 이장님",Vector2(855,245),"이웃과 인사하고 오일장에도 가 보렴. 장은 다섯 날 간격으로 열리지."],
 	"coast":["해변지기",Vector2(366,182),"동쪽 잔교에선 찌를 흘리거나, 저 멀리 원투로 던져 보렴."],
 	"creek":["계곡 안내인",Vector2(107,103),"물살이 빠른 곳보다 잔잔한 곳에서 물고기를 기다려 보렴."],
 	"reservoir":["댐 관리인",Vector2(359,269),"이곳은 산에서 흘러온 물이 모이는 곳이란다. 물가에서는 항상 조심하렴."],
@@ -277,7 +277,7 @@ const NPC_SEASON_LINES := {
 		"meadow":"마른 줄기 위에 눈이 얹히면 바람 지나는 모양이 풀밭에 고스란히 남아.",
 	},
 }
-const VILLAGE_SUPPLY_FEET := [Vector2(985,308),Vector2(1027,308)]
+const VILLAGE_SUPPLY_FEET := [Vector2(1752,405),Vector2(1794,405)]
 # The delivered goods are pictured in the village in order-list order.
 const VILLAGE_SUPPLIES := {
 	"Spring":{
@@ -298,10 +298,10 @@ const VILLAGE_SUPPLIES := {
 	},
 }
 const SHOPS := [
-	["동네 마트·씨앗",Vector2(266,49),"seeds"],
-	["철물점·사료",Vector2(614,79),"feed"],
-	["편의점·먹거리",Vector2(958,39),"food"],
-	["중앙시장 오일장",Vector2(902,302),"market"],
+	["동네 마트·씨앗",Vector2(492,-82),"seeds"],
+	["철물점·사료",Vector2(1136,-20),"feed"],
+	["편의점·먹거리",Vector2(1772,-103),"food"],
+	["중앙시장 오일장",Vector2(1669,399),"market"],
 ]
 const STALL_BUTTON := Rect2(338,80,182,24)
 const FISHING := {"coast":Vector2(424,204),"creek":Vector2(442,172),"reservoir":Vector2(450,86)}
@@ -559,7 +559,7 @@ func blocked(p: Vector2) -> bool:
 		return true
 	if id=="village":
 		if Square.blocked(p):return true
-		if Rect2(1952,1210,79,60).has_point(p) or Precinct.blocked(p):return true
+		if Rect2(3725,2000,79,60).has_point(p) or Precinct.blocked(p):return true
 		for prop in VILLAGE_PROPS:
 			if prop.grow(5.0).has_point(p): return true
 	for obstacle in BLOCKERS.get(id, []):
@@ -574,15 +574,19 @@ func move(amount: Vector2) -> void:
 	var dist := minf(amount.length(), 240.0)
 	var unit := amount.normalized()
 	var count := maxi(1, ceili(dist/4.0))
-	var step := unit * dist / float(count)
+	var start := avatar
+	var slide := Vector2.ZERO
 	for n in range(count):
-		var px := avatar + Vector2(step.x,0)
+		var next := start + unit * (dist*(n+1)/count)
+		var px := Vector2(next.x+slide.x,avatar.y)
 
 		if not blocked(px):
 			avatar.x = px.x
-		var py := avatar + Vector2(0,step.y)
+		else: slide.x=avatar.x-next.x
+		var py := Vector2(avatar.x,next.y+slide.y)
 		if not blocked(py):
 			avatar.y = py.y
+		else: slide.y=avatar.y-next.y
 	if amount.length_squared() > 0.0:
 		chat.close(self)
 		facing = amount.normalized()
@@ -1284,11 +1288,11 @@ func _village_note() -> String:
 	if field!="": return "T  함께하기    ·    %s" % VillageDay.MOMENTS[field][0]
 	if message!="" and (not message.ends_with("에 도착했습니다.") or _clock-_arrived_at<3.0): return message
 	var m:int=_farm.minute_of_day
-	if _farm.day>=113 and m>=540 and m<1080 and avatar.distance_to(Vector2(817,-337))<130:
+	if _farm.day>=113 and m>=540 and m<1080 and avatar.distance_to(Vector2(1511,-776))<130:
 		return "F4  마을 회관  ·  "+_farm.council.rank(_farm.day)+"  ·  봉사와 마을 사업"
 	if m<360: return "골목 끝 마지막 집도 불을 껐다."
 	if m>=1300: return "개울 건너까지 포장마차의 불빛이 비친다."
-	if avatar.x>1260 and m>=900: return "해 질 녘이면 개울가 포장마차가 자리를 편다."
+	if avatar.x>2331 and m>=900: return "해 질 녘이면 개울가 포장마차가 자리를 편다."
 	if m>=1110: return "저녁 짓는 냄새가 골목으로 흘러나온다."
 	if m>=710 and m<750: return "정자에서 순덕 어르신이 새참 보자기를 푼다."
 	if m>=468 and m<477: return "집배원 현우가 회관에 편지를 두고 간다."
@@ -1423,6 +1427,9 @@ func hint() -> String:
 	if porch==15: text="R  장터 둘러보기    "+text
 	elif porch>=0:
 		text="F  "+porch_visit.Tales.ROOMS[porch][0]+" 둘러보기    ·    "+("T  주민 대화" if not _nearest().is_empty() else "M  지도")
+		if porch<=12:
+			var lot:int=porch_visit.Villas[porch] if porch<11 else (21 if porch==11 else 20)
+			text+="    ·    "+District.House.age_caption(lot,(_farm.day-1)/_farm.DAYS_PER_YEAR)
 	if id=="village":
 		var who:=_nearest()
 		if who.get("id","")=="courier" and Cue.mail_ready(_farm) and not "우편 받기" in text:
@@ -1989,7 +1996,7 @@ func _draw_village_supplies() -> void:
 		_r(Rect2(feet+Vector2(-12,-4),Vector2(24,1)),"#d0a676")
 		for x in range(-10,12,4):
 			_r(Rect2(feet+Vector2(x,-3),Vector2(1,3)),"#89613f")
-	_tag(Vector2(1006,277),"계절 꾸러미",70)
+	_tag(Vector2(1773,374),"계절 꾸러미",70)
 
 func _draw() -> void:
 	if not _active or id.is_empty():
@@ -2080,11 +2087,11 @@ func _draw() -> void:
 	if id=="village":
 		_town_props()
 		var stall_tint := Color.WHITE if market_day() else Color("#b0b4a6")
-		_ellipse_shadow(Vector2(902,293),78,15)
+		_ellipse_shadow(Vector2(1669,390),78,15)
 		var painted:bool = (market_day() or _farm.market_class_open()) and Art.sprite(self,"market_life",0,MARKET_STALL)
-		if not painted and not _object(8,Vector2(902,294),Vector2(78,60),stall_tint):
-			_box(Rect2(873,266,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
-			_r(Rect2(879,283,46,10),"#806747")
+		if not painted and not _object(8,Vector2(1669,391),Vector2(78,60),stall_tint):
+			_box(Rect2(1640,363,58,17),"#bf7b55" if market_day() else "#6b7562","#e4bd8c")
+			_r(Rect2(1646,380,46,10),"#806747")
 		_draw_village_supplies()
 		CouncilStreet.draw(self,_farm.council.levels)
 		HillStops.draw(self)
@@ -2133,7 +2140,7 @@ func _draw() -> void:
 	var crowd:=residents().duplicate()
 	if id=="village":
 		for v in traffic.vehicles:
-			if view.grow(60).has_point(v.pos):crowd.append(v)
+			if canvas.grow(60).has_point(v.pos):crowd.append(v)
 		crowd.sort_custom(func(a,b):return a.pos.y<b.pos.y)
 	for who in crowd:
 		if not canvas.grow(60).has_point(who.pos): continue
@@ -2173,7 +2180,7 @@ func _draw() -> void:
 			for margin in [Rect2(0,0,640,53),Rect2(0,299,640,61),Rect2(0,53,24,246),Rect2(616,53,24,246)]: _r(margin,"#243831")
 
 	if id=="village":
-		var title:="샘물마당" if avatar.distance_to(Square.CENTER)<149 else "솔내 웃마을" if avatar.y < -654 else "솔내마을"
+		var title:="샘물마당" if avatar.distance_to(Square.CENTER)<149 else "솔내 웃마을" if avatar.y < -1404 else "솔내마을"
 		var day_label:String=["봄","여름","가을","겨울"][_farm._season_index()]+" %d일  ·  "%_farm.season_day()
 		Vista.banner(self,title,day_label+{"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather])
 	else:
@@ -2226,7 +2233,7 @@ func _draw() -> void:
 	elif _extended and (note=="" or note.ends_with("에 도착했습니다.")):
 		if id=="village":
 			if avatar.x>=District.RIVER_X: note="개울다리 동쪽   ·   돌담찌개와 산골반점 사이로 난 길은 바닷가로 이어져요."
-			elif avatar.x>1260: note="먹자골목   ·   가게 입구에서 E로 메뉴를 보고, T로 이웃에게 말을 걸어 보세요."
+			elif avatar.x>2331: note="먹자골목   ·   가게 입구에서 E로 메뉴를 보고, T로 이웃에게 말을 걸어 보세요."
 			else: note="M 지도  ·  J 들녘 산책  ·  공공시설 앞 F로 일손 돕기"
 		else: note="관심 있는 곳에서 여덟 번 일해 보세요. 첫 인수는 2년 차 봄부터 가능해요."
 	if id=="village" and _speech_left<=0 and guide.goal=="" and _shop.is_empty():
@@ -2235,7 +2242,7 @@ func _draw() -> void:
 			note+="   ·   M 지도 → Tab 공공시설 → 솔내병원에서 진료받을 수 있어요."
 		elif (_farm.day==1 or market_day()) and _farm.minute_of_day<1080 and (message=="" or message.ends_with("에 도착했습니다.")):
 			note="오늘 08~18시   ·   중앙시장에 장터 부엌과 풍물마당이 열려요.   M 지도 → 0 → Enter   ·   도착 후 B"
-	if id=="village" and guide.goal=="" and _speech_left<=0 and not park.playing and avatar.x>=2900 and (message=="" or message.ends_with("에 도착했습니다.")):
+	if id=="village" and guide.goal=="" and _speech_left<=0 and not park.playing and avatar.x>=5365 and (message=="" or message.ends_with("에 도착했습니다.")):
 		note="북쪽 실내체육관·당구장   ·   남쪽 솔내공원   ·   M → P 나들이 지도   ·   P 이동수단"
 	elif id=="village" and guide.goal=="" and _speech_left<=0 and not park.playing and _clock-_arrived_at<7 and message.ends_with("에 도착했습니다."):
 		note="P 이동수단  ·  6 마실택시  ·  M → P 나들이 지도  ·  F2 인연"
@@ -2243,7 +2250,7 @@ func _draw() -> void:
 		note="L 꾸러미 주문  ·  주먹밥, 씨앗, 사료를 집으로 배달해 드려요."
 	if id=="village" and _speech_left<=0 and not pause_seat.sitting:
 		if guide.strolling:note="산책  ·  "+guide.goal+"   J 다음 풍경   Shift 달리기   방향키 / X 중지"
-		elif guide.goal=="" and (avatar.y < -654 or avatar.x<200) and not park.playing:
+		elif guide.goal=="" and (avatar.y < -1404 or avatar.x<370) and not park.playing:
 			var local:Dictionary=_nearest()
 			if not local.is_empty() and str(local.id).begins_with("hill_"):
 				note=local.name+"   ·   "+local.label+"     T 이야기    ·   M → H 마실길"
@@ -2290,6 +2297,9 @@ func _draw_avatar() -> void:
 
 func _town_props() -> void:
 	for spec in TOWN_PROPS:
+		if spec[0] in [4,5]:
+			District.House.draw(self,21 if spec[0]==4 else 20,Vector2(spec[1],spec[2]),spec[3],spec[4],_farm._season_index(),_farm.minute_of_day)
+			continue
 		var tint:=Color.WHITE
 		if _farm.season_name()=="Winter" and spec[0] in [7,11]: tint=Color("#c0d6db")
 		if _farm.season_name()=="Autumn" and spec[0]==7: tint=Color("#ffac62")
@@ -2297,10 +2307,10 @@ func _town_props() -> void:
 		_ellipse_shadow(Vector2(spec[1],spec[2]),spec[3],8)
 		Art.sprite(self,"village_life",spec[0],b,tint)
 	if _farm.minute_of_day>=410 and _farm.minute_of_day<1220:
-		Art.sprite(self,"village_life",10,Rect2(748,265,43,39))
+		Art.sprite(self,"village_life",10,Rect2(1402,370,43,39))
 		for j in range(5):
 			var lift:=fposmod(_clock*0.62+j*0.2,1.0)
-			draw_circle(Vector2(769+4*sin(_clock*2+j),277-20*lift),1.3+lift*2,Color(1,1,0.92,0.5*(1-lift)))
+			draw_circle(Vector2(1423+4*sin(_clock*2+j),382-20*lift),1.3+lift*2,Color(1,1,0.92,0.5*(1-lift)))
 
 	pause_seat.furniture(self,scenery_bounds())
 	Vending.draw(self,scenery,scenery_bounds())
@@ -2318,7 +2328,7 @@ func _town_labels() -> void:
 		for i in range(3):
 			var shop:Array=SHOPS[i]
 			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),["마트 · 씨앗과 판매","철물점 · 도구와 사료"][i] if _farm.frontier and i<2 else shop[0],64,_near(shop[1]))
-		_tag(Vector2(902,244),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
+		_tag(Vector2(1669,341),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
 	# Draw at screen resolution so the dots stay distinct at 50% zoom.
 	draw_set_transform(Vector2.ZERO)
 	for row in _npc_cues():

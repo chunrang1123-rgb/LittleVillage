@@ -29,8 +29,8 @@ func run()->void:
 			var p:Vector2=route.at(j)
 			if p.x>30 and p.x<D.TOWN.end.x-6:
 				check(street.margin(p)<=0,"pavement "+key+" "+str(p))
-	check(street.path_cost(Vector2(271,180))<street.path_cost(Vector2(323,180)),"crosswalk favoured")
-	check(street.path_cost(Vector2(763,213))<street.path_cost(Vector2(763,180)),"pavement favoured")
+	check(street.path_cost(Vector2(street.CROSSINGS[0][0],180))<street.path_cost(Vector2(591,180)),"crosswalk favoured")
+	check(street.path_cost(Vector2(1488,213))<street.path_cost(Vector2(1488,180)),"pavement favoured")
 	for i in 4:
 		town.guide.scenic(town,i)
 		var dest:Vector2=D.Ridge.POINTS[i]

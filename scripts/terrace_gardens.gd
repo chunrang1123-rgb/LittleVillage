@@ -3,9 +3,9 @@ extends RefCounted
 ## details. The original bench, tactile strip, steps, parking bays and street
 ## geometry remain in the precinct and road layers.
 const A = preload("res://scripts/minhwa_art.gd")
-const CLINIC := Rect2(476, 392, 468, 259)
-const SCHOOL := Rect2(1140, 675, 440, 235)
-const KINDER := Rect2(1678, 769, 340, 175)
+const CLINIC := Rect2(1088,744, 468, 259)
+const SCHOOL := Rect2(2337,1279, 440, 235)
+const KINDER := Rect2(3244,1395, 340, 175)
 const TREES := {"Spring":9, "Summer":10, "Autumn":11, "Winter":12}
 const COLOURS := {
 	"Spring":[Color("f18b9b"),Color("ffd979"),Color("fff5df")],
@@ -110,39 +110,39 @@ static func ground(c, view:Rect2) -> void:
 	if view.intersects(CLINIC):
 		# The little side gate continues to the existing rest bench. Leave
 		# the central wheelchair ramp straight and the ambulance bay clear.
-		_steps(c,season,PackedVector2Array([Vector2(543,646),Vector2(543,630),Vector2(551,615),Vector2(546,590),Vector2(557,575),Vector2(577,576),Vector2(590,583)]))
-		_wall(c,season,510,511,146)
-		_wall(c,season,794,511,80)
-		_litter(c,season,Vector2(554,554),Vector2(55,45),28)
-		_litter(c,season,Vector2(832,534),Vector2(31,18),17)
-		_litter(c,season,Vector2(627,612),Vector2(61,23),20)
-		_cherry(c,season,601,490,85,true)
-		_cherry(c,season,546,552,74)
-		_cherry(c,season,838,534,81,true)
-		_bed(c,season,594,534,23)
-		_bed(c,season,627,531,12)
-		_bed(c,season,814,540,20)
-		_bed(c,season,857,544,15)
-		_bed(c,season,522,567,18)
-		_bed(c,season,511,598,17)
-		_bed(c,season,510,617,15)
-		_bed(c,season,620,627,29)
-		_bed(c,season,682,628,9)
-		_stone_lamp(c,523,590,season=="Winter")
-		_stone_lamp(c,639,588,season=="Winter")
+		_steps(c,season,PackedVector2Array([Vector2(1155,998),Vector2(1155,982),Vector2(1163,967),Vector2(1158,942),Vector2(1169,927),Vector2(1189,928),Vector2(1202,935)]))
+		_wall(c,season,1122,863,146)
+		_wall(c,season,1406,863,80)
+		_litter(c,season,Vector2(1166,906),Vector2(55,45),28)
+		_litter(c,season,Vector2(1444,886),Vector2(31,18),17)
+		_litter(c,season,Vector2(1239,964),Vector2(61,23),20)
+		_cherry(c,season,1213,842,85,true)
+		_cherry(c,season,1158,904,74)
+		_cherry(c,season,1450,886,81,true)
+		_bed(c,season,1206,886,23)
+		_bed(c,season,1239,883,12)
+		_bed(c,season,1426,892,20)
+		_bed(c,season,1469,896,15)
+		_bed(c,season,1134,919,18)
+		_bed(c,season,1123,950,17)
+		_bed(c,season,1122,969,15)
+		_bed(c,season,1232,979,29)
+		_bed(c,season,1294,980,9)
+		_stone_lamp(c,1135,942,season=="Winter")
+		_stone_lamp(c,1251,940,season=="Winter")
 	if view.intersects(SCHOOL):
-		_litter(c,season,Vector2(1241,839),Vector2(53,34),26)
-		_wall(c,season,1171,842,77)
-		_cherry(c,season,1221,824,102,true)
-		_cherry(c,season,1490,811,55)
-		_bed(c,season,1209,856,31)
-		_bed(c,season,1235,870,13)
-		_bed(c,season,1517,900,13)
+		_litter(c,season,Vector2(2438,1443),Vector2(53,34),26)
+		_wall(c,season,2368,1446,77)
+		_cherry(c,season,2418,1428,102,true)
+		_cherry(c,season,2687,1415,55)
+		_bed(c,season,2406,1460,31)
+		_bed(c,season,2432,1474,13)
+		_bed(c,season,2714,1504,13)
 	if view.intersects(KINDER):
-		_litter(c,season,Vector2(1904,844),Vector2(39,18),14)
-		_cherry(c,season,1911,841,69,true)
-		_bed(c,season,1928,894,19)
-		_bed(c,season,1680,915,16)
+		_litter(c,season,Vector2(3470,1470),Vector2(39,18),14)
+		_cherry(c,season,3477,1467,69,true)
+		_bed(c,season,3494,1520,19)
+		_bed(c,season,3246,1541,16)
 
 static func _drift(c, season:String, center:Vector2, count:int) -> void:
 	if season=="Summer":return
@@ -159,12 +159,12 @@ static func _drift(c, season:String, center:Vector2, count:int) -> void:
 static func front(c, view:Rect2) -> void:
 	var season:String=c._farm.season_name()
 	if view.intersects(CLINIC):
-		_wall(c,season,489,638,36)
-		_stone_lamp(c,523,638,season=="Winter")
-		_stone_lamp(c,562,638,season=="Winter")
-		_drift(c,season,Vector2(540,555),13)
-		_drift(c,season,Vector2(836,532),8)
+		_wall(c,season,1101,990,36)
+		_stone_lamp(c,1135,990,season=="Winter")
+		_stone_lamp(c,1174,990,season=="Winter")
+		_drift(c,season,Vector2(1152,907),13)
+		_drift(c,season,Vector2(1448,884),8)
 	if view.intersects(SCHOOL):
-		_drift(c,season,Vector2(1216,833),11)
+		_drift(c,season,Vector2(2413,1437),11)
 	if view.intersects(KINDER):
-		_drift(c,season,Vector2(1907,834),7)
+		_drift(c,season,Vector2(3473,1460),7)

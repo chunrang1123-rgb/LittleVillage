@@ -1,33 +1,34 @@
 extends RefCounted
 ## North of the old town: four clearings and a narrow river gap.
 ## All plant positions use world coordinates, independent of the simulation RNG.
+const Garden=preload("res://scripts/korean_garden.gd")
 const Art=preload("res://scripts/minhwa_art.gd")
 # West edge, bottom of the lower course, stonework width.
 const WALLS:=[
-	Rect2(133,-1045,147,9),Rect2(705,-853,157,9),Rect2(1132,-955,131,9),
-	Rect2(1646,-1024,173,9),Rect2(2240,-1190,134,9),Rect2(2755,-1098,145,9),
-	Rect2(3176,-963,117,9),Rect2(3702,-1050,156,9)]
+	Rect2(246,-2515,147,9),Rect2(1304,-2323,157,9),Rect2(2094,-2425,131,9),
+	Rect2(3045,-2494,173,9),Rect2(4144,-2660,134,9),Rect2(5097,-2568,145,9),
+	Rect2(5876,-2433,117,9),Rect2(6849,-2520,156,9)]
 # Foot of a mixed cluster, species, scale. East of the gallery, white trunks
 # replace the broad pines. Planting never extends across a road or door.
 const GROUPS:=[
-	[118,-1293,0,105],[235,-1105,1,92],[195,-821,0,75],[424,-1254,1,84],[401,-760,1,95],
-	[739,-1124,0,84],[783,-1356,0,101],[812,-857,1,83],[877,-1519,0,84],
-	[1140,-1304,0,72],[1130,-839,1,91],[1230,-1461,1,74],[1220,-966,0,81],
-	[1630,-786,0,97],[1778,-1367,0,113],[1772,-1032,1,79],[1919,-861,0,91],[1860,-1519,0,76],
-	[2275,-1260,0,100],[2275,-859,1,88],[2451,-1258,1,79],[2357,-1464,0,96],
-	[2671,-1450,2,112],[2723,-734,1,73],[2856,-1117,2,80],[2934,-1349,2,108],
-	[3015,-770,1,80],[3239,-981,2,100],[3319,-1355,2,85],[3362,-1519,2,89],
-	[3836,-847,2,98],[3824,-1061,2,82],[3950,-1440,0,98],[3970,-1312,2,85]]
+	[218,-2763,0,105],[435,-2575,1,92],[361,-2291,0,75],[784,-2724,1,84],[742,-2230,1,95],
+	[1367,-2594,0,84],[1449,-2826,0,101],[1502,-2327,1,83],[1622,-2989,0,84],
+	[2109,-2774,0,72],[2090,-2309,1,91],[2276,-2931,1,74],[2257,-2436,0,81],
+	[3016,-2256,0,97],[3289,-2837,0,113],[3278,-2502,1,79],[3550,-2331,0,91],[3441,-2989,0,76],
+	[4209,-2730,0,100],[4209,-2329,1,88],[4534,-2728,1,79],[4360,-2934,0,96],
+	[4941,-2920,2,112],[5038,-2204,1,73],[5284,-2587,2,80],[5428,-2819,2,108],
+	[5578,-2240,1,80],[5992,-2451,2,100],[6140,-2825,2,85],[6220,-2989,2,89],
+	[7097,-2317,2,98],[7074,-2531,2,82],[7308,-2910,0,98],[7344,-2782,2,85]]
 const FIELDS:=[
-	Rect2(698,-1260,161,73),Rect2(1056,-1113,243,102),Rect2(1238,-1371,67,100),
-	Rect2(1554,-1153,134,91),Rect2(1730,-930,202,92),Rect2(2811,-886,146,66)]
-const TOR:=[Vector2(225,-1380),Vector2(875,-1283),Vector2(1751,-1324),Vector2(2290,-1401),Vector2(2810,-1251),Vector2(3940,-928)]
+	Rect2(1291,-2730,161,73),Rect2(1954,-2583,243,102),Rect2(2290,-2841,67,100),
+	Rect2(2875,-2623,134,91),Rect2(3200,-2400,202,92),Rect2(5200,-2356,146,66)]
+const TOR:=[Vector2(416,-2850),Vector2(1619,-2753),Vector2(3239,-2794),Vector2(4236,-2871),Vector2(5198,-2721),Vector2(7289,-2398)]
 const TINT:=[Color("87ba48"),Color("5b9136"),Color("d5a040"),Color("93adbc")]
 const PALE:=[Color("e8e88d"),Color("b9dd70"),Color("f9cf70"),Color("fffdf5")]
 const ACCENT:=[Color("fd9db5"),Color("9b90ec"),Color("e57636"),Color("eff8fa")]
 
 static func blocked(p:Vector2)->bool:
-	if p.y>=-696:return false
+	if p.y>=-1446:return false
 	for b in WALLS:
 		if b.has_point(p):return true
 	for r in TOR:
@@ -40,16 +41,16 @@ static func _patch(c,p:Vector2,r:float,h:float,tint:Color)->void:
 		c.draw_rect(Rect2(p.x-w,p.y+h*y,2*w,h+0.3),tint)
 
 static func terrain(c)->void:
-	var v:Rect2=c.view
-	if v.position.y>=-696:return
+	var v:Rect2=c.scenery_bounds()
+	if v.position.y>=-1446:return
 	var s:int=c._farm._season_index()
 	# Irregular grass washes, pale wind streaks and occasional foot-high flowers.
 	var wide:=v.grow(77)
-	for gx in range(maxi(0,floori(wide.position.x/87.0)),mini(47,ceili(wide.end.x/87.0))):
-		for gy in range(11):
+	for gx in range(maxi(0,floori(wide.position.x/87.0)),mini(99,ceili(wide.end.x/87.0))):
+		for gy in range(20):
 			var i:=gx*41+gy*107
-			var p:=Vector2(gx*87+posmod(i*13,83),-1620+gy*84+posmod(i*7,69))
-			if not wide.has_point(p) or absf(p.x-2086)<75 or p.y> -724:continue
+			var p:=Vector2(gx*87+posmod(i*13,83),-3090+gy*84+posmod(i*7,69))
+			if not wide.has_point(p) or absf(p.x-4579)<75 or p.y> -1474:continue
 			_patch(c,p,35+i%39,3+i%5,Color(TINT[s] if i%3!=0 else PALE[s],0.13))
 			for k in 8:
 				var xy:=p+Vector2((k*29+i)%66-33,(k*47+i)%30-15)
@@ -59,13 +60,13 @@ static func terrain(c)->void:
 	for b in FIELDS:
 		if v.intersects(b.grow(13)):_grain(c,b,s)
 	# Mountains meet the headwater banks on either side of the river.
-	if v.position.y<=-1530:
-		for i in 56:
-			var p:=Vector2(i*74,-1603+roundi(24*sin(i*0.61)))
-			if absf(p.x-2086)<93 or not v.grow(120).has_point(p):continue
+	if v.position.y<=-3000:
+		for i in 117:
+			var p:=Vector2(i*74,-3073+roundi(24*sin(i*0.61)))
+			if absf(p.x-4579)<93 or not v.grow(120).has_point(p):continue
 			c._object(7,p,Vector2(132,126),Color("96ac94" if s<2 else ("cfb590" if s==2 else "b1c4d2")))
-			_tree(c,p+Vector2(21,34),67+i%4*8,s,i,0 if i<42 else 2)
-			_tree(c,p+Vector2(-11,39),48+i%3*6,s,2*i,1 if i%4==1 else 0)
+			_tree(c,v,p+Vector2(21,34),67+i%4*8,s,i,0 if i<78 else 2)
+			_tree(c,v,p+Vector2(-11,39),48+i%3*6,s,2*i,1 if i%4==1 else 0)
 
 static func _grain(c,b:Rect2,s:int)->void:
 	# Low ridges follow the contours. Summer shoots bloom white in autumn.
@@ -132,8 +133,8 @@ static func _birch(c,p:Vector2,h:float,s:int,n:int,alpha:float)->void:
 			c.draw_rect(Rect2(at+Vector2(-4,-radius*0.75),Vector2(8,3)),Color(hue.lightened(0.32),alpha))
 			c.draw_rect(Rect2(at+Vector2(3,1),Vector2(3,2)),Color(PALE[s],alpha))
 
-static func _tree(c,p:Vector2,h:float,s:int,n:int,kind:int)->void:
-	if not c.view.intersects(Rect2(p.x-h*0.67,p.y-h-24,h*1.34,h+34)):return
+static func _tree(c,v:Rect2,p:Vector2,h:float,s:int,n:int,kind:int)->void:
+	if not v.intersects(Rect2(p.x-h*0.67,p.y-h-24,h*1.34,h+34)):return
 	var alpha:=0.28 if absf(p.x-c.avatar.x)<h*0.53 and c.avatar.y<=p.y+6 and c.avatar.y>=p.y-h else 1.0
 	c._ellipse_shadow(p,h*0.63 if kind<2 else h*0.37,10)
 	if kind==2:
@@ -143,10 +144,26 @@ static func _tree(c,p:Vector2,h:float,s:int,n:int,kind:int)->void:
 	var tint:=Color("c7d8df" if s==3 and kind==0 else "ffffff",alpha)
 	Art.sprite(c,"courtyard",index,Rect2(p.x-h*0.61,p.y-h,h*1.22,h),tint,true,n%2==1)
 
+# Terrain checks for a given grove are invariant while walking.
+static var _groves:={}
 static func details(c)->void:
-	if c.view.position.y>=-696:return
+	var v:Rect2=c.scenery_bounds()
+	if v.position.y>=-1446:return
 	var s:int=c._farm._season_index()
-	var wide:Rect2=c.view.grow(155)
+	var wide:=v.grow(155)
+	# Mixed foothill woods flank the two contour paths. Breaks let the
+	# player see the next bend, and keep one bank clear of the water.
+	if wide.position.y< -1430 and wide.end.y> -2200:
+		for column in range(maxi(0,floori(wide.position.x/139)-1),mini(62,ceili(wide.end.x/139)+1)):
+			for row in 5:
+				var seed_id:=column*197+row*103+row*column*41
+				var base:=Vector2(column*139+seed_id%87+42,-2140+row*138+(seed_id*13)%93)
+				if not wide.has_point(base) or seed_id%3==0 or absf(base.x-3859)<113:continue
+				if not _groves.has(base):_groves[base]=c._farm.wildgrass.clear_for_planting(c,base)
+				if not _groves[base]:continue
+				var k:int=[2,11,10,3,7,9,10,2][seed_id%8]
+				Garden.tree(c,base,63+seed_id%43,k,s)
+				if seed_id%2:Garden.flowers(c,base+Vector2(-15,7),[0,3,4,7][s],s)
 	for r in TOR:
 		if not wide.has_point(r):continue
 		for j in 3:
@@ -155,7 +172,7 @@ static func details(c)->void:
 			c._object(7,at,Vector2(h+5,h),Color("bdcbd3" if s==3 else "dad1bf"))
 		c._object(13,r+Vector2(-19,4),Vector2(37,21))
 	for b in WALLS:
-		if c.view.intersects(b.grow(16)):_stone(c,b,s)
+		if v.intersects(b.grow(16)):_stone(c,b,s)
 	for i in GROUPS.size():
 		var item:Array=GROUPS[i]
 		var p:=Vector2(item[0],item[1])
@@ -163,7 +180,7 @@ static func details(c)->void:
 		for j in (3 if item[2]<2 else 5):
 			var at:=p+Vector2([-29,22,-3,40,-46][j],[0,6,13,19,24][j])
 			var h:float=item[3]*(1.0-0.10*((j+i)%4))
-			_tree(c,at,h,s,i*7+j,item[2] if j!=1 or item[2]==2 else 1-item[2])
+			_tree(c,v,at,h,s,i*7+j,item[2] if j!=1 or item[2]==2 else 1-item[2])
 		if s!=3:
 			c._object(12,p+Vector2(18,22),Vector2(25,16))
 			for j in 4:

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Four streetside facades. All paint and collision use the same thresholds.
 ## Keep the approach below the steps open. No world state or random rolls.
-const FEET:=[Vector2(480,-1000),Vector2(1470,-1300),Vector2(2580,-970),Vector2(3670,-1310)]
+const FEET:=[Vector2(888,-2470),Vector2(2720,-2770),Vector2(4773,-2440),Vector2(6790,-2780)]
 const NAMES:=["솔바람 간이역","메밀 방앗간","들꽃 미술관","자작나무 찻집"]
 const WIDTH:=[98,80,106,90]
 const LAMPS:=[Vector2(31,-42),Vector2(38,-39),Vector2(33,-45),Vector2(42,-48)]
@@ -23,9 +23,10 @@ static func blocked(p:Vector2)->bool:
 	return false
 
 static func draw(c)->void:
+	var bounds:Rect2=c.scenery_bounds()
 	for i in 4:
 		var foot:Vector2=FEET[i]
-		if not c.view.intersects(Rect2(foot-Vector2(155,180),Vector2(310,205))):continue
+		if not bounds.intersects(Rect2(foot-Vector2(155,180),Vector2(310,205))):continue
 		var paint:=new()
 		paint.canvas=c
 		paint.p=foot
@@ -36,8 +37,9 @@ static func draw(c)->void:
 
 static func lights(c,darkness:float)->void:
 	if darkness<=0.02:return
+	var bounds:Rect2=c.scenery_bounds().grow(160)
 	for i in 4:
-		if not c.view.grow(160).has_point(FEET[i]):continue
+		if not bounds.has_point(FEET[i]):continue
 		for side in [-1,1]:
 			var q:Vector2=FEET[i]+Vector2(LAMPS[i].x*side,LAMPS[i].y)
 			var pulse:float=sin(c._clock*2.4+i+side)

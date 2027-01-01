@@ -117,9 +117,9 @@ static func _terrain(c:Control,box:Rect2)->void:
 	c.draw_rect(box,INK)
 	c.draw_rect(box.grow(-2),Color("b2ca93"))
 	# Planted plots, tree lines and mountain ridges leave the streets readable.
-	var plots:=[Vector2(297,452),Vector2(735,493),Vector2(929,539),Vector2(1573,301),
-		Vector2(1910,569),Vector2(2246,-175),Vector2(2704,-190),Vector2(727,-124),
-		Vector2(210,559),Vector2(3140,719),Vector2(3350,743),Vector2(3730,590),Vector2(3921,592)]
+	var plots:=[Vector2(549,683),Vector2(1360,759),Vector2(1719,844),Vector2(2910,404),
+		Vector2(3534,900),Vector2(4155,-477),Vector2(5002,-504),Vector2(1345,-382),
+		Vector2(388,881),Vector2(5809,1177),Vector2(6198,1222),Vector2(6900,938),Vector2(7254,942)]
 	for j in plots.size():
 		var center:Vector2=plots[j]
 		var rect:=Rect2(_point(box,center).round()-Vector2(11,5),Vector2(22,10))
@@ -129,7 +129,7 @@ static func _terrain(c:Control,box:Rect2)->void:
 	for j in 30:
 		var x:=D.TOWN.position.x+D.TOWN.size.x*(j+0.5)/30
 		if abs(x-D.RIVER_X)<78: continue
-		var p:=_point(box,Vector2(x,-534+45*sin(j*0.8))).round()
+		var p:=_point(box,Vector2(x,-1141+45*sin(j*0.8))).round()
 		var h:=4+(3*j+5)%7
 		c.draw_colored_polygon(PackedVector2Array([p-Vector2(14,0),p-Vector2(0,h),p+Vector2(13,0)]),Color("89ae7d" if j%2==0 else "789f77"))
 	for pos in D.TOWN_TREES:
@@ -158,7 +158,7 @@ static func _terrain(c:Control,box:Rect2)->void:
 		_house(c,_point(box,Vector2(h[1],h[2])).round(),Color("45677c") if i in D.PUBLIC else Color("ac664b"))
 	for p in D.ARTS: _house(c,_point(box,p).round(),Color("765479"))
 	for p in D.DINERS: _house(c,_point(box,p).round(),Color("c3833e"))
-	for p in [Vector2(266,23),Vector2(614,61),Vector2(958,10),Vector2(902,294),D.GAS-Vector2(0,20)]:
+	for p in [Vector2(492,-108),Vector2(1136,-40),Vector2(1772,-130),Vector2(1669,391),D.GAS-Vector2(0,20)]:
 		_house(c,_point(box,p).round(),Color("347968"))
 
 # Both the marker and the lit portion use distance travelled, never vertex count.

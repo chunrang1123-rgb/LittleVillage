@@ -43,6 +43,20 @@ func clear_path(start:Vector2)->bool:
 		previous=waypoint
 	return previous.is_equal_approx(room.SEAT)
 
+func year_at_the_gate(i:int)->void:
+	var first_day:int=farm.day
+	var lot:int=room.Villas[i] if i<11 else (21 if i==11 else 20)
+	var front:Vector2=room.door(town,i)
+	var initial:String=town.District.House.age_caption(lot,0)
+	var later:String=town.District.House.age_caption(lot,9)
+	town.avatar=front
+	farm.day=1
+	check(town.hint().contains(initial),"original finish "+str(i))
+	farm.day=farm.DAYS_PER_YEAR*9+1
+	check(town.hint().contains(later) and initial!=later,"tenth year "+str(i))
+	check(town._porch_site()==i and not town.blocked(front),"door in year ten "+str(i))
+	farm.day=first_day
+
 func visit(i:int)->void:
 	var at:Vector2=room.door(town,i)
 	var story:Array=Stories.ROOMS[i]
@@ -134,6 +148,7 @@ func run()->void:
 		check(not hosts.has(host),"local host "+host)
 		points[entry]=i
 		hosts[host]=i
+		if i<13:year_at_the_gate(i)
 		visit(i)
 		if room.visible or not town.visible: break
 	if failures==0:

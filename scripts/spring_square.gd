@@ -1,8 +1,8 @@
 extends RefCounted
 ## 샘물마당 · a ring of pale granite around a mountain spring.
 ## Scenic art is painted once per season. Local seeded noise never consumes farm RNG.
-const CENTER := Vector2(808,-160)
-const BENCHES := [Vector2(742,-192),Vector2(881,-188)]
+const CENTER := Vector2(1495,-449)
+const BENCHES := [Vector2(1429,-481),Vector2(1568,-477)]
 const ORIGIN := Vector2i(148,106)
 const BOUNDS := Rect2(CENTER-Vector2(ORIGIN),Vector2(296,198))
 const LAMPS := [Vector2(-99,-22),Vector2(86,33)]

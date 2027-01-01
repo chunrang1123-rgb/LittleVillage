@@ -3,10 +3,10 @@ extends RefCounted
 ## Sample a deterministic journey, including stops, so a save resumes mid-stride.
 const Street=preload("res://scripts/street_people.gd")
 const ROUTES:=[
-	[Vector2(551,-863),Vector2(480,-950),Vector2(696,-1010),Vector2(917,-1113)],
-	[Vector2(1230,-1155),Vector2(1470,-1250),Vector2(1657,-1194),Vector2(1780,-1150)],
-	[Vector2(2140,-1120),Vector2(2188,-1120),Vector2(2410,-978),Vector2(2580,-920)],
-	[Vector2(3090,-1086),Vector2(3350,-1240),Vector2(3670,-1260),Vector2(3880,-1215)]
+	[Vector2(1019,-2333),Vector2(888,-2420),Vector2(1288,-2480),Vector2(1696,-2583)],
+	[Vector2(2276,-2625),Vector2(2720,-2720),Vector2(3065,-2664),Vector2(3293,-2620)],
+	[Vector2(3959,-2590),Vector2(4048,-2590),Vector2(4458,-2448),Vector2(4773,-2390)],
+	[Vector2(5716,-2556),Vector2(6198,-2710),Vector2(6790,-2730),Vector2(7178,-2685)]
 ]
 const NAMES:=["역전집 순덕","메밀밭 두진","물새를 보는 나래","숲지기 강우"]
 const FRAMES:=[5,4,2,6]

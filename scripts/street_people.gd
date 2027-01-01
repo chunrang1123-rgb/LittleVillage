@@ -61,10 +61,10 @@ const CLERKS := [
 	["축산물 담당",Vector2(-112,15),Vector2(-129,56),"축산물 포장","달걀은 깨지지 않게 짚을 깔고 담아 드려요.","우유는 볕을 피해서 여기 그늘에 둘게요."],
 ]
 const WALKERS := [
-	["풀잎 할머니","neighbors",15,Vector2(1786,-325),Vector2(2397,-325),"산책","아침 물안개 걷히는 걸 보고 나면 하루가 시작된 것 같아."],
-	["사진가 인호","characters",15,Vector2(1749,705),Vector2(2445,705),"물빛 감상","해가 저 다리에 걸리는 순간을 기다리고 있어요."],
-	["꽃집 다솔","outings",8,Vector2(864,-335),Vector2(1237,-327),"우편물 찾기","네모난 봉투 보셨어요? 올해 심을 꽃씨를 주문했거든요."],
-	["방앗간 형배","neighbors",8,Vector2(254,677),Vector2(720,654),"쌀자루 살피기","햅쌀 찧는 날에는 이 골목에 고소한 냄새가 가득해."],
+	["풀잎 할머니","neighbors",15,Vector2(3304,-754),Vector2(4434,-754),"산책","아침 물안개 걷히는 걸 보고 나면 하루가 시작된 것 같아."],
+	["사진가 인호","characters",15,Vector2(3236,1151),Vector2(4523,1151),"물빛 감상","해가 저 다리에 걸리는 순간을 기다리고 있어요."],
+	["꽃집 다솔","outings",8,Vector2(1598,-773),Vector2(2288,-758),"우편물 찾기","네모난 봉투 보셨어요? 올해 심을 꽃씨를 주문했거든요."],
+	["방앗간 형배","neighbors",8,Vector2(470,1099),Vector2(1332,1057),"쌀자루 살피기","햅쌀 찧는 날에는 이 골목에 고소한 냄새가 가득해."],
 ]
 const PACES := {"Snow":0.82,"Rain":0.90}
 const SEASONS := {"Spring":"바람에 꽃잎이 날려서 가게 문을 활짝 열었어요.","Summer":"이 시간만 되면 다들 시원한 걸 찾아요.","Autumn":"뒷산 물든 게 주방 창으로도 보여요.","Winter":"냄비가 끓기 시작해야 가게 안도 훈훈해져요."}
@@ -136,13 +136,16 @@ static func _diner(entry:Array,farm,minute:float,weather:String) -> Dictionary:
 	var speed:float=(26+guest)*PACES.get(weather,1.0)
 	var seat:Vector2=Map.DINERS[idx]+(Vector2(30,37) if idx==2 else Vector2(37,19))
 	var west:bool=entry[4]
-	var approach:=Vector2(903 if west else 2820,176+guest%3*5)
-	var turn:=Vector2(1689 if idx==2 else seat.x,approach.y)
+	# Join the main street near each venue. The riverside detour and the
+	# slower walking speed in snow must still leave time between visits.
+	var start_x:=maxf(1671,seat.x-150) if west else minf(5217,seat.x+150)
+	var approach:=Vector2(start_x,176+guest%3*5)
+	var turn:=Vector2(3125 if idx==2 else seat.x,approach.y)
 	var path:=[approach,turn,seat]
 	if idx==2: path=[approach,turn,Vector2(turn.x,seat.y),seat]
 	if idx==Food.CAFE:
 		# Walk around the veranda, not through the wall behind the counter.
-		path=[approach,Vector2(1664,approach.y),Vector2(1664,seat.y),seat]
+		path=[approach,Vector2(3078,approach.y),Vector2(3078,seat.y),seat]
 	var length:=0.0
 	for i in range(1,path.size()): length+=path[i-1].distance_to(path[i])
 	# Mirror the distance from the table, so the return journey precisely

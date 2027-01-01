@@ -3,12 +3,12 @@ extends RefCounted
 ## circuit belong to this visit. Completed ranked events update the sports log.
 const Art=preload("res://scripts/minhwa_art.gd")
 const Runners=preload("res://scripts/resident_art.gd")
-const ENTRY:=Vector2(3450,620)
-const PARK:=Rect2(2960,540,1040,490)
-const COURT:=Rect2(3490,694,244,168)
-const BARS:=Vector2(3298,770)
-const STEPPER:=Vector2(3364,770)
-const RIM:=Vector2(3710,727)
+const ENTRY:=Vector2(6382,994)
+const PARK:=Rect2(5892,914,1040,490)
+const COURT:=Rect2(6422,1068,244,168)
+const BARS:=Vector2(6230,1144)
+const STEPPER:=Vector2(6296,1144)
+const RIM:=Vector2(6642,1101)
 const RECOVERY:=7
 const ROUNDS:=3
 const INK:=Color("#244638")
@@ -16,21 +16,21 @@ const PALE:=Color("#ffedba")
 const NAMES:={"basket":"자유투","bars":"철봉 오르기","step":"하늘 자전거","lap":"공원 한 바퀴"}
 # Clockwise. A lap starts by the sign and ends at that same sign.
 const TRACK:=[
-	ENTRY,Vector2(3640,620),Vector2(3822,620),Vector2(3910,696),
-	Vector2(3910,889),Vector2(3822,968),Vector2(3571,968),Vector2(3334,968),
-	Vector2(3117,968),Vector2(3030,889),Vector2(3030,696),Vector2(3117,620),
-	Vector2(3295,620),ENTRY]
+	ENTRY,Vector2(6572,994),Vector2(6754,994),Vector2(6842,1070),
+	Vector2(6842,1263),Vector2(6754,1342),Vector2(6503,1342),Vector2(6266,1342),
+	Vector2(6049,1342),Vector2(5962,1263),Vector2(5962,1070),Vector2(6049,994),
+	Vector2(6227,994),ENTRY]
 # Atlas index, foot x/y, maximum width/height. Grounds stay open on all sides.
 const PROPS:=[
-	[6,3060,603,100,96],[6,3234,586,107,103],[6,3554,593,102,98],
-	[6,3800,598,98,93],[6,3960,739,100,96],[6,3750,946,95,91],
-	[6,3201,925,102,98],[6,3022,958,86,85],[6,3965,868,75,84],
-	[5,3395,594,43,38],[7,3429,595,49,48],[5,3485,594,43,38],
-	[0,3133,780,138,108],[1,3132,852,68,50],[5,3090,852,41,38],
-	[5,3175,852,41,38],[1,3340,907,72,54],[1,3554,915,72,54],
-	[5,3500,915,47,36],[5,3609,915,47,36],[1,3813,769,67,47],
-	[5,3813,711,47,39],[5,3813,853,54,38],[6,3290,703,80,81],
-	[4,3298,770,67,68],[2,3364,770,59,61],[3,3514,779,67,77],[3,3710,779,67,77]
+	[6,5992,977,100,96],[6,6166,960,107,103],[6,6486,967,102,98],
+	[6,6732,972,98,93],[6,6892,1113,100,96],[6,6682,1320,95,91],
+	[6,6133,1299,102,98],[6,5954,1332,86,85],[6,6897,1242,75,84],
+	[5,6327,968,43,38],[7,6361,969,49,48],[5,6417,968,43,38],
+	[0,6065,1154,138,108],[1,6064,1226,68,50],[5,6022,1226,41,38],
+	[5,6107,1226,41,38],[1,6272,1281,72,54],[1,6486,1289,72,54],
+	[5,6432,1289,47,36],[5,6541,1289,47,36],[1,6745,1143,67,47],
+	[5,6745,1085,47,39],[5,6745,1227,54,38],[6,6222,1077,80,81],
+	[4,6230,1144,67,68],[2,6296,1144,59,61],[3,6446,1153,67,77],[3,6642,1153,67,77]
 ]
 var league:=preload("res://scripts/sports_hall.gd").new()
 var _saved_grip:=false
@@ -439,10 +439,10 @@ func _court(c)->void:
 	for j in 8:
 		var seam:=COURT.position+Vector2(14,8+20*j)
 		c.draw_line(seam,seam+Vector2(COURT.size.x-28,0),Color("522e2220"),1)
-	c.draw_circle(Vector2(3550,783),7,Color("#efcf72b0"))
+	c.draw_circle(Vector2(6482,1157),7,Color("#efcf72b0"))
 
 func _court_ball(c)->void:
-	var ball:=Vector2(3550,773)
+	var ball:=Vector2(6482,1147)
 	c._ellipse_shadow(ball+Vector2(0,9),11,5)
 	c.draw_circle(ball,7,Color("#75382c"))
 	c.draw_circle(ball,5.8,Color("#f29846"))
@@ -464,9 +464,9 @@ func draw(c,view:Rect2)->void:
 	var shade:=Color("#ebd8ab") if not winter else Color("#c5c9c6")
 	c.scenery._ribbon(c,_ribbon,33.0,1,Color("#977047"))
 	c.scenery._ribbon(c,_ribbon,28.0,1,shade)
-	c.scenery._ribbon(c,[14,3125,812,3351,813,3450,802,3490,801],16,1,shade)
-	c.scenery._ribbon(c,[15,3450,620,3441,700,3450,802,3450,965],18,1,shade)
-	c.scenery._ribbon(c,[15,3910,797,3827,796,3730,807],18,1,shade)
+	c.scenery._ribbon(c,[14,6057,1186,6283,1187,6382,1176,6422,1175],16,1,shade)
+	c.scenery._ribbon(c,[15,6382,994,6373,1074,6382,1176,6382,1339],18,1,shade)
+	c.scenery._ribbon(c,[15,6842,1171,6759,1170,6662,1181],18,1,shade)
 	if COURT.grow(60).intersects(view):
 		_court(c)
 	# Soft rubber flooring under the exercise equipment.
@@ -493,7 +493,7 @@ func draw(c,view:Rect2)->void:
 			var p:=_path.sample_baked(dist)
 			if not area.has_point(p): continue
 			_person(c,p,p.direction_to(_path.sample_baked(dist+3)),speed,[12,7,11,9,13][j])
-		if area.has_point(Vector2(3130,813)): _person(c,Vector2(3130,813),Vector2.LEFT,0,1,true)
+		if area.has_point(Vector2(6062,1187)): _person(c,Vector2(6062,1187),Vector2.LEFT,0,1,true)
 	for j in range(1,TRACK.size()):
 		var p:Vector2=TRACK[j]
 		if not area.has_point(p): continue

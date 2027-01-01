@@ -4,16 +4,16 @@ extends RefCounted
 ## presence in this scene advances the itinerary.
 const Sun = preload("res://scripts/seasonal_light.gd")
 const PEOPLE := {
-	"village":["마을 이장님",1,"chief",23.0],
-	"seeds":["마트 주인 미경",10,"home_w",25.0],
-	"smith":["사료 담당 태경",11,"iron",28.0],
-	"food":["편의점 지은",12,"home_e",27.0],
-	"grandma":["약초꾼 순덕",15,"hall",20.0],
-	"mail":["집배원 현우",12,"east",40.0],
-	"farmer":["농부 만식",13,"west",25.0],
-	"cook":["분식집 소라",14,"side",24.0],
-	"child":["초등학생 준",15,"home_e",37.0],
-	"market":["장터 옥분",13,"east",23.0]
+	"village":["마을 이장님",1,"chief",42.55],
+	"seeds":["마트 주인 미경",10,"home_w",46.25],
+	"smith":["사료 담당 태경",11,"iron",51.80],
+	"food":["편의점 지은",12,"home_e",49.95],
+	"grandma":["약초꾼 순덕",15,"hall",37.00],
+	"mail":["집배원 현우",12,"east",74.00],
+	"farmer":["농부 만식",13,"west",46.25],
+	"cook":["분식집 소라",14,"side",44.40],
+	"child":["초등학생 준",15,"home_e",68.45],
+	"market":["장터 옥분",13,"east",42.55]
 }
 const TEACHERS := {"farmer":"farm","smith":"ranch","grandma":"forest","mail":"explore"}
 const SKILLS := {"farm":"농업","ranch":"축산","forest":"임업","explore":"탐험"}
@@ -21,18 +21,18 @@ const NEW_FRAMES := ["mail","farmer","cook","child"]
 # The path to every destination joins the public lane. The marked front
 # apron below the market has its own approach around the awning.
 const P := {
-	"home_w":Vector2(96,-143),"home_e":Vector2(1042,-151),"hall":Vector2(301,321),
-	"side":Vector2(377,320),"chief":Vector2(462,215),"west":Vector2(58,146),
-	"east":Vector2(1150,146),"post":Vector2(434,105),"seed":Vector2(251,55),
-	"rack":Vector2(318,91),"iron":Vector2(620,84),"anvil":Vector2(589,111),
-	"store":Vector2(948,47),"parcel":Vector2(993,88),"sacks":Vector2(666,92),
-	"garden":Vector2(155,286),"sprouts":Vector2(94,262),"eastbed":Vector2(1080,300),
-	"tea_l":Vector2(598,337),"tea_r":Vector2(644,337),"tree":Vector2(504,298),
-	"gate":Vector2(192,145),"corner":Vector2(1050,145),"soup":Vector2(731,382),
-	"cart":Vector2(786,319),"stall":Vector2(931,303),"awning":Vector2(974,313),
-	"square":Vector2(674,214),"road":Vector2(446,145),"brook":Vector2(1006,386),
-	"patio":Vector2(223,109),"meet":Vector2(461,125),"mailbox":Vector2(906,92),
-	"porch":Vector2(337,308),"path":Vector2(720,149),"shade":Vector2(570,275)
+	"home_w":Vector2(178,-418),"home_e":Vector2(1928,-432),"hall":Vector2(557,441),
+	"side":Vector2(697,439),"chief":Vector2(855,245),"west":Vector2(107,117),
+	"east":Vector2(2128,117),"post":Vector2(803,41),"seed":Vector2(464,-51),
+	"rack":Vector2(588,15),"iron":Vector2(1147,2),"anvil":Vector2(1090,52),
+	"store":Vector2(1754,-66),"parcel":Vector2(1837,10),"sacks":Vector2(1232,17),
+	"garden":Vector2(287,376),"sprouts":Vector2(174,332),"eastbed":Vector2(1998,402),
+	"tea_l":Vector2(1126,470),"tea_r":Vector2(1172,470),"tree":Vector2(932,398),
+	"gate":Vector2(355,115),"corner":Vector2(1942,115),"soup":Vector2(1352,554),
+	"cart":Vector2(1454,437),"stall":Vector2(1698,400),"awning":Vector2(1802,426),
+	"square":Vector2(1247,243),"road":Vector2(825,115),"brook":Vector2(1861,561),
+	"patio":Vector2(413,49),"meet":Vector2(853,78),"mailbox":Vector2(1676,17),
+	"porch":Vector2(623,417),"path":Vector2(1332,123),"shade":Vector2(1054,356)
 }
 const LABEL := {
 	"walk":"이동 중","carry":"물건 나르기","cart":"짐수레 끌기","talk":"이웃과 담소","sit":"잠깐 쉬는 중",
@@ -64,16 +64,16 @@ var _close := 0
 # Meet at opposite sides of a bench, counter or garden. These are shared
 # destinations, not shared footprints. Use the same seat on arrival/departure.
 const SEATS:={
-	"village":{"porch":Vector2(308,303),"awning":Vector2(1026,316),"sacks":Vector2(696,87),"tree":Vector2(519,248),"post":Vector2(431,79)},
-	"seeds":{"soup":Vector2(661,352),"shade":Vector2(535,267)},
-	"food":{"soup":Vector2(754,348)},
-	"smith":{"cart":Vector2(788,354)},
-	"grandma":{"side":Vector2(332,320),"garden":Vector2(164,323),"hall":Vector2(281,319),"porch":Vector2(304,271)},
-	"farmer":{"rack":Vector2(359,113),"patio":Vector2(195,115),"tea_l":Vector2(562,357),"anvil":Vector2(542,110),"awning":Vector2(964,348)},
-	"mail":{"mailbox":Vector2(891,82),"iron":Vector2(653,109),"patio":Vector2(225,191),"side":Vector2(391,296),"tree":Vector2(518,332),"parcel":Vector2(1087,90),"hall":Vector2(277,267),"home_e":Vector2(1028,-128),"home_w":Vector2(133,-118)},
-	"cook":{"side":Vector2(367,281),"tea_r":Vector2(622,369)},
-	"child":{"corner":Vector2(1086,206),"home_e":Vector2(1078,-136),"tree":Vector2(445,266),"cart":Vector2(761,379),"shade":Vector2(630,282),"tea_r":Vector2(674,287),"parcel":Vector2(970,140),"east":Vector2(1110,246)},
-	"market":{"east":Vector2(1136,228),"awning":Vector2(918,328)}
+	"village":{"porch":Vector2(570,408),"awning":Vector2(1898,432),"sacks":Vector2(1288,8),"tree":Vector2(960,306),"post":Vector2(797,-7)},
+	"seeds":{"soup":Vector2(1223,498),"shade":Vector2(990,341)},
+	"food":{"soup":Vector2(1395,491)},
+	"smith":{"cart":Vector2(1458,502)},
+	"grandma":{"side":Vector2(614,439),"garden":Vector2(303,445),"hall":Vector2(520,437),"porch":Vector2(562,348)},
+	"farmer":{"rack":Vector2(664,56),"patio":Vector2(361,60),"tea_l":Vector2(1040,507),"anvil":Vector2(1003,50),"awning":Vector2(1783,491)},
+	"mail":{"mailbox":Vector2(1648,-1),"iron":Vector2(1208,49),"patio":Vector2(416,200),"side":Vector2(723,395),"tree":Vector2(958,461),"parcel":Vector2(2011,14),"hall":Vector2(512,341),"home_e":Vector2(1902,-390),"home_w":Vector2(246,-371)},
+	"cook":{"side":Vector2(679,367),"tea_r":Vector2(1151,530)},
+	"child":{"corner":Vector2(2009,228),"home_e":Vector2(1994,-405),"tree":Vector2(823,339),"cart":Vector2(1408,548),"shade":Vector2(1166,369),"tea_r":Vector2(1247,378),"parcel":Vector2(1794,106),"east":Vector2(2054,302)},
+	"market":{"east":Vector2(2102,269),"awning":Vector2(1685,425)}
 }
 
 func _point(spot:String)->Vector2:
@@ -87,17 +87,17 @@ func _leg(from: String, to: String) -> Array:
 	var path: Array[Vector2]=[a]
 	if from!=to:
 		if (from=="home_e" and to=="store") or (from=="store" and to=="home_e"):
-			path.append(Vector2(1043,36))
+			path.append(Vector2(1930,-86))
 			path.append(b)
-		elif (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<110 and (a.y<=204 and b.y<=204 or a.y>=236 and b.y>=236 and minf(a.x,b.x)>524 and maxf(a.x,b.x)<812)):
+		elif (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<204 and (a.y<=224 and b.y<=224 or a.y>=284 and b.y>=284 and minf(a.x,b.x)>969 and maxf(a.x,b.x)<1502)):
 			path.append(b)
 		else:
 			var edge_a:=a
 			var edge_b:=b
-			if from in ["stall","awning"] and a.x<988:
-				edge_a=Vector2(988,a.y)
+			if from in ["stall","awning"] and a.x<1828:
+				edge_a=Vector2(1828,a.y)
 				path.append(edge_a)
-			if to in ["stall","awning"] and b.x<988: edge_b=Vector2(988,b.y)
+			if to in ["stall","awning"] and b.x<1828: edge_b=Vector2(1828,b.y)
 			path.append(Vector2(edge_a.x,_lane))
 			path.append(Vector2(edge_b.x,_lane))
 			if b!=edge_b: path.append(edge_b)

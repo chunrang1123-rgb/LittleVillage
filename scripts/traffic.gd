@@ -2,38 +2,38 @@ extends RefCounted
 ## Public road traffic lives only while visiting the village. It never changes
 ## the farm clock, the player's inventory or a resident's saved itinerary.
 const District=preload("res://scripts/district.gd")
-const FUEL=Vector2(412,-94)
-const MART=Vector2(260,88)
-const COOP=Vector2(252,690)
+const FUEL=Vector2(762,-327)
+const MART=Vector2(481,10)
+const COOP=Vector2(466,1124)
 const WIDTHS:={"bike":30,"scooter":37,"car":57,"pickup":63,"mart":62,"coop":64,"oil":71,"bus":77,"taxi":56,"kick":27,"tiller":60}
 const SPEEDS:={"bike":39.0,"scooter":55.0,"car":73.0,"pickup":63.0,"mart":61.0,"coop":60.0,"oil":57.0,"bus":61.0,"taxi":74.0,"kick":43.0,"tiller":32.0}
 # Route, start and end of service, first position near a landmark.
 # Multiple buses and cars share the main street with the delivery rounds.
 const DUTIES:=[
-	["oil","fuel",360,1190,405,14],
-	["mart","grocer",360,1200,492,155],
-	["coop","grain",360,1120,340,727],
-	["bike","through",360,1150,167,172],
-	["scooter","through",360,1300,740,192],
-	["pickup","through",360,1370,916,184],
-	["car","through",360,1560,1263,175],
-	["bus","school",360,1260,1543,931],
-	["car","through",390,1560,1797,160],
-	["pickup","ridge",360,1170,1844,-305],
-	["kick","through",360,1180,2480,180],
-	["bike","school",410,1140,2510,643],
-	["taxi","through",360,1560,2714,180],
-	["bus","through",360,1300,1404,166],
-	["kick","ridge",425,1090,515,-288],
-	["car","through",420,1150,2190,167],
-	["tiller","grain",360,1120,712,647],
-	["pickup","through",390,1170,1540,171],
-	["scooter","through",415,1200,2440,190],
-	["car","through",380,1230,770,205],
-	["taxi","through",360,1480,3190,169],
-	["scooter","through",405,1320,3635,175],
-	["bus","through",390,1310,3375,168],
-	["car","through",405,1560,3930,168]
+	["oil","fuel",360,1190,749,-127],
+	["mart","grocer",360,1200,910,134],
+	["coop","grain",360,1120,629,1192],
+	["bike","through",360,1150,309,165],
+	["scooter","through",360,1300,1369,202],
+	["pickup","through",360,1370,1695,187],
+	["car","through",360,1560,2337,171],
+	["bus","school",360,1260,2855,1569],
+	["car","through",390,1560,3324,143],
+	["pickup","ridge",360,1170,3411,-717],
+	["kick","through",360,1180,4588,180],
+	["bike","school",410,1140,4644,1037],
+	["taxi","through",360,1560,5021,180],
+	["bus","through",360,1300,2597,154],
+	["kick","ridge",425,1090,953,-686],
+	["car","through",420,1150,4052,156],
+	["tiller","grain",360,1120,1317,1044],
+	["pickup","through",390,1170,2849,163],
+	["scooter","through",415,1200,4514,198],
+	["car","through",380,1230,1424,226],
+	["taxi","through",360,1480,5902,160],
+	["scooter","through",405,1320,6725,171],
+	["bus","through",390,1310,5106,191],
+	["car","through",405,1560,7270,158]
 ]
 var vehicles:Array=[]
 var _routes:={}
@@ -90,27 +90,27 @@ func _build()->void:
 	# Two ends turn beyond the camera crop. No teleport across the map.
 	var end_x:=int(District.TOWN.end.x+76)
 	var trunk:=Route.new(_main(true,0,end_x)+_points([end_x,191,end_x,169])+_main(false,0,end_x)+_points([-64,169,-64,191]))
-	if end_x>3460: trunk.halt(Vector2(3460,191),"승하차",6.0)
-	trunk.halt(Vector2(678,191),"승하차",5.8)
-	trunk.halt(Vector2(2465,169),"승하차",5.2)
+	if end_x>6401: trunk.halt(Vector2(6401,191),"승하차",6.0)
+	trunk.halt(Vector2(1254,191),"승하차",5.8)
+	trunk.halt(Vector2(4560,169),"승하차",5.2)
 	_routes.through=trunk
-	_routes.ridge=Route.new(_points([159,155,182,80,186,-28,236,-98,347,-286,630,-289,854,-281,1080,-255,1270,-300,1590,-337,1816,-304,1997,-317,2197,-317,2412,-282,2310,-143,2265,3,2267,105,2362,169])+_main(false,248,2200))
+	_routes.ridge=Route.new(_points([299,169,337,-5,344,-205,437,-334,642,-682,1166,-688,1580,-673,1998,-625,2350,-708,2942,-776,3360,-715,3694,-739,4064,-739,4462,-675,4274,-418,4190,-147,4194,41,4370,169])+_main(false,459,4070))
 	# The grocer's apron is a short loop; the loading bay stays off the lane.
-	var grocer:=Route.new(_points([535,169,348,169,303,111,290,88,232,88,212,125,212,164])+_main(true,250,1210)+_points([1227,202,1130,274,1053,315,998,362,907,347,890,333,818,323,652,361,536,377,527,248,524,192]))
+	var grocer:=Route.new(_points([990,169,644,169,561,52,536,10,429,10,392,78,392,171])+_main(true,462,2290)+_points([2282,186,2092,374,1868,488,1678,479,1646,472,1513,452,1206,508,981,524,966,306,955,202]))
 	grocer.halt(MART,"마트 상차",4.4)
-	grocer.halt(Vector2(890,333),"장터 배달",4.6)
+	grocer.halt(Vector2(1646,463),"장터 배달",4.6)
 	_routes.grocer=grocer
-	var grain:=Route.new(_points([442,664,320,726,189,676,69,707,-64,707,-64,729,70,729,188,697,319,749,444,687,660,684,925,693,1148,597,1359,550,1350,431,1341,295,1230,181])+_main(false,510,1100)+_points([497,169,511,357,451,500]))
+	var grain:=Route.new(_points([804,1086,592,1201,350,1104,128,1164,-118,1164,-118,1186,130,1186,348,1124,590,1223,816,1106,1221,1106,1711,1121,2124,944,2514,856,2503,644,2486,393,2295,182])+_main(false,944,2035)+_points([931,169,958,517,844,772]))
 	grain.halt(COOP,"농협 상차",4.8)
-	grain.halt(Vector2(736,651),"마을 배달",4.0)
+	grain.halt(Vector2(1362,1051),"마을 배달",4.0)
 	_routes.grain=grain
-	var fuel:=Route.new(_points([1083,163,1068,169])+_main(false,510,1030)+_points([415,169,414,18,424,-72,424,-94,395,-94,395,-70,387,35,381,155,346,169,263,169,161,163,182,80,186,-28,236,-95,348,-286,630,-289,854,-281,1080,-255,1096,-191,1101,-114]))
+	var fuel:=Route.new(_points([2010,149,1976,169])+_main(false,944,1906)+_points([749,169,749,-86,770,-293,770,-327,746,-327,746,-293,724,-86,724,162,640,169,487,169,298,169,337,-5,344,-205,437,-329,644,-682,1166,-688,1580,-673,1998,-625,2028,-506,2037,-364]))
 	fuel.halt(FUEL,"기름 상차",5.0)
-	fuel.halt(Vector2(501,-291),"난방유 배달",4.5)
+	fuel.halt(Vector2(927,-691),"난방유 배달",4.5)
 	_routes.fuel=fuel
-	var school:=Route.new(_points([1235,207,1277,191])+_main(true,1350,2380)+_points([2488,330,2468,509,2495,631,2197,696,1978,696,1882,676,1639,716,1591,833,1603,934,1410,929,1262,928,1073,940,940,903,921,828,940,682,1136,576,976,476,1003,343,1061,340,1144,294]))
-	school.halt(Vector2(1410,929),"승하차",5.6)
-	school.halt(Vector2(1020,335),"승하차",5.8)
+	var school:=Route.new(_points([2281,191,2362,191])+_main(true,2498,4403)+_points([4617,458,4572,789,4626,1020,4064,1141,3659,1141,3482,1104,3042,1178,2950,1388,2980,1586,2608,1575,2335,1574,1985,1596,1742,1506,1742,1359,1723,1114,2120,925,1830,711,1884,488,1963,441,2112,387]))
+	school.halt(Vector2(2608,1566),"승하차",5.6)
+	school.halt(Vector2(1887,491),"승하차",5.8)
 	_routes.school=school
 
 func _running(id:int,m:int)->bool:

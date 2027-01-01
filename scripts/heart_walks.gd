@@ -10,19 +10,19 @@ const WEATHER_LINES:=["교실 창가 화분에서 드디어 새싹이 났어요.
 # Junctions follow the dirt lanes. Leave the centre of a doorway or bridge free
 # for visitors. The last two paths serve the walkable school forecourts.
 const POINTS:=[
-	Vector2(1408,918),Vector2(1841,935),Vector2(831,-345),Vector2(758,624),Vector2(1384,-327),Vector2(1432,437),
-	Vector2(1040,898),Vector2(1928,-371),Vector2(516,-428),Vector2(525,935),Vector2(2357,935),Vector2(2682,878),
-	Vector2(80,178), Vector2(413,150),Vector2(522,182),Vector2(750,160),Vector2(1086,154),Vector2(1232,182), # 12..17
-	Vector2(510,-135), Vector2(626,-294), Vector2(1082,-266),Vector2(1243,-130),Vector2(1576,-341),Vector2(1821,-302), # 18..23
-	Vector2(541,376),Vector2(438,505),Vector2(437,675),Vector2(389,934),Vector2(656,685),Vector2(934,682), # 24..29
-	Vector2(1141,596),Vector2(1334,560),Vector2(1352,307),Vector2(1629,188),Vector2(1664,498),Vector2(1654,723), # 30..35
-	Vector2(1130,887),Vector2(1222,919),Vector2(1618,916),Vector2(1978,706),Vector2(2210,706),Vector2(2509,652), # 36..41
-	Vector2(2490,520),Vector2(2357,479),Vector2(2496,337),Vector2(2378,173),Vector2(2181,183),Vector2(1976,183), # 42..47
-	Vector2(786,414),Vector2(906,370),Vector2(1013,401),Vector2(1034,470),Vector2(690,371),Vector2(645,421), # 48..53
-	Vector2(1832,513),Vector2(1936,645),Vector2(1738,938),Vector2(1270,930),Vector2(958,20),Vector2(888,-308), # 54..59
-	Vector2(1514,520),Vector2(464,93),Vector2(2581,220),Vector2(1848,91),Vector2(2390,734),Vector2(368,683), # 60..65
-	Vector2(2493,771),Vector2(2493,927),Vector2(2517,903),Vector2(1243,-266),
-	Vector2(506,-260) # 70: alley between the petrol station and the tiled-roof house
+	Vector2(2605,1545),Vector2(3406,1577),Vector2(1537,-791),Vector2(1402,1001),Vector2(2560,-758),Vector2(2649,655),
+	Vector2(1924,1508),Vector2(3567,-839),Vector2(955,-945),Vector2(971,1577),Vector2(4360,1577),Vector2(4962,1471),
+	Vector2(148,176), Vector2(764,124),Vector2(966,184),Vector2(1388,143),Vector2(2009,132),Vector2(2279,184), # 12..17
+	Vector2(944,-403), Vector2(1158,-697), Vector2(2002,-645),Vector2(2300,-394),Vector2(2916,-784),Vector2(3369,-712), # 18..23
+	Vector2(1001,543),Vector2(810,781),Vector2(808,1096),Vector2(720,1575),Vector2(1214,1114),Vector2(1728,1109), # 24..29
+	Vector2(2111,950),Vector2(2468,883),Vector2(2501,415),Vector2(3014,195),Vector2(3078,768),Vector2(3060,1185), # 30..35
+	Vector2(2090,1488),Vector2(2261,1547),Vector2(2993,1542),Vector2(3659,1153),Vector2(4088,1153),Vector2(4642,1053), # 36..41
+	Vector2(4606,809),Vector2(4360,733),Vector2(4618,470),Vector2(4399,167),Vector2(4035,186),Vector2(3656,186), # 42..47
+	Vector2(1454,613),Vector2(1676,532),Vector2(1874,589),Vector2(1913,716),Vector2(1276,533),Vector2(1193,626), # 48..53
+	Vector2(3389,796),Vector2(3582,1040),Vector2(3215,1582),Vector2(2350,1568),Vector2(1772,-116),Vector2(1643,-723), # 54..59
+	Vector2(2801,809),Vector2(858,19),Vector2(4775,254),Vector2(3419,15),Vector2(4422,1205),Vector2(681,1111), # 60..65
+	Vector2(4612,1273),Vector2(4612,1562),Vector2(4656,1518),Vector2(2300,-645),
+	Vector2(936,-634) # 70: alley between the petrol station and the tiled-roof house
 ]
 const LANES:=[
 	[12,13,14,15,16,17,33,47,46,45,62],[13,18,70,19,2,59,20,4,22,23,7],[19,8],[20,69,21,17],
@@ -83,7 +83,7 @@ func _way(day:int,season:String,weather:String,i:int,married:bool)->Array:
 func _plan(farm,i:int,spouse:bool)->Array:
 	var weather:String=farm.weather_name()
 	var appointments:=_way(farm.day,farm.season_name(),weather,i,spouse)
-	var speed:float=(23.0+float(i%3))*float(Street.PACES.get(weather,1.0))
+	var speed:float=(23.0+float(i%3))*1.85*float(Street.PACES.get(weather,1.0))
 	# Spread longer trips across the day. Reserve the way home first, then
 	# allow at least four minutes at each stop, even on slow snow days.
 	var closing:=1020 if spouse else 1260

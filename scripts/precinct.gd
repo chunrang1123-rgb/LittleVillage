@@ -227,11 +227,69 @@ static func _floor(c,row:Dictionary,winter:bool)->void:
 			c.draw_rect(Rect2(p.x+dx-2,p.y+11,4,6),Color("926335"))
 			c.draw_rect(Rect2(p.x+dx-2,p.y+18,4,2),Color("926335"))
 
+# Draw a short lane from each open gate to the nearest road on its own
+# bank. Reuse the pavement mesh, and never cut through the next yard.
+static var _walks:Array=[]
+static var _linked:=false
+
+static func _entrances(c,view:Rect2,winter:bool)->void:
+	if not _linked:
+		_linked=true
+		for lot in rows:
+			var start:=Vector2(lot.foot.x,lot.area.end.y-5)
+			var joint:=start+Vector2(0,19)
+			var end:=joint
+			var best:=471.0
+			for road in D.TOWN_ROADS+c.Alley.PATHS:
+				for k in range(1,road.size()-2,2):
+					var a:=Vector2(road[k],road[k+1])
+					var b:=Vector2(road[k+2],road[k+3])
+					var point:=Geometry2D.get_closest_point_to_segment(joint,a,b)
+					var dist:=joint.distance_to(point)
+					if point.y<joint.y-7 or dist>=best:continue
+					if (point.x-D.RIVER_X)*(start.x-D.RIVER_X)<0:continue
+					var clear:=true
+					for other in rows:
+						if lot.foot!=other.foot and other.area.grow(9).intersects(Rect2(joint,Vector2.ZERO).expand(point),true):
+							clear=false
+							break
+					if clear:
+						best=dist
+						end=point
+			if best<10 or best>=471:continue
+			var w:=17 if lot.kind==HOME else 25 if lot.kind in [FIRE,POST,CARE,POLICE] else 20
+			_walks.append([Rect2(start,Vector2.ZERO).expand(joint).expand(end).grow(18),
+				[w,start.x,start.y,joint.x,joint.y,end.x,end.y],w,lot.kind])
+	for lane in _walks:
+		if not lane[0].intersects(view):continue
+		var earth:=Color("ead0a9") if lane[3]==HOME else Color("d5c5af")
+		if winter:earth=Color("dedcd5")
+		c.scenery._ribbon(c,lane[1],lane[2]+5,1,Color("a5846954"))
+		c.scenery._ribbon(c,lane[1],lane[2],1,earth)
+		if lane[3]==HOME and not winter:
+			var start:=Vector2(lane[1][1],lane[1][2])
+			var joint:=Vector2(lane[1][3],lane[1][4])
+			var end:=Vector2(lane[1][5],lane[1][6])
+			for j in mini(6,1+floori(joint.distance_to(end)/12)):
+				var p:=start.lerp(joint,0.63) if j==0 else joint.move_toward(end,j*12-5)
+				p.x+=2 if j%2 else -2
+				_cut(c,Rect2(p,Vector2(8,6)),2,Color("665344a9"))
+				_cut(c,Rect2(p-Vector2(0,1),Vector2(8,5)),2,Color("c8b59a"))
+
+static func on_walk(p:Vector2)->bool:
+	for lane in _walks:
+		if not lane[0].grow(10).has_point(p):continue
+		var q:Array=lane[1]
+		var near:=Geometry2D.get_closest_point_to_segment(p,Vector2(q[3],q[4]),Vector2(q[5],q[6]))
+		if near.distance_to(p)<lane[2]*0.5+13:return true
+	return false
+
 static func ground(c,view:Rect2)->void:
 	_build()
 	_shops(c)
 	var winter:bool=c._farm.season_name()=="Winter"
 	var autumn:bool=c._farm.season_name()=="Autumn"
+	_entrances(c,view,winter)
 	for row in rows:
 		if not row.area.grow(36).intersects(view):continue
 		_floor(c,row,winter)

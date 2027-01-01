@@ -68,7 +68,7 @@ static func prompts(c,action:String,note:String)->void:
 		note=""
 	elif auto and not aim and c._speech_left<=0 and not c._farm.civic.sick and life.health>=life.max_health:
 		if elapsed>6 or not common or c.avatar.distance_to(c.Square.CENTER)<149:note=""
-		elif c.avatar.x<1200:note="M 지도에서 J를 누르면 샘물마당까지 걸어가요."
+		elif c.avatar.x<2220:note="M 지도에서 J를 누르면 샘물마당까지 걸어가요."
 	if common:
 		if c.guide.strolling:pass
 		elif elapsed>8 or c.walking or note!="":action=""

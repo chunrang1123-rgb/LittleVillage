@@ -15,10 +15,10 @@ const REGROW:=[3,3,5,4]
 const MAX_DAILY:=4
 const REACH:=35.0
 const STANDS:={
-	"village":[[122,108,0],[338,243,1],[648,-197,0],[878,104,0],[1114,239,1],
-		[1595,500,0],[2751,289,1],[2366,616,0],[1349,701,0],
-		[2040,111,3],[2143,529,3],[2034,-545,3],[2132,-972,3],[2031,990,3],
-		[4368,-430,2],[4418,572,2],[1080,-562,2],[261,-554,2],[3097,37,1],[4074,329,0]],
+	"village":[[226,47,0],[625,297,1],[1199,-517,0],[1624,39,0],[2061,289,1],
+		[2951,772,0],[5089,382,1],[4377,987,0],[2496,1144,0],
+		[3813,52,3],[3916,826,3],[3807,-1161,3],[3937,-1722,3],[3804,1678,3],
+		[8081,-948,2],[8173,905,2],[1998,-1193,2],[483,-1178,2],[5729,-85,1],[7537,456,0]],
 	"westfield":[[69,109,0],[206,319,0],[-73,133,1],[-478,239,0],[-324,7,1],[-695,268,2],[478,518,0],[590,311,1]],
 	"plain":[[68,202,2],[226,208,0],[445,205,1],[572,213,2]],
 	"meadow":[[62,161,0],[215,101,0],[266,171,3],[394,190,3],[552,218,3],[177,264,1],[349,281,0]],
@@ -112,7 +112,7 @@ func cut(c)->String:
 	c.queue_redraw()
 	return "%s 한 줌    ·    %s +1    ·    기력 -%d    ·    %d일 뒤 새순"%[TITLES[kind],"사료" if clover else "퇴비",cost,REGROW[kind]]
 
-func _clean(c,p:Vector2)->bool:
+func clear_for_planting(c,p:Vector2)->bool:
 	if c.blocked(p):return false
 	if c.id in ["range","backmountain"]:
 		var trail=c.District.Trail
@@ -120,13 +120,13 @@ func _clean(c,p:Vector2)->bool:
 		if trail.Lake.inside(p-(trail.POND if forest else trail.BASIN),forest,42.):return false
 		if not forest and trail.CLIFF.grow(27).has_point(p):return false
 	if c.id=="village":
-		if Rect2(749,453,68,64).has_point(p) or Rect2(692,-223,233,140).has_point(p):return false
-		if c.streets.margin(p)<20 or c.Precinct.contains(p) or c.Precinct.contains(p+Vector2(0,18)):return false
+		if Rect2(1361,805,68,64).has_point(p) or Rect2(1379,-512,233,140).has_point(p):return false
+		if c.streets.margin(p)<20 or c.Precinct.on_walk(p) or c.Precinct.contains(p) or c.Precinct.contains(p+Vector2(0,18)):return false
 		if c.District.Park.PARK.grow(10).has_point(p):return false
 		if absf(p.x-c.District.river(p.y))<64:return false
 	var roads:Array
 	match c.id:
-		"village":roads=c.District.TOWN_ROADS
+		"village":roads=c.District.TOWN_ROADS+c.Alley.PATHS
 		"westfield":roads=c.District.FIELD_ROADS
 		"backmountain","range":roads=c.District.Trail.ROUTES[c.id]
 	for line in roads:
@@ -142,8 +142,8 @@ func _clean(c,p:Vector2)->bool:
 func _cell(c,tile:Vector2i)->Array:
 	var n:=posmod(tile.x*1931+tile.y*7013+tile.x*tile.y*71,15971)
 	var p:=Vector2(tile.x*119+21+(n*29)%75,tile.y*81+16+(n*59)%47)
-	if c.id=="village" and p.y>1080:return []
-	if not _clean(c,p):return []
+	if c.id=="village" and p.y>1870:return []
+	if not clear_for_planting(c,p):return []
 	var kind:int=[FOX,HERB,SHRUB,HERB,SILVER,CLOVER,FOX,HERB,SHRUB][n%9]
 	if c.id in ["backmountain","range"] and n%3==0:kind=SILVER
 	return [p,kind,n]
@@ -152,7 +152,7 @@ func _river(c,v:Rect2)->void:
 	if c.id not in ["village","backmountain","range"]:return
 	var town:bool=c.id=="village"
 	var forest:bool=c.id=="backmountain"
-	var mid:float=2086 if town else 828 if forest else 1518
+	var mid:float=3859 if town else 828 if forest else 1518
 	if mid<v.position.x-95 or mid>v.end.x+95:return
 	var bounds:Rect2=c.District.limits(c.id)
 	for i in range(floori(v.position.y/36),ceili(v.end.y/36)):
@@ -186,7 +186,10 @@ func draw(c,view:Rect2)->void:
 				var key:=Vector2i(x,y)
 				if not cache.has(key):cache[key]=_cell(c,key)
 				var d:Array=cache[key]
-				if not d.is_empty():_artist.group(d[0],d[1],d[2],1,false)
+				if d.is_empty():continue
+				if c.id=="village" and d[1]==SHRUB:
+					c.District.Garden.flowers(c,d[0],[0,1,2,4,5,7][d[2]%6],c._farm._season_index())
+				else:_artist.group(d[0],d[1],d[2],1,false)
 	else:
 		var detail:Array=[[83,222,WILLOW],[108,175,CATTAIL],[148,182,CATTAIL],[198,171,HERB],[229,174,REED],[319,199,REED],[359,197,CATTAIL],[436,194,WILLOW],[474,224,REED],[522,204,HERB],[579,226,CATTAIL],[168,109,SHRUB],[407,108,HERB],[262,267,SHRUB],[123,251,HERB],[52,283,FOX],[51,119,HERB],[465,170,SHRUB]] if c.id=="meadow" else [[124,205,HERB],[163,202,FOX],[264,205,HERB],[363,208,SILVER],[514,210,FOX],[61,264,HERB],[559,264,SHRUB],[572,164,HERB]]
 		for i in detail.size():

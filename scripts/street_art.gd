@@ -51,11 +51,11 @@ static func paint(c,k:String,p:Vector2,dir:Vector2,moving:bool,me:=false,action:
 static func frontage(c,d,view:Rect2)->void:
 	var v:=view.grow(182)
 	if v.has_point(d.GAS):
-		c._box(Rect2(307,-199,208,101),"#ccc4a8","#988f76")
-		for x in [319,356,465,503]:
-			c._r(Rect2(x,-163,2,61),"#fff1bd")
-		d._draw_building(c,Vector2(410,-147),"pumps",0,184,103)
-		Art.sprite(c,"pumps",3,Rect2(465,-171,26,36))
+		c._box(Rect2(655,-477,208,101),"#ccc4a8","#988f76")
+		for x in [667,704,813,851]:
+			c._r(Rect2(x,-441,2,61),"#fff1bd")
+		d._draw_building(c,Vector2(758,-425),"pumps",0,184,103)
+		Art.sprite(c,"pumps",3,Rect2(813,-449,26,36))
 	for i in d.STOPS.size():
 		var p:Vector2=d.STOPS[i]
 		if not v.has_point(p):continue
@@ -89,7 +89,7 @@ static func frontage(c,d,view:Rect2)->void:
 			for j in 4:
 				var t:=fposmod(c._clock*0.45+0.25*j,1.0)
 				c._t("♪",p+Vector2(sz.x*0.4+7*sin(11*t),-20-64*t),16,14,Color(1,0.95,0.61,1-t))
-	for a in [[2998,71],[3081,68],[3371,52],[3666,125],[3890,52],[3819,255],[3615,262],[3071,227],[3293,326],[3746,431],[3166,-207],[3558,-236],[3751,-255],[3977,-5],[3242,506],[3730,530],[2999,458],[3953,535]]:
+	for a in [[5546,-22],[5700,-27],[6236,-57],[6782,78],[7196,-57],[7065,319],[6688,332],[5681,267],[6092,450],[6930,644],[5857,-536],[6582,-590],[6939,-625],[7357,-162],[5998,783],[6900,828],[5548,694],[7313,837]]:
 		var p:=Vector2(a[0],a[1])
 		if not v.has_point(p): continue
 		d._tree(c,p,63+a[0]%26,a[0])

@@ -2,10 +2,10 @@ extends SceneTree
 const Map=preload("res://scripts/transit_map.gd")
 const D=preload("res://scripts/district.gd")
 const BOX:=Rect2(40,89,560,170)
-const STOPS:=[
-	Vector2(678,225),Vector2(1020,357),Vector2(1409,955),Vector2(2465,142),
-	Vector2(412,-130),Vector2(1181,-395),Vector2(720,613),Vector2(253,650),
-	Vector2(69,180),Vector2(2860,180),Vector2(3460,184),Vector2(4038,180)
+var STOPS:=[
+	Vector2(1254,225),Vector2(1887,509),Vector2(2607,1604),Vector2(4560,142),
+	D.GAS,D.entrance(D.public_foot(4)),D.entrance(D.public_foot(5)),D.entrance(D.public_foot(2)),
+	Vector2(69,180),Vector2(5291,180),Vector2(6401,184),Vector2(7470,180)
 ]
 var checks:=0
 var failures:=0

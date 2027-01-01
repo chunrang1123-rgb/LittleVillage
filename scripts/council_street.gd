@@ -9,14 +9,15 @@ const LIGHT:=Color("#fff4cf")
 const DARK:=Color("#243b37")
 const CREEK:=Color("#b9efe4")
 const SITES:=[
-	Rect2(578,-469,214,120),Rect2(739,326,261,102),
-	Rect2(3255,456,261,150),Rect2(1930,-40,328,400)]
+	Rect2(1198,-905,214,120),Rect2(1506,423,261,102),
+	Rect2(6187,830,261,150),Rect2(3703,-40,328,400)]
 const PAPER:=[Color("#fe8a53"),Color("#f8d672"),Color("#62c3bc"),Color("#f1a3bd")]
 
 static func draw(c, levels:Array)->void:
+	var bounds:Rect2=c.scenery_bounds()
 	for i in mini(SITES.size(),levels.size()):
 		var tier:=clampi(int(levels[i]),0,3)
-		if tier==0 or not c.view.intersects(SITES[i]): continue
+		if tier==0 or not bounds.intersects(SITES[i]): continue
 		var winter:bool=c._farm.season_name()=="Winter"
 		match i:
 			0: _waterway(c,tier,winter)
@@ -26,8 +27,8 @@ static func draw(c, levels:Array)->void:
 
 static func office(c)->void:
 	# The office has its own label. The association shares the board beside it.
-	var foot:=Vector2(961,-370)
-	if not c.view.grow(64).has_point(foot): return
+	var foot:=Vector2(1695,-843)
+	if not c.scenery_bounds().grow(88).has_point(foot): return
 	c._box(Rect2(foot+Vector2(-2,-63),Vector2(4,63)),"#b5864e","#60392a")
 	c.draw_circle(foot+Vector2(0,-64),3,STRAW)
 	for x in 30:
@@ -96,9 +97,9 @@ static func _wheel(c,p:Vector2,ice:bool)->void:
 
 static func _waterway(c,tier:int,winter:bool)->void:
 	var autumn:bool=c._farm.season_name()=="Autumn"
-	# The existing well at (730,-334) is south of the demonstration plots.
+	# The existing well at (1350,-770) is south of the demonstration plots.
 	for row in (2 if tier>1 else 1):
-		var origin:=Vector2(603,-408+row*19)
+		var origin:=Vector2(1223,-844+row*19)
 		c._box(Rect2(origin,Vector2(93,18)),"#aeccca" if winter else "#73a190","#715138")
 		for i in 14:
 			var root:=origin+Vector2(5+i*6,13+(i%2)*2)
@@ -110,32 +111,32 @@ static func _waterway(c,tier:int,winter:bool)->void:
 				c.draw_line(root,tip,Color("#536232" if autumn else "#426332"),2)
 				c.draw_line(root.lerp(tip,0.55),tip,STRAW if autumn else Color("#c3da60"),1.5)
 		c._r(Rect2(origin+Vector2(0,17),Vector2(93,2)),"#c59752")
-	c._box(Rect2(591,-374,184,15),"#a6cece" if winter else "#367e86","#5c4a35")
+	c._box(Rect2(1211,-810,184,15),"#a6cece" if winter else "#367e86","#5c4a35")
 	for i in 22:
-		var x:float=594+fposmod(i*37.5-(0 if winter else c._clock*12),172)
-		c._r(Rect2(x,-371+i%4*2,5,1),"#aae2e0")
-	for y in [-378,-362]:
+		var x:float=1214+fposmod(i*37.5-(0 if winter else c._clock*12),172)
+		c._r(Rect2(x,-807+i%4*2,5,1),"#aae2e0")
+	for y in [-814,-798]:
 		for j in 14:
-			c._box(Rect2(588+j*14,y,14,5),"#a49980" if j%3 else "#8c8473","#554f41")
-			c._r(Rect2(589+j*14,y,12,1),"#f7faff" if winter else "#e5c691")
+			c._box(Rect2(1208+j*14,y,14,5),"#a49980" if j%3 else "#8c8473","#554f41")
+			c._r(Rect2(1209+j*14,y,12,1),"#f7faff" if winter else "#e5c691")
 	if tier>=2:
-		_wheel(c,Vector2(734,-399),winter)
+		_wheel(c,Vector2(1354,-835),winter)
 	else:
-		Art.sprite(c,"sign_lane",11,Rect2(707,-411,44,42))
+		Art.sprite(c,"sign_lane",11,Rect2(1327,-847,44,42))
 	if tier>=3 and (winter or c._farm.weather_name()=="Rain"):
-		Art.sprite(c,"market_life",15,Rect2(653,-444,50,40))
+		Art.sprite(c,"market_life",15,Rect2(1273,-880,50,40))
 	elif tier>=3:
-		Art.sprite(c,"market_life",14,Rect2(658,-439,40,39))
+		Art.sprite(c,"market_life",14,Rect2(1278,-875,40,39))
 		for j in 10:
 			var f:=fposmod(c._clock*1.35+j*0.2,1)
-			c.draw_circle(Vector2(678+f*(26 if j%2 else -26),-430+24*f-14*sin(PI*f)),1.1,CREEK)
-	_board(c,Vector2(620,-410),"농수로",tier,"#245065")
+			c.draw_circle(Vector2(1298+f*(26 if j%2 else -26),-866+24*f-14*sin(PI*f)),1.1,CREEK)
+	_board(c,Vector2(1240,-846),"농수로",tier,"#245065")
 
 static func _market(c,tier:int,winter:bool)->void:
 	var open:bool=c.market_day() or c._farm.market_class_open()
 	var shade:=Color.WHITE if open else Color("#d6c3a6")
 	for i in tier:
-		var base:=Vector2(829+62*i,408+i%2*4)
+		var base:=Vector2(1596+62*i,505+i%2*4)
 		c._ellipse_shadow(base,68,11)
 		Art.sprite(c,"homely",[12,13,15][i],Rect2(base-Vector2(30,52),Vector2(60,52)),shade)
 		if i==2:
@@ -143,14 +144,14 @@ static func _market(c,tier:int,winter:bool)->void:
 		if winter:
 			c._r(Rect2(base.x-22,base.y-52,44,2),"#f3f6dd")
 	var span:=tier*62+6
-	var x0:=795
+	var x0:=1562
 	for x in [x0,x0+span]:
-		c._box(Rect2(x,337,4,72),"#ac7142","#593629")
-		c.draw_circle(Vector2(x+2,336),3,STRAW)
-	var previous:=Vector2(x0+2,338)
+		c._box(Rect2(x,434,4,72),"#ac7142","#593629")
+		c.draw_circle(Vector2(x+2,433),3,STRAW)
+	var previous:=Vector2(x0+2,435)
 	for i in range(1,tier*6+1):
 		var f:=float(i)/(tier*6.0)
-		var p:=Vector2(x0+2+span*f,338+8*sin(f*PI))
+		var p:=Vector2(x0+2+span*f,435+8*sin(f*PI))
 		c.draw_line(previous,p,WOOD,1.5)
 		var peak:Vector2=previous.lerp(p,0.5)+Vector2(sin(i+c._clock*3)*2,8)
 		c.draw_colored_polygon(PackedVector2Array([previous+Vector2.RIGHT,p+Vector2.LEFT,peak]),PAPER[i%4]*shade)
@@ -158,7 +159,7 @@ static func _market(c,tier:int,winter:bool)->void:
 			c.draw_circle(p,3,Color("#ffd56a67"))
 			c.draw_circle(p,1.5,LIGHT)
 		previous=p
-	_board(c,Vector2(760,399),"오일장" if open else "오일장 길",tier,"#8c3f32")
+	_board(c,Vector2(1527,496),"오일장" if open else "오일장 길",tier,"#8c3f32")
 
 static func _fountain(c,p:Vector2,winter:bool)->void:
 	c._ellipse_shadow(p+Vector2(0,4),79,27)
@@ -185,20 +186,20 @@ static func _fountain(c,p:Vector2,winter:bool)->void:
 
 static func _garden(c,tier:int,winter:bool)->void:
 	if tier>=3:
-		Art.sprite(c,"park",0,Rect2(3390,470,72,82))
-		Art.sprite(c,"homely",9,Rect2(3424,505,11,42))
+		Art.sprite(c,"park",0,Rect2(6322,844,72,82))
+		Art.sprite(c,"homely",9,Rect2(6356,879,11,42))
 		var petals:Color={"Spring":Color("#fdbac2"),"Summer":STRAW,"Autumn":Color("#ed882b"),"Winter":LIGHT}[c._farm.season_name()]
 		for i in 12:
 			var seed:=i*71
 			var r:=fposmod(seed+c._clock*8,83)
-			var p:=Vector2(3398+seed%55+sin(r*0.14)*6,475+r)
+			var p:=Vector2(6330+seed%55+sin(r*0.14)*6,849+r)
 			c.draw_line(p,p+Vector2(2,1),petals,1.5)
 	if tier>=2:
-		_fountain(c,Vector2(3356,520),winter)
-	Art.sprite(c,"park",1,Rect2(3287,523,70,53))
-	for x in [3271,3352]:
-		Art.sprite(c,"courtyard",13,Rect2(x,546,36,36),c._season_tint(4))
-	_board(c,Vector2(3330,599),"마을 쉼터",tier,"#35583d")
+		_fountain(c,Vector2(6288,894),winter)
+	Art.sprite(c,"park",1,Rect2(6219,897,70,53))
+	for x in [6203,6284]:
+		Art.sprite(c,"courtyard",13,Rect2(x,920,36,36),c._season_tint(4))
+	_board(c,Vector2(6262,973),"마을 쉼터",tier,"#35583d")
 
 static func _heron(c,feet:Vector2)->void:
 	var beak:=feet+Vector2(-13,-27+5*sin(c._clock*1.4))
@@ -216,7 +217,7 @@ static func _heron(c,feet:Vector2)->void:
 static func _creek(c,tier:int,winter:bool)->void:
 	var foliage:int={"Spring":9,"Summer":10,"Autumn":11,"Winter":12}[c._farm.season_name()]
 	if tier>=3:
-		for tree in [[2164,33,85],[2023,64,71],[2153,75,52],[2051,253,49],[2163,294,82],[2027,291,86],[2197,311,66]]:
+		for tree in [[3937,33,85],[3796,64,71],[3926,75,52],[3824,253,49],[3936,294,82],[3800,291,86],[3970,311,66]]:
 			var size:int=tree[2]
 			Art.sprite(c,"courtyard",foliage,Rect2(tree[0]-size*0.5,tree[1]-size,size,size))
 	for j in (7 if tier>=2 else 3):
@@ -234,11 +235,11 @@ static func _creek(c,tier:int,winter:bool)->void:
 			_oval(c,p,2,4,Color("#fe9c58cb" if i%2 else "#ffeab2c8"))
 			c._r(Rect2(p.x-2,p.y+1,4,1),"#fef6df")
 	if tier>=3:
-		_oval(c,Vector2(2117,122),10,4,Color("#a9b3a5"))
-		_heron(c,Vector2(2117,120))
+		_oval(c,Vector2(3890,122),10,4,Color("#a9b3a5"))
+		_heron(c,Vector2(3890,120))
 		for i in (16 if not winter else 0):
-			var pos:=Vector2(2041+posmod(i*31,115)+sin(c._clock*1.3+i)*7,72+posmod(i*23,67)+cos(c._clock+i)*4)
+			var pos:=Vector2(3814+posmod(i*31,115)+sin(c._clock*1.3+i)*7,72+posmod(i*23,67)+cos(c._clock+i)*4)
 			if sin(c._clock*2+i)>0.4:
 				c.draw_circle(pos,3,Color("#e4ff796a"))
 				c.draw_circle(pos,1,LIGHT)
-	_board(c,Vector2(2007,141),"생태숲",tier,"#235753")
+	_board(c,Vector2(3780,141),"생태숲",tier,"#235753")

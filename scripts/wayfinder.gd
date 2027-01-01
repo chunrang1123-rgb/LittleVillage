@@ -132,7 +132,7 @@ func _entries()->void:
 			entries.append([info.title,D.entrance(D.DINERS[i]),info.hours])
 		for shop in _area.SHOPS:
 			entries.append([shop[0],shop[1],("장날" if _area.market_day() else "첫날 마중" if _area._farm.market_class_open() else "휴장") if shop[2]=="market" else "상점"])
-		entries.append(["물가 정자",Vector2(620,351),"새참"])
+		entries.append(["물가 정자",Vector2(1148,489),"새참"])
 	else:
 		var data:Array=_area._farm.coop.rows(_area._farm)
 		for i in data.size():
@@ -166,15 +166,48 @@ func _prepare()->void:
 	grid.cell_size=Vector2(CELL,CELL)
 	grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
-	for x in grid.region.size.x:
-		for y in grid.region.size.y:
+	if grid_id!="village":
+		_scan(_bounds,false)
+		return
+	# Only inspect cells in lots, low walls, bridge banks and the park.
+	# The space between these sites has no solid props.
+	var bounds:=_bounds
+	grid.fill_weight_scale_region(grid.region,1.22)
+	for cell in _area.streets.grid:
+		var r:=Rect2(Vector2(cell)*96.0,Vector2(96,96))
+		var cells:=_cells(r)
+		for x in range(cells.position.x,cells.end.x):
+			for y in range(cells.position.y,cells.end.y):
+				var id_:=Vector2i(x,y)
+				grid.set_point_weight_scale(id_,_area.streets.path_cost(grid.get_point_position(id_)))
+	_scan(Rect2(D.RIVER_X-75,bounds.position.y,150,bounds.size.y),true)
+	for prop in _area.VILLAGE_PROPS+_area.BLOCKERS.village:
+		_scan(prop.grow(9),false)
+	_scan(D.PUMP.grow(16),false)
+	_scan(_area.Square.BOUNDS,false)
+	_scan(Rect2(3725,2000,79,60),false)
+	_scan(Park.PARK.grow(24),true)
+	for foot in D.HillArt.FEET:
+		_scan(Rect2(foot-Vector2(152,100),Vector2(304,114)),true)
+	for r in D.HillWalk.WALLS:_scan(r.grow(6),true)
+	for foot in D.HillWalk.TOR:_scan(Rect2(foot-Vector2(40,26),Vector2(80,33)),true)
+	_area.Precinct._build()
+	for row in _area.Precinct.rows:
+		_scan(row.area.grow(16),true)
+
+func _cells(r:Rect2)->Rect2i:
+	var lo:=Vector2i(((r.position-grid.offset)/CELL).ceil())
+	var hi:=Vector2i(((r.end-grid.offset)/CELL).ceil())
+	return Rect2i(lo,hi-lo).intersection(grid.region)
+
+func _scan(r:Rect2,tight:bool)->void:
+	var cells:=_cells(r)
+	for x in range(cells.position.x,cells.end.x):
+		for y in range(cells.position.y,cells.end.y):
 			var pt:=Vector2i(x,y)
 			var p:=grid.get_point_position(pt)
-			# A 12-unit step may otherwise skip the narrow low walls and bridge ends.
-			var tight:bool=grid_id=="village" and (absf(p.x-D.RIVER_X)<102 or p.y < -654)
 			if _area.blocked(p) or (tight and (_area.blocked(p-Vector2(0,3)) or _area.blocked(p+Vector2(0,3)))):
 				grid.set_point_solid(pt)
-			elif grid_id=="village":grid.set_point_weight_scale(pt,_area.streets.path_cost(p))
 
 func _walkable(p:Vector2)->Vector2i:
 	var at:=Vector2i(((p-grid.offset)/CELL).round())

@@ -74,7 +74,7 @@ func run()->void:
 	check(touched.is_empty(),"vehicle stationary for each service")
 	for name_ in ["마트 상차","장터 배달","농협 상차","마을 배달","기름 상차","난방유 배달","승하차"]:
 		check(messages.has(name_),name_)
-	for x in [678,2465,3460,1410,1020]:
+	for x in [1254, 4560, 6401, 2608, 1887]:
 		check(stops.has(roundi(float(x)/10)),"bus stop "+str(x))
 	farm.minute_of_day=600
 	check(day1==farm.snapshot(),"ambient simulation never changes farm")

@@ -4,7 +4,7 @@ extends RefCounted
 const DAYS:=112
 const COUNT:=6
 const TARGET:=60
-const RINK:=Vector2(3438,715)
+const RINK:=Vector2(6370,1089)
 const SLOPE:=Vector2(387,203)
 const TITLES:=["얼음썰매","팽이치기","피겨스케이팅","스키","스노보드","눈썰매"]
 var best:=[0,0,0,0,0,0]

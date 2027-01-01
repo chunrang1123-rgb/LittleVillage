@@ -45,7 +45,10 @@ func walk(i:int,origin:String,running:=false)->bool:
 	var speed:float=farm.rider.speed(running)
 	const DT:=1.0/30.0
 	var valid:=true
-	for tick in 2400:
+	# Allow one full town width and height at this gait, including detours.
+	var extent:Vector2=town.District.TOWN.size
+	var max_ticks:=ceili((extent.x+extent.y)/(speed*DT))
+	for tick in max_ticks:
 		if not g.strolling:break
 		var old:=town.avatar
 		g.step_walk(speed,DT)

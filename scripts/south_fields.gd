@@ -12,19 +12,19 @@ const SNOW:=Color("e9f3ee")
 # x, y, width, depth, slope, lean, kind. The river's low towpath is kept clear.
 # Negative values are buckwheat. Zero denotes neighbouring farmers' fields.
 const LEVELS:=[
-	[80,1108,281,72,-12,-38,-1],[74,1201,182,85,-21,-25,-1],
-	[347,1276,486,85,-28,-30,0],[307,1385,521,57,-37,52,0],
-	[494,1178,409,52,-48,-21,0],[533,1076,339,61,-22,18,0],
-	[1050,1129,374,57,-15,19,0],[1063,1209,385,81,-31,-18,0],
-	[1503,1099,155,101,19,31,-1],[1497,1225,207,46,41,11,-1],
-	[1079,1390,385,51,-20,-10,3],[1041,1461,452,53,-16,-21,2],[995,1534,566,54,-5,-25,1],
-	[1612,1417,128,140,-17,-15,-1],[1864,1407,146,113,-16,10,-1],
-	[2333,1074,445,101,32,16,-1],[2343,1198,414,109,5,-40,-1],
-	[2381,1448,345,84,-23,43,0],[2455,1552,356,46,-38,30,0],
-	[2996,1282,310,132,-37,-54,-1],[3000,1432,311,138,-25,-19,-1],
-	[3410,1317,453,78,-16,42,-1],[3439,1421,467,129,17,40,-1],
-	[4049,1317,335,96,-93,-19,0],[4047,1428,282,48,-59,17,0],
-	[4068,1091,332,44,-52,20,-1],[4492,1155,117,199,5,-18,-1]
+	[148,1898,281,72,-12,-38,-1],[137,1991,182,85,-21,-25,-1],
+	[642,2066,486,85,-28,-30,0],[568,2175,521,57,-37,52,0],
+	[914,1968,409,52,-48,-21,0],[986,1866,339,61,-22,18,0],
+	[1942,1919,374,57,-15,19,0],[1967,1999,385,81,-31,-18,0],
+	[2781,1889,155,101,19,31,-1],[2769,2015,207,46,41,11,-1],
+	[1996,2180,385,51,-20,-10,3],[1926,2251,452,53,-16,-21,2],[1841,2324,566,54,-5,-25,1],
+	[2982,2207,128,140,-17,-15,-1],[3637,2197,146,113,-16,10,-1],
+	[4316,1864,445,101,32,16,-1],[4335,1988,414,109,5,-40,-1],
+	[4405,2238,345,84,-23,43,0],[4542,2342,356,46,-38,30,0],
+	[5543,2072,310,132,-37,-54,-1],[5550,2222,311,138,-25,-19,-1],
+	[6308,2107,453,78,-16,42,-1],[6362,2211,467,129,17,40,-1],
+	[7491,2107,335,96,-93,-19,0],[7487,2218,282,48,-59,17,0],
+	[7526,1881,332,44,-52,20,-1],[8310,1945,117,199,5,-18,-1]
 ]
 enum { CLAY, PLANT, GREEN, GOLD, CUT, ICE, BLOOMS, LEAVES, FALLOW, DEEP, DRY }
 const SHADE:=[Color("955b3a"),Color("639793"),Color("64863c"),Color("ba8936"),Color("a87336"),Color("bcccd4"),Color("4e6536"),Color("586f32"),Color("838640"),Color("467c82"),Color("805236")]
@@ -201,46 +201,46 @@ static func timber(c,a:Vector2,b:Vector2,width:int)->void:
 
 static func mill(c,s:int)->void:
 	var t:float=c._clock
-	var p:=Vector2(1989,1221)
+	var p:=Vector2(3762,2011)
 	# Water comes from the hillside sluice behind the mill, via a raised flume.
 	for j in 17:
-		var y:=1085+j*4
-		var x:=1862+roundi(cos(float(j)*.18)*20)
+		var y:=1875+j*4
+		var x:=3635+roundi(cos(float(j)*.18)*20)
 		c.draw_rect(Rect2(x-4,y,24,8),Color("7a6947"))
 		c.draw_rect(Rect2(x,y,17,5),Color("a1bbb3") if s==3 else Color("649e99"))
 		if (int(t*7)-j)%4==0:c.draw_rect(Rect2(x+3,y,11,2),Color("d4ead0"))
 	for j in 14:
-		var x:=1855+30*sin(j*1.25)
-		var y:=1112+21*cos(j*1.25)
+		var x:=3628+30*sin(j*1.25)
+		var y:=1902+21*cos(j*1.25)
 		c._object(13,Vector2(x+29,y-7),Vector2(23,16))
 	var tint:=Color("f5cca4") if s==2 else Color("d4e4ea") if s==3 else Color.WHITE
-	c._object(4,Vector2(1876,1109),Vector2(88,82),tint)
-	c._object(5,Vector2(1916,1115),Vector2(83,92),tint)
-	c._object(4,Vector2(1944,1100),Vector2(64,73),tint)
+	c._object(4,Vector2(3649,1899),Vector2(88,82),tint)
+	c._object(5,Vector2(3689,1905),Vector2(83,92),tint)
+	c._object(4,Vector2(3717,1890),Vector2(64,73),tint)
 	for j in 4:
-		c._object(13,Vector2(1822+j*6,1178+j*17),Vector2(25,17))
-	timber(c,Vector2(1833,1131),Vector2(1833,1196),8)
-	timber(c,Vector2(1855,1131),Vector2(1855,1196),8)
-	timber(c,Vector2(1827,1137),Vector2(1861,1137),6)
+		c._object(13,Vector2(3595+j*6,1968+j*17),Vector2(25,17))
+	timber(c,Vector2(3606,1921),Vector2(3606,1986),8)
+	timber(c,Vector2(3628,1921),Vector2(3628,1986),8)
+	timber(c,Vector2(3600,1927),Vector2(3634,1927),6)
 	for j in 4:
-		c.draw_rect(Rect2(1835,1138+j*4,18,3),WOOD)
-	c.draw_circle(Vector2(1844,1148),6,INK)
-	c.draw_circle(Vector2(1844,1148),4,WHEAT)
-	c.draw_circle(Vector2(1844,1148),2,SOIL)
+		c.draw_rect(Rect2(3608,1928+j*4,18,3),WOOD)
+	c.draw_circle(Vector2(3617,1938),6,INK)
+	c.draw_circle(Vector2(3617,1938),4,WHEAT)
+	c.draw_circle(Vector2(3617,1938),2,SOIL)
 
 	c._ellipse_shadow(p+Vector2(-31,44),166,30)
 	for i in 12:
-		var a:=Vector2(1978+i*9,1269-5*sin(i*.55))
+		var a:=Vector2(3751+i*9,2059-5*sin(i*.55))
 		c.draw_rect(Rect2(a,Vector2(12,9)),Color("5b7470"))
 		c.draw_rect(Rect2(a,Vector2(11,6)),Color("85bdb1"))
 		c.draw_rect(Rect2(a+Vector2(3*sin(t*3+i),2),Vector2(7,1)),Color("e0f8de"))
 	for i in 4:
-		var x:=1846+32*i
-		timber(c,Vector2(x,1170),Vector2(x,1230+i*4),6)
-		timber(c,Vector2(x,1198),Vector2(x+26,1174),3)
+		var x:=3619+32*i
+		timber(c,Vector2(x,1960),Vector2(x,2020+i*4),6)
+		timber(c,Vector2(x,1988),Vector2(x+26,1964),3)
 	for j in range(0,141,4):
-		var x:=1837+j
-		var y:=1153+int(j*.11)
+		var x:=3610+j
+		var y:=1943+int(j*.11)
 		c.draw_rect(Rect2(x,y,5,19),INK)
 		c.draw_rect(Rect2(x,y+1,5,17),WOOD)
 		c.draw_rect(Rect2(x,y+2,5,3),WHEAT)
@@ -249,9 +249,9 @@ static func mill(c,s:int)->void:
 		if (int(t*40)-j+37)%23<4:c.draw_rect(Rect2(x,y+7,6,2),Color("ddffea"))
 	if s!=3:
 		for j in 7:
-			var dx:=1973+int(j*.6)
-			c.draw_rect(Rect2(dx,1170+j*3,12,3),Color("72c0bc"))
-			c.draw_rect(Rect2(dx+int(t*13+j*2)%8,1170+j*3,4,3),Color("e8fff0"))
+			var dx:=3746+int(j*.6)
+			c.draw_rect(Rect2(dx,1960+j*3,12,3),Color("72c0bc"))
+			c.draw_rect(Rect2(dx+int(t*13+j*2)%8,1960+j*3,4,3),Color("e8fff0"))
 	var phase:=0.0 if s==3 else -t*.62
 	for back in [true,false]:
 		var center:=p+Vector2(9,-5) if back else p
@@ -273,9 +273,9 @@ static func mill(c,s:int)->void:
 	if s!=3:
 		for j in 24:
 			var v:=fposmod(j*.123+t*1.6,1.0)
-			var k:=Vector2(1976+j*2+sin(j*4)*v*11,1268-16*sin(v*PI)*absf(cos(6.5*j)))
+			var k:=Vector2(3749+j*2+sin(j*4)*v*11,2058-16*sin(v*PI)*absf(cos(6.5*j)))
 			c.draw_rect(Rect2(k.round(),Vector2(3,3)),Color(1,1,.89,1.0-v))
-	for i in range(4):c._object(13,Vector2(1945+i*23,1275+(i%2)*7),Vector2(22,15))
+	for i in range(4):c._object(13,Vector2(3718+i*23,2065+(i%2)*7),Vector2(22,15))
 
 static func bale(c,p:Vector2,s:int)->void:
 	c._ellipse_shadow(p,34,10)
@@ -311,15 +311,15 @@ static func scare(c,p:Vector2)->void:
 		c.draw_rect(Rect2(head+Vector2(4+i*3,y).round(),Vector2(4,4)),Color("4d7ca3"))
 
 static func draw(c,view:Rect2)->void:
-	if view.end.y<1000:return
+	if view.end.y<1790:return
 	var s:int=c._farm._season_index()
 	for region in LEVELS:
 		var clip:=Rect2(region[0]+mini(0,region[5]),region[1]+mini(0,region[4]),region[2]+absi(region[5]),region[3]+absi(region[4]))
 		if not view.grow(30).intersects(clip):continue
 		terrace(c,region,crop(c,region[6],s),s)
-	if view.intersects(Rect2(1795,996,285,310)):mill(c,s)
-	for site in [Vector2(138,1343),Vector2(733,1441),Vector2(1174,1262),Vector2(1521,1516),Vector2(2181,1482),Vector2(2656,1437),Vector2(3082,1506),Vector2(3840,1552),Vector2(4172,1395)]:
+	if view.intersects(Rect2(3568,1786,285,310)):mill(c,s)
+	for site in [Vector2(255,2133),Vector2(1356,2231),Vector2(2172,2052),Vector2(2814,2306),Vector2(3954,2272),Vector2(4914,2227),Vector2(5702,2296),Vector2(7104,2342),Vector2(7718,2185)]:
 		if view.grow(70).has_point(site):scare(c,site)
-	for site in [Vector2(413,1244),Vector2(871,1398),Vector2(1121,1566),Vector2(1615,1304),Vector2(1917,1305),Vector2(2170,1239),Vector2(2686,1453),Vector2(3321,1380),Vector2(3964,1544),Vector2(4220,1221)]:
+	for site in [Vector2(764,2034),Vector2(1611,2188),Vector2(2074,2356),Vector2(2988,2094),Vector2(3690,2095),Vector2(3943,2029),Vector2(4969,2243),Vector2(6144,2170),Vector2(7333,2334),Vector2(7807,2011)]:
 		if not view.grow(80).has_point(site):continue
 		for j in (3 if s>=2 else 1):bale(c,site+Vector2(24*(j%2)+11*(j/2),-16*(j/2)),s)
