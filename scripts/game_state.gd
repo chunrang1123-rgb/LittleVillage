@@ -78,6 +78,10 @@ const Household=preload("res://scripts/household.gd")
 var household:=Household.new()
 const Improvements=preload("res://scripts/improvements.gd")
 const Garden=preload("res://scripts/garden.gd")
+const SitePlan=preload("res://scripts/site_plan.gd")
+const Interior=preload("res://scripts/interior.gd")
+var site_plan:=SitePlan.new()
+var interior:=Interior.new()
 var garden:=Garden.new()
 var improvements:=Improvements.new()
 const FamilyParty=preload("res://scripts/family_party.gd")
@@ -749,6 +753,7 @@ func housing_upgrade(id: String) -> String:
 	if not remove_item(WOOD_ID,int(spec.upgrade_wood)):
 		return "목재 %d개가 필요합니다." % int(spec.upgrade_wood)
 	coins-=fee
+	if id=="coop" and buildings.in_yard(self):site_plan.clear("coop")
 	_housing.levels[id] = 2
 	vitals.spend(int(WORK_COST.build))
 	if frontier and id=="coop" and not buildings.legacy:return "동쪽 목장으로 닭장을 옮겼어요. 야생동물에 대비해 철망을 보강하세요."
@@ -1751,6 +1756,8 @@ func snapshot() -> Dictionary:
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
+	if frontier and not site_plan.placed.is_empty():data["site_plan"]=site_plan.snapshot()
+	if frontier and not interior.snapshot().is_empty():data["interior"]=interior.snapshot()
 	if frontier and not garden.snapshot().is_empty():data["garden"]=garden.snapshot()
 	if frontier and not improvements.snapshot().is_empty():data["improvements"]=improvements.snapshot()
 	if frontier and not household.snapshot().is_empty():data["household"]=household.snapshot()
@@ -2265,6 +2272,13 @@ func restore(data: Dictionary) -> bool:
 	if data.has("garden") and (not new_ranch or not next_garden.restore(data.garden)):return false
 	var next_improvements:=Improvements.new()
 	if data.has("improvements") and (not new_ranch or not next_improvements.restore(data.improvements,self,int(data.day),next_home_level,int(data.get("tool_grade",1)))):return false
+	var next_site:=SitePlan.new()
+	if data.has("site_plan"):
+		if not new_ranch or not next_site.restore(data.site_plan):return false
+		var staged:={"frontier":new_ranch,"fields":next_fields,"buildings":next_buildings,"_housing":next_housing,"garden":next_garden,"mushroom_day":int(data.get("mushroom_day",0))}
+		if not next_site.valid(staged):return false
+	var next_interior:=Interior.new()
+	if data.has("interior") and (not new_ranch or not next_interior.restore(data.interior,next_home_level+next_improvements.level("house"))):return false
 	var next_household:=Household.new()
 	if data.has("household") and (not new_ranch or not next_household.restore(data.household,int(data.day),next_family,CROPS)):return false
 	if data.has("table_day") and (not new_ranch or not _whole_in_range(data.table_day,1,int(data.day))):return false
@@ -2279,6 +2293,8 @@ func restore(data: Dictionary) -> bool:
 	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
 	party=next_party
 	household=next_household
+	site_plan=next_site
+	interior=next_interior
 	garden=next_garden
 	improvements=next_improvements
 	table_day=int(data.get("table_day",0))

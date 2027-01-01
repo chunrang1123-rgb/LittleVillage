@@ -13,6 +13,11 @@ func close()->void:
 	moving=-1
 	mouse=false
 
+func _bed(c,p:Vector2)->int:
+	for i in c.state.fields.beds.size():
+		if c.state.fields.snap(c._site("plot"+str(4+i)))==p:return i
+	return -1
+
 func destination(c)->Vector2:
 	return c.state.fields.snap(hover if mouse and hover.distance_to(c.player)<108 else c.player)
 
@@ -28,10 +33,11 @@ func apply(c,p:Vector2,kind:int)->void:
 		return
 	var f=c.state
 	var before:Dictionary=f.fields.snapshot()
+	var sites:Dictionary=f.site_plan.snapshot()
 	var text:=""
 	if kind==4:
 		if moving<0:
-			moving=f.fields.beds.find(p)
+			moving=_bed(c,p)
 			if moving<0 or f.crop_states[4+moving]!=0:
 				moving=-1
 				c._notify("개간한 밭 중 비어 있는 칸을 먼저 선택하세요.")
@@ -40,7 +46,7 @@ func apply(c,p:Vector2,kind:int)->void:
 		text=f.fields.move_bed(f,moving,p)
 	else:text=f.fields.plant(f,p,kind)
 	c._notify(text)
-	if f.fields.snapshot()!=before:
+	if f.fields.snapshot()!=before or sites!=f.site_plan.snapshot():
 		c.impact.strike(p,"hoe" if kind in [0,4] else "sapling")
 		close()
 
@@ -76,10 +82,10 @@ func input(c,event:InputEvent)->bool:
 	return false
 
 func at(c,i:int)->Vector2:
-	if i==39:return Plan.WELL
+	if i==39:return c._site("well")
 	if i==40:return closest_shore(c.player)
 	if i>=51:return c.state.fields.wild[i-51]
-	return c.state.fields.trees[i-41].at
+	return c._site("tree"+str(i-41))
 
 func closest_shore(p:Vector2)->Vector2:
 	return p.clamp(Plan.POND.position,Plan.POND.end)
@@ -87,12 +93,13 @@ func closest_shore(p:Vector2)->Vector2:
 func nearest(c,p:Vector2,base:int,distance:float)->int:
 	var land=c.state.fields
 	var inside := Yard.BASE_YARD.has_point(p)
-	if inside and p.distance_to(Plan.WELL)<distance:
+	if inside and p.distance_to(c._site("well"))<distance:
 		base=39
-		distance=p.distance_to(Plan.WELL)
+		distance=p.distance_to(c._site("well"))
 	for i in land.trees.size():
-		var d:float=p.distance_to(land.trees[i].at)
-		if d<distance and inside==Yard.BASE_YARD.has_point(land.trees[i].at):
+		var pos:Vector2=c._site("tree"+str(i))
+		var d:float=p.distance_to(pos)
+		if d<distance and inside==Yard.BASE_YARD.has_point(pos):
 			base=41+i
 			distance=d
 	if inside:return base
@@ -116,6 +123,7 @@ func use(c,i:int,tool:String)->bool:
 	var p:=at(c,i)
 	var f=c.state
 	var before:Dictionary=f.fields.snapshot()
+	var sites:Dictionary=f.site_plan.snapshot()
 	var result:=""
 	if i in [39,40]:
 		if tool not in ["hand","water"]:result="물조리개를 들고 R 또는 E로 물을 뜨세요."
@@ -131,7 +139,7 @@ func use(c,i:int,tool:String)->bool:
 		tool="basket"
 	else:result="E로 과일을 따세요."
 	c._notify(result)
-	if f.fields.snapshot()!=before:
+	if f.fields.snapshot()!=before or sites!=f.site_plan.snapshot():
 		c.facing=(p-c.player).normalized() if p!=c.player else Vector2.DOWN
 		c.impact.strike(p,tool)
 		if tool!="water":c.impact.pickup(p,result.get_slice(".",0))
@@ -143,7 +151,8 @@ func queue(c,entities:Array[Dictionary])->void:
 		var row:Dictionary=land.trees[i]
 		var young:bool=row.planted>0 and c.state.day<row.planted+7
 		var frame:=4 if young else (5 if c.state._season_index()==3 else (int(row.fruit) if land.ready(c.state,row) else 3))
-		entities.append({"player":false,"y":row.at.y,"position":row.at,"orchard":frame})
+		var pos:Vector2=c._site("tree"+str(i))
+		entities.append({"player":false,"y":pos.y,"position":pos,"orchard":frame})
 	for p in land.wild:entities.append({"player":false,"y":p.y,"position":p,"orchard":6})
 
 func draw_tree(c,p:Vector2,i:int)->void:
@@ -163,7 +172,7 @@ func overlay(c)->void:
 		for y in range(-2,3):
 			var p:Vector2=f.snap(c.player)+Vector2(x*48,y*48)
 			if p.distance_to(c.player)>128:continue
-			var ok:bool=(f.error(p,mode)=="") if mode<4 else ((f.beds.has(p) and c.state.crop_states[4+f.beds.find(p)]==0) if moving<0 else f.allowed(p) and not f.occupied(p,44))
+			var ok:bool=(f.error(p,mode,c.state)=="") if mode<4 else ((_bed(c,p)>=0 and c.state.crop_states[4+_bed(c,p)]==0) if moving<0 else f.empty_for_move(c.state,moving,p))
 			var beyond:=Plan.safe(p)!=Plan.safe(c.player)
 			if beyond:ok=false
 			var col:=Color("b6ffaf") if ok else Color("ffad96")

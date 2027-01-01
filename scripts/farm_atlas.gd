@@ -93,23 +93,29 @@ func _label(bounds: Rect2, value: String, point_size: int, tint: Color, centered
 func _homestead_landmarks() -> void:
 	for i in HOME_LABELS.size():
 		points[i][2] = HOME_LABELS[i]
-	points[0][1] = Vector2(372,165)
-	points[2] = ["우물", Plan.WELL + Vector2(0,10), HOME_LABELS[2], "우물이나 연못 가장자리에서 E로 물을 떠요."]
+	points[0][1] = current.site_plan.at(current,"home")
+	points[1][1] = current.site_plan.at(current,"plot0")
+	points[2] = ["우물", current.site_plan.at(current,"well") + Vector2(0,10), HOME_LABELS[2], "우물이나 연못 가장자리에서 E로 물을 떠요."]
 	# Target the walkable ground just in front of each trunk.
-	points[3] = ["과수", Plan.INITIAL[0] + Vector2(0,15), HOME_LABELS[3], "가을에는 이 나무에서 사과를 따요."]
+	points[3] = ["과수", current.site_plan.at(current,"tree0") + Vector2(0,15), HOME_LABELS[3], "가을에는 이 나무에서 사과를 따요."]
 	if current.buildings.in_yard(current):
 		points[7] = ["닭장", Buildings.COURT, Vector2(138,181), "E로 먹이를 주고 달걀을 모아요. V로 들어가요."]
 	else:
 		points[7][3] = "바깥 닭장은 야생동물에 대비해 철망을 보강해 주세요."
 	if current.fields.beds.size() > 0:
 		points[9][0] = "새 밭"
-		points[9][1] = current.fields.beds[0]
+		points[9][1] = current.site_plan.at(current,"plot4")
 		points[9][2] = _project(points[9][1]) + Vector2(0,22)
 	points[9][3] = "첫 수확 후 F3으로 풀밭을 개간하고 묘목을 심어요."
 	points[14][1] = Vector2(-222,66)
 	points[15][3] = "동쪽 마을의 마트와 철물점에서 사고팔 수 있어요."
-	points.append(["복숭아", Plan.INITIAL[1] + Vector2(0,15), Vector2(203,124), "여름에는 이 나무에서 복숭아를 따요."])
-	points.append(["퇴비통", Vector2(-92,25), Vector2(144,101), "마당 북서쪽에서 가축의 분뇨로 퇴비를 만들어요."])
+	points.append(["복숭아", current.site_plan.at(current,"tree1") + Vector2(0,15), Vector2(203,124), "여름에는 이 나무에서 복숭아를 따요."])
+	points.append(["퇴비통", current.site_plan.at(current,"compost"), Vector2(144,101), "가축의 분뇨로 퇴비를 만들어요."])
+	for idx in {7:"coop",8:"forest0",10:"cow",11:"grazing",12:"rabbit",13:"pig"}:
+		points[idx][1]=current.site_plan.at(current,{7:"coop",8:"forest0",10:"cow",11:"grazing",12:"rabbit",13:"pig"}[idx])
+	if not current.site_plan.placed.is_empty():
+		for i in [0,1,2,3,7,8,10,11,12,13,17,18]:
+			points[i][2]=_project(points[i][1])+Vector2(0,19)
 	points.append(["냉이밭", Vector2(-215,153), Vector2(100,150), "봄에는 서쪽 울타리 밖에서 냉이 씨앗을 찾아보세요."])
 	if current.guardians.available(current.day):
 		for stone in STONES:
@@ -428,24 +434,25 @@ func _draw_homestead() -> void:
 	_roof(int(home.x),int(home.y)-6,false)
 	for dx in [0,48]:
 		for dy in [0,48]:
-			var plot := _project(points[1][1]+Vector2(dx,dy))
+			var plot := _project(current.site_plan.at(current,"plot"+str((dx+2*dy)/48)))
 			_block(int(plot.x)-7,int(plot.y)-5,14,11,"#835e41")
 			_block(int(plot.x)-4,int(plot.y)-3,8,6,"#94c359")
 	var compost := _project(points[18][1])
 	_block(int(compost.x)-8,int(compost.y)-10,16,9,"#895937")
 	_block(int(compost.x)-8,int(compost.y)-9,16,2,"#ca9663")
-	draw_circle(_project(Plan.WELL),8,Color("#73594c"))
-	draw_circle(_project(Plan.WELL),6,Color("#77bbcc"))
-	for b in current.fields.beds:
-		draw_rect(Rect2(_project(b)-Vector2(6,5),Vector2(12,10)),Color("#855e43"))
+	draw_circle(_project(current.site_plan.at(current,"well")),8,Color("#73594c"))
+	draw_circle(_project(current.site_plan.at(current,"well")),6,Color("#77bbcc"))
+	for i in current.fields.beds.size():
+		draw_rect(Rect2(_project(current.site_plan.at(current,"plot"+str(i+4)))-Vector2(6,5),Vector2(12,10)),Color("#855e43"))
 	for p in current.fields.wild:
 		draw_circle(_project(p),4,Color("#396855"))
-	for t in current.fields.trees:
-		var fruit := _project(t.at) - Vector2(0,6)
+	for i in current.fields.trees.size():
+		var t:Dictionary=current.fields.trees[i]
+		var fruit := _project(current.site_plan.at(current,"tree"+str(i))) - Vector2(0,6)
 		draw_circle(fruit,6,Color("#50804a"))
 		draw_circle(fruit,3,Color("#ef7461") if t.fruit == 0 else Color("#ffbf87"))
-	for x in [425,510]:
-		var forest := _project(Vector2(x,466))
+	for i in 2:
+		var forest := _project(current.site_plan.at(current,"forest"+str(i)))
 		_pine(int(forest.x),int(forest.y))
 	for id in ["coop","cow","grazing","rabbit","pig"]:
 		var pin: int = {"coop":7,"cow":10,"grazing":11,"rabbit":12,"pig":13}[id]

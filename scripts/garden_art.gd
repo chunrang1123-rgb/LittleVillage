@@ -172,8 +172,10 @@ static func ground(c)->void:
 	var t:float=0 if c.gentle else c.ambience_phase
 	if n>0:
 		var style:int=g.styles[0]
-		for j in 14:
-			var p:=Vector2(372+roundi(1.8*sin(j*2.1)),166+j*13)
+		var home:Vector2=c._site("home")+Vector2(0,1)
+		var steps:=maxi(1,roundi(home.distance_to(FOOT-Vector2(0,36))/13.0)+1)
+		for j in steps:
+			var p:=home.lerp(FOOT-Vector2(0,36),float(j)/maxi(1,steps-1)).round()+Vector2(roundi(1.8*sin(j*2.1)),0)
 			_stone(c,p,24+(j*3)%9,11,style,s==3,j)
 			_stone(c,p+Vector2(17 if j%2 else -17,j%3),5,4,style,s==3,j)
 		if n>=2:
@@ -187,21 +189,21 @@ static func ground(c)->void:
 	n=g.visible_level(1)
 	if n>0:
 		var style:int=g.styles[1]
-		for p in [Vector2(128,157),Vector2(256,168)]:
+		for p in [c._site("tree0")+Vector2(-36,8),c._site("tree1")+Vector2(17,14)]:
 			_pot(c,p,s,style,1,t)
 		if n>=2:
-			crocks(c,Garden.JARS,s,t,style)
+			crocks(c,c._site("jars"),s,t,style)
 			# The beds follow the trees, leaving two ways through to the fruit.
 			for j in 8:
-				var p:=Vector2(130+14*j+(17 if j>3 else 0),177+roundi(8*sin(j*0.5)))
+				var p:Vector2=c._site("tree0" if j<4 else "tree1")+Vector2((j%4)*14-31,27+roundi(5*sin(j*0.8)))
 				_stone(c,p,14,7,style,s==3,j)
 				_flowers(c,p+Vector2(0,-2),s,style,j,t)
 		if n>=3:
-			for x in [146,229]:
-				_pot(c,Vector2(x,107),s,style,x,t)
+			for i in 2:
+				_pot(c,c._site("tree"+str(i))-Vector2(13,45),s,style,i,t)
 			if s!=3 and c.state.weather_name()=="Clear":
 				for j in 3:
-					var pos:=Vector2(152+37*j+roundi(10*sin(t*1.7+j)),155+roundi(13*cos(t*2+j*1.2)))
+					var pos:Vector2=c._site("tree"+str(j%2))+Vector2(-8+11*j+roundi(10*sin(t*1.7+j)),4+roundi(13*cos(t*2+j*1.2)))
 					_butterfly(c,pos,t+j,style)
 
 static func bench(c)->void:
@@ -209,7 +211,7 @@ static func bench(c)->void:
 	var n:int=g.visible_level(2)
 	if n==0:return
 	var t:float=0.0 if c.gentle else c.ambience_phase
-	var p:=Garden.BENCH
+	var p:Vector2=c._site("bench")
 	var a:=0.37 if Rect2(p-Vector2(41,61),Vector2(82,62)).has_point(c.player) else 1.0
 	_arbor(c,p,n,g.styles[2],c.state._season_index(),t,Light.darkness(c.state.day,c.state.minute_of_day),a)
 

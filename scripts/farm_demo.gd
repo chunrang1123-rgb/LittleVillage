@@ -141,6 +141,7 @@ var hud_route: Label
 var hud_vital_bars: Array[ProgressBar] = []
 var hud_vital_labels: Array[Label] = []
 var country_album=preload("res://scripts/country_album.gd").new()
+var site_editor=preload("res://scripts/site_editor.gd").new()
 var farm_camera=preload("res://scripts/farm_camera.gd").new()
 var pc_options=preload("res://scripts/pc_options.gd").new()
 var garden_view=preload("res://scripts/garden_view.gd").new()
@@ -226,7 +227,7 @@ func _notification(what: int) -> void:
 		if outing != null and outing.visible: outing.set_listening(music_enabled)
 
 func _physics_process(delta: float) -> void:
-	if unfocused or farm_camera.active:
+	if unfocused or farm_camera.active or site_editor.active:
 		return
 	if option_delay > 0.0:
 		option_delay = maxf(0.0, option_delay-delta)
@@ -334,7 +335,7 @@ func _return_home_after_sleep() -> void:
 	state.rider.dismount()
 	if mine_view.visible:
 		mine_view.force_exit()
-	player = SLEEP
+	player = _ranch_marker(19)
 	pet_at = player
 	move_velocity = Vector2.ZERO
 	walking = false
@@ -346,14 +347,14 @@ func _return_home_after_sleep() -> void:
 
 func _take_rest() -> void:
 	var serial: int = state.auto_sleep_serial
-	var result: String = RestTimer.take(state,"bench" if state.garden.bench_at(player) else ("home" if _target() == 19 else "outside"))
+	var result: String = RestTimer.take(state,"bench" if _by_bench() else ("home" if _target() == 19 else "outside"))
 	if state.auto_sleep_serial != serial:
 		_return_home_after_sleep()
 	else:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
@@ -361,7 +362,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
 		return
-	if farm_camera.active or country_album.visible or pc_options.visible:return
+	if site_editor.active or farm_camera.active or country_album.visible or pc_options.visible:return
 	if garden_view.visible:
 		garden_view.handle(event)
 		get_viewport().set_input_as_handled()
@@ -584,6 +585,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible:return
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
@@ -722,9 +724,9 @@ func _save_morning() -> void:
 func _refresh_land()->void:
 	field_view.close()
 	obstacles.clear()
-	Courtyard.add_solids(obstacles,state.frontier)
+	Courtyard.add_solids(obstacles,state.frontier,self)
 	obstacles.append(POND)
-	obstacles.append_array(FENCES)
+	obstacles.append_array(_housing_rails("cow"))
 	for tree in GameState.FieldPlan.GREEN if state.frontier else TREES:
 		obstacles.append(Rect2(tree - Vector2(9,10),Vector2(18,16)))
 
@@ -748,7 +750,7 @@ func _load_game(path: String = "", from_night := false, previous := false, summe
 	snow_trail.clear()
 	var restored_position: Vector2 = result.get("position", START_POSITION)
 	var blocked := _is_blocked(restored_position)
-	player = START_POSITION if blocked else restored_position
+	player = _open_spot(START_POSITION) if blocked else restored_position
 	pet_at = player
 	walking = false
 	move_velocity = Vector2.ZERO
@@ -771,48 +773,76 @@ func _load_game(path: String = "", from_night := false, previous := false, summe
 const HomeWings=preload("res://scripts/home_wings.gd")
 
 # Keep the doorstep fixed. Walls grow outwards and towards the mountain.
+func _site(id:String)->Vector2:
+	return state.site_plan.at(state,id)
+
+func _by_bench()->bool:
+	return state.frontier and state.garden.bench_at(player-_site("bench")+state.garden.BENCH)
+
+func _by_jars()->bool:
+	return state.frontier and state.garden.jars_at(player-_site("jars")+state.garden.JARS)
+
+func _open_spot(p:Vector2)->Vector2:
+	if not _is_blocked(p):return p
+	for radius in range(8,161,8):
+		for dir in [Vector2.DOWN,Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2(1,1),Vector2(-1,1),Vector2(-1,-1),Vector2(1,-1)]:
+			var candidate:Vector2=p+dir*radius
+			if not _is_blocked(candidate) and Courtyard.BASE_YARD.has_point(p)==Courtyard.BASE_YARD.has_point(candidate):return candidate
+	return _ranch_marker(19)
+
+func _cow_offset()->Vector2:
+	return _ranch_entrance("cow")-COW
+
 func _home_body() -> Rect2:
 	var size: Vector2 = HomeWings.BODY[HomeWings.level(state)-1]
-	return Rect2(Vector2(SLEEP.x-size.x*0.5,HOUSE.end.y-size.y),size)
+	return Rect2(_ranch_marker(19)-Vector2(size.x*0.5,19+size.y),size)
 
 func _home_bounds() -> Rect2:
 	var size: Vector2 = HomeWings.ART[HomeWings.level(state)-1]
-	return Rect2(Vector2(SLEEP.x-size.x*0.5,HOUSE.end.y-size.y),size)
+	return Rect2(_ranch_marker(19)-Vector2(size.x*0.5,19+size.y),size)
 
 func _yard_coop(id:String)->bool:
 	return id=="coop" and state.buildings.in_yard(state)
 
 func _ranch_entrance(id:String)->Vector2:
-	return GameState.FarmBuildings.COURT if _yard_coop(id) else RANCH_ENTRANCES.get(id,START_POSITION)
+	return _site(id) if state.frontier and id in RANCH_ENTRANCES else RANCH_ENTRANCES.get(id,START_POSITION)
 
 func _ranch_marker(i:int)->Vector2:
 	if i in [12,15,32,33]:return _ranch_entrance("coop")
 	if state.frontier:
 		if i>=39:return field_view.at(self,i)
-		if i>=21 and i<=28 and i-21<state.fields.beds.size():return state.fields.beds[i-21]
+		if i>=0 and i<4:return _site("plot"+str(i))
+		if i>=21 and i<=28 and i-21<state.fields.beds.size():return _site("plot"+str(i-17))
+		if i in [8,9]:return _site("forest"+str(i-8))
+		if i==6:return _site("feed")
+		if i==10:return _site("compost")
+		if i==11:return BARN_STATION+_cow_offset()
+		if i==19:return _site("home")
+		if i in RANCH_TARGETS or i==7:return _ranch_entrance(_house_for_target(i))
 	return TARGET_POINTS[i]
 
 func _housing_body(id: String) -> Rect2:
-	if _yard_coop(id):return Rect2(GameState.FarmBuildings.COURT-Vector2(31,54),Vector2(62,30))
+	if _yard_coop(id):return Rect2(_ranch_entrance(id)-Vector2(31,54),Vector2(62,30))
 	var extended := state.housing_level(id)>1
 	if id == "cow":
-		return BARN if extended else Rect2(804,444,104,52)
-	var p: Vector2 = RANCH_ENTRANCES[id]
+		var body:=BARN if extended else Rect2(804,444,104,52)
+		return Rect2(body.position+_cow_offset(),body.size)
+	var p: Vector2 = _ranch_entrance(id)
 	var size := Vector2(138,60) if extended else Vector2(104,47)
 	return Rect2(p-Vector2(size.x*0.5,size.y+23),size)
 
 func _housing_yard(id: String) -> Rect2:
 	# Leave a 22 px lane between the front rail and the courtyard fence.
 	# The doorway, navigation pin and interaction point remain at COURT.
-	if _yard_coop(id):return Rect2(GameState.FarmBuildings.COURT-Vector2(40,23),Vector2(80,44))
-	if id == "cow": return Rect2(796,527,132,69)
-	var p: Vector2 = RANCH_ENTRANCES[id]
+	if _yard_coop(id):return Rect2(_ranch_entrance(id)-Vector2(40,23),Vector2(80,44))
+	if id == "cow": return Rect2(Vector2(796,527)+_cow_offset(),Vector2(132,69))
+	var p: Vector2 = _ranch_entrance(id)
 	return Rect2(p-Vector2(96,20),Vector2(192,91))
 
 func _housing_rails(id: String) -> Array[Rect2]:
 	if id == "cow":
 		var result: Array[Rect2] = []
-		result.assign(FENCES)
+		for rail in FENCES:result.append(Rect2(rail.position+_cow_offset(),rail.size))
 		return result
 	var r := _housing_yard(id)
 	var mid := r.get_center().x
@@ -834,10 +864,11 @@ func _is_blocked(at: Vector2) -> bool:
 	if state.frontier:
 		for p in state.fields.wild:
 			if feet.intersects(Rect2(p-Vector2(7,8),Vector2(14,10))):return true
-		for row in state.fields.trees:
-			if row.planted>0 and state.day>=row.planted+7 and feet.intersects(Rect2(row.at-Vector2(7,8),Vector2(14,10))):return true
+		for i in range(2,state.fields.trees.size()):
+			var row:Dictionary=state.fields.trees[i]
+			if row.planted>0 and state.day>=row.planted+7 and feet.intersects(Rect2(_site("tree"+str(i))-Vector2(7,8),Vector2(14,10))):return true
 	for obstacle in obstacles:
-		if obstacle in FENCES and not state.housing_built("cow"):continue
+		if not state.housing_built("cow") and obstacle in FENCES:continue
 		if feet.intersects(obstacle):
 			return true
 	for id in RANCH_ART:
@@ -988,7 +1019,7 @@ func _play_work_effect(target: int, tool: String, before: Dictionary = {}) -> vo
 	queue_redraw()
 
 func _interact() -> void:
-	if state.garden.jars_at(player):
+	if _by_jars():
 		heirloom_view.open_view(state,music_enabled and not unfocused)
 		return
 	var exit_id := _near_exit()
@@ -1124,7 +1155,7 @@ func _on_rise() -> void:
 
 func _home_changed(note: String) -> void:
 	if _is_blocked(player):
-		player = SLEEP
+		player = _ranch_marker(19)
 		pet_at = player
 		camera.position = player
 		camera.reset_smoothing()
@@ -1525,6 +1556,8 @@ func _make_hud() -> void:
 	pc_options.setup(self)
 	add_child(farm_camera)
 	farm_camera.setup(self)
+	add_child(site_editor)
+	site_editor.setup(self)
 
 func _open_hearts(index:int=-1)->void:
 	if hearts.visible or unfocused: return
@@ -1640,7 +1673,7 @@ func _returned_from_mine() -> void:
 			regions.message = "광산에서 돌아왔습니다."
 			return
 	if state.vitals.health == 0:
-		player = SLEEP
+		player = _ranch_marker(19)
 		camera.position = player.round()
 		_notify("체력이 다해 귀가했어요. 동쪽 솔내병원이나 집에서 회복하세요.")
 	else:
@@ -1720,7 +1753,7 @@ func _update_hud() -> void:
 		hud_tip.text="F1 진로   F4 살림  F9 시세  ] 개량"
 	if state.frontier and state.day>112 and state.life.active=="":
 		hud_tip.text="F1 주특기   F4 살림  F9 시세  ] 개량"
-	if state.frontier and state.minute_of_day%30<8 and state.life.active=="":hud_tip.text=". 꾸미기    [ 사진    / 기록    , 환경 설정"
+	if state.frontier and state.minute_of_day%30<8 and state.life.active=="":hud_tip.text=". 꾸미기    Ins 재배치    [ 사진    , 설정"
 	if state.day%5==0: hud_tip.text="오일장 · 마을 좌판 +20%    F9 시세·소문"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
@@ -1759,10 +1792,10 @@ func _update_hud() -> void:
 		hud_action.text += "  |  Space "+GameState.Housing.NAMES[_ready_member(target).x]+" 숙련 수확"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
-	if state.garden.jars_at(player):hud_action.text="E  장독대 살피기   ·   반짝이는 독은 다음 차례가 됐어요."
-	if state.garden.bench_at(player):hud_action.text="C 평상에서 10분 쉬기   ·   마침표(.) 마당 꾸미기"
+	if _by_jars():hud_action.text="E  장독대 살피기   ·   반짝이는 독은 다음 차례가 됐어요."
+	if _by_bench():hud_action.text="C 평상에서 10분 쉬기   ·   마침표(.) 마당 꾸미기"
 	if field_view.mode>=0:hud_action.text=field_view.hint(self)
-	var contextual := state.garden.jars_at(player) or state.garden.bench_at(player) or field_view.mode>=0 or target >= 0 or not _near_exit().is_empty()
+	var contextual := _by_jars() or _by_bench() or field_view.mode>=0 or target >= 0 or not _near_exit().is_empty()
 	hud_action.visible = contextual
 	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · F3 배치 · G 지도 · J 수첩"
 	if _measured_message!=hud_message.text:
@@ -1971,18 +2004,19 @@ func _draw() -> void:
 	_draw_forestry()
 	if state.mushroom_day>0:
 		var ready := state.day>=state.mushroom_day+3
-		MinhwaArt.sprite(self,"market_life",6 if ready else 5,Rect2(543,470,58,39),Color.WHITE,true)
-		if player.distance_to(Vector2(572,495))<60:
-			_station_label(Vector2(572,467),"J 공방 · 표고 수확" if ready else "표고 · %d일 뒤" % (state.mushroom_day+3-state.day),"#fff3b7")
+		var mushroom:=_site("shiitake") if state.frontier else Vector2(572,495)
+		MinhwaArt.sprite(self,"market_life",6 if ready else 5,Rect2(mushroom-Vector2(29,25),Vector2(58,39)),Color.WHITE,true)
+		if player.distance_to(mushroom)<60:
+			_station_label(mushroom-Vector2(0,28),"J 공방 · 표고 수확" if ready else "표고 · %d일 뒤" % (state.mushroom_day+3-state.day),"#fff3b7")
 	_draw_feed_mill()
 	_draw_compost_bin()
 	_draw_barn_station()
 	_draw_ranch()
 	for i in range(PLOTS.size()):
-		_draw_plot(PLOTS[i], i)
+		_draw_plot(_ranch_marker(i), i)
 	var extra:Array=state.fields.beds if state.frontier else WEST_PLOTS
 	for i in extra.size():
-		_draw_plot(extra[i], 4 + i)
+		_draw_plot(_ranch_marker(21+i), 4 + i)
 	for i in range(FORAGE_POINTS.size()):
 		_draw_forage(FORAGE_POINTS[i], i)
 	if state.squirrel.eligible(state):
@@ -1995,8 +2029,8 @@ func _draw() -> void:
 	# Feet and building foundations use the same depth ordering. The collision
 	# map remains unchanged; an actor south of a roof appears in front of it.
 	var entities: Array[Dictionary] = [
-		{"y":HOUSE.end.y,"position":HOUSE.position,"building":"home","player":false},
-		{"y":BARN.end.y,"position":BARN.position,"building":"barn","player":false},
+		{"y":_home_body().end.y,"position":_home_body().position,"building":"home","player":false},
+		{"y":_housing_body("cow").end.y,"position":_housing_body("cow").position,"building":"barn","player":false},
 		{"y":MINE_GATE.y,"position":MINE_GATE,"building":"mine","player":false},
 		{"y":SEEDS.y,"position":SEEDS,"building":"seeds","player":false},
 		{"y":SELL.y,"position":SELL,"building":"sales","player":false},
@@ -2005,7 +2039,7 @@ func _draw() -> void:
 		entities=entities.filter(func(e):return e.building not in ["seeds","sales"])
 		field_view.queue(self,entities)
 	if visible_world.intersects(Courtyard.bounds(state.frontier).grow(160)):
-		Courtyard.queue_entities(entities,state.frontier)
+		Courtyard.queue_entities(entities,state.frontier,self)
 		FamilyYard.queue(self,entities)
 	for tree in GameState.FieldPlan.GREEN if state.frontier else TREES:
 		entities.append({"y": tree.y, "position": tree, "player": false})
@@ -2213,12 +2247,14 @@ func _draw_land() -> void:
 	# Wide shared gates link each building to the central ranch road.
 	for id in RANCH_ART:
 		if _yard_coop(id):continue
-		var p: Vector2 = RANCH_ENTRANCES[id]
-		if p.y < 400.0: _path(Rect2(p.x-19,p.y+66,38,382-p.y-66),1.0)
-		else: _path(Rect2(p.x-19,418,38,p.y-83-418+13),1.0)
+		var p: Vector2 = _ranch_entrance(id)
+		if p.y+66<382:_path(Rect2(p.x-19,p.y+66,38,382-p.y-66),1.0)
+		elif p.y>488:_path(Rect2(p.x-19,418,38,p.y-488),1.0)
 	# Compact dirt lanes connect the barn, feed mill, compost bin and forest.
-	_path(Rect2(757,500,105,20),1.0)
-	_path(Rect2(850,506,21,38),1.0)
+	var mill:=_ranch_marker(6)
+	var post:=_ranch_marker(11)
+	_path(Rect2(minf(mill.x,post.x),mill.y,absf(mill.x-post.x)+6,20),1.0)
+	_path(Rect2(post.x-6,minf(post.y,mill.y)+6,21,absf(post.y-mill.y)+26),1.0)
 	_path(Rect2(321,419,26,59),1.0)
 	_path(Rect2(347,454,191,31),1.0)
 	# West field connects to the road by a small gravel track.
@@ -2426,7 +2462,7 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 	if not state.animal_owned(target):
 		# Muted preview plus lock icon: no animal is active until the pen is built.
 		if not painted: draw_rect(Rect2(p - Vector2(24, 41), Vector2(48, 44)), Color(0.57, 0.66, 0.47, 0.5))
-		if player.distance_to(TARGET_POINTS[target]) > 106.0: return
+		if player.distance_to(_ranch_marker(target)) > 106.0: return
 		_at(p, -7, 9, 14, 11, "#4d674e")
 		_at(p, -5, 5, 10, 5, "#4d674e")
 		_at(p, -3, 6, 6, 4, "#9cb480")
@@ -2434,7 +2470,7 @@ func _draw_ranch_animal(target: int, p: Vector2) -> void:
 		return
 	var info: Dictionary = GameState.LIVESTOCK[target]
 	var animal_status := state.animal_state(target)
-	if animal_status != 2 and player.distance_to(TARGET_POINTS[target]) > 105.0: return
+	if animal_status != 2 and player.distance_to(_ranch_marker(target)) > 105.0: return
 	match animal_status:
 		0:
 			_at(p, -4, 10, 9, 7, "#e2c77a")
@@ -2591,7 +2627,7 @@ func _draw_ranch_labels() -> void:
 func _draw_pasture() -> void:
 	var yard := _housing_yard("cow")
 	if not state.housing_built("cow"):
-		_draw_ranch_site(_housing_body("cow").merge(yard),COW)
+		_draw_ranch_site(_housing_body("cow").merge(yard),_ranch_entrance("cow"))
 		return
 	draw_rect(yard,Color("#997a53"))
 	_surface(1,yard.grow(-1),Color("#ead5b7"),78)
@@ -2611,15 +2647,15 @@ func _draw_pasture() -> void:
 		for j in range(28):
 			var straw := Vector2(edge+(j*7)%11-5,top+5+(j*13)%57)
 			_at(straw,0,0,3,2,"#f0ce7f" if j%3 else "#987342")
-	for rail in FENCES:
+	for rail in _housing_rails("cow"):
 		if rail.position.y < yard.end.y-5: Courtyard.fence(self,rail,state.season_name()=="Winter")
 
 func _draw_barn() -> void:
 	if not state.housing_built("cow"):return
-	var p := BARN.position
+	var p := BARN.position+_cow_offset()
 	var level := state.housing_level("cow")
 	var size := Vector2(179,106) if level>1 else Vector2(124,86)
-	var bounds := Rect2(Vector2(BARN.get_center().x-size.x*0.5,BARN.end.y-size.y),size)
+	var bounds := Rect2(Vector2(BARN.get_center().x-size.x*0.5,BARN.end.y-size.y)+_cow_offset(),size)
 	_shadow(p+Vector2(66,68),size.x*0.9,15)
 	if MinhwaArt.ranch_sprite(self,"cow",level,bounds) or _object(1,bounds):
 		if state.barn_upgraded:
@@ -2651,7 +2687,7 @@ func _draw_barn() -> void:
 	_at(p, 8, 64, 116, 4, "#9d7652")
 
 func _draw_feed_mill() -> void:
-	var p := FEED
+	var p := _ranch_marker(6)
 	_shadow(p+Vector2(0,4),36,8)
 	if _object(10,Rect2(p-Vector2(19,38),Vector2(38,43))):
 		return
@@ -2689,7 +2725,7 @@ func _draw_cow(p: Vector2) -> void:
 		_at(p, 22, -18, 2, 2, "#443e37")
 		_at(p, -19, -20, 3, 10, "#696050")
 		_at(p, -20, -14, 4, 4, "#5a5143")
-	if state.cow_state!=2 and player.distance_to(COW)>108.0: return
+	if state.cow_state!=2 and player.distance_to(_ranch_entrance("cow"))>108.0: return
 	if painted: p.y -= 12
 	match state.cow_state:
 		0:
@@ -2706,7 +2742,7 @@ func _draw_cow(p: Vector2) -> void:
 func _draw_forestry() -> void:
 	_ground_wash(Vector2(469,466),Vector2(82,40),4,_ground_tint(),0.67)
 	for i in range(FOREST_PLOTS.size()):
-		var p: Vector2 = FOREST_PLOTS[i]
+		var p: Vector2 = _ranch_marker(8+i)
 		_at(p, -23, -18, 46, 36, "#697a4c")
 		_at(p, -20, -15, 40, 30, "#a07850")
 		_at(p,-18,-13,36,26,"#b48e5b")
@@ -2732,7 +2768,7 @@ func _draw_forestry() -> void:
 				_at(p, 12, -17, 4, 3, "#edcc80")
 
 func _draw_compost_bin() -> void:
-	var p := COMPOST
+	var p := _ranch_marker(10)
 	_shadow(p+Vector2(0,7),54,15,0.31)
 	if not state.compost_built:
 		# Only a ribboned marker, loose leaves, timber and a borrowed spade.
@@ -2801,7 +2837,7 @@ func _draw_compost_bin() -> void:
 func _draw_barn_station() -> void:
 	if not state.housing_built("cow"):return
 	# A low upgrade marker leaves the through-lane in front of the barn open.
-	var p := BARN_STATION
+	var p := _ranch_marker(11)
 	_shadow(p+Vector2(0,4),22,6)
 	_at(p,-10,-5,20,11,"#70533d")
 	_at(p,-9,-5,18,9,"#be935f")
@@ -2855,17 +2891,19 @@ func _draw_station_labels() -> void:
 	_station_label(Vector2(482, 213), "텃밭", "#c9ea9d",102.0)
 	_station_label(Vector2(632 if state.frontier else 610, 324), "광산 ↑", "#a1e9ee",115.0)
 	_station_label(MINE_GATE + Vector2(0, 11), "광산", "#9ceadf",136.0)
-	if _target()==19: _station_label(SLEEP + Vector2(52,-5), HomeWings.NAMES[HomeWings.level(state)-1], "#ffe29a")
-	if state.frontier:_station_label(Vector2(230,255),"우물","#b3edff",95.0)
+	if _target()==19 and not (farm_camera.active or site_editor.active):
+		var title:String=state.interior.FINISH[state.interior.finish] if state.frontier and state.interior.finish>0 else HomeWings.NAMES[HomeWings.level(state)-1]
+		_station_label(_ranch_marker(19)+Vector2(52,-5),title,"#ffe29a")
+	if state.frontier:_station_label(_site("well")+Vector2(0,8),"우물","#b3edff",95.0)
 	else:
 		_station_label(SEEDS + Vector2(0, 12), "씨앗 상점", "#c9ea9d")
 		_station_label(SELL + Vector2(0, 12), "판매소", "#ffcd8f")
-	_station_label(FEED + Vector2(0, 12), "사료 작업대")
+	_station_label(_ranch_marker(6) + Vector2(0, 12), "사료 작업대")
 	if _target()==11:
-		_station_label(BARN_STATION + Vector2(0,-65), "축사 강화" if not state.barn_upgraded else "강화 축사", "#fff1c0",0.0)
-	_station_label(COMPOST + Vector2(0, -38), "퇴비통" if state.compost_built else "퇴비통 설치")
+		_station_label(_ranch_marker(11) + Vector2(0,-65), "축사 강화" if not state.barn_upgraded else "강화 축사", "#fff1c0",0.0)
+	_station_label(_ranch_marker(10) + Vector2(0, -38), "퇴비통" if state.compost_built else "퇴비통 설치")
 	for i in range(FOREST_PLOTS.size()):
-		var p: Vector2 = FOREST_PLOTS[i]
+		var p: Vector2 = _ranch_marker(8+i)
 		_station_label(p + Vector2(0, 12), "나무 %d" % (i + 1), "#c9ea9d",84.0)
 
 func _draw_snow_lantern()->void:
@@ -2883,9 +2921,12 @@ func _draw_snow_lantern()->void:
 	_at(p,-1,10,2,6,"#e86949")
 
 func _draw_cottage() -> void:
-	var p := HOUSE.position
+	var p := HOUSE.position+_ranch_marker(19)-SLEEP
 	var bounds := _home_bounds()
-	_shadow(Vector2(SLEEP.x,bounds.end.y),bounds.size.x*0.94,16)
+	_shadow(Vector2(_ranch_marker(19).x,bounds.end.y),bounds.size.x*0.94,16)
+	if state.frontier and state.interior.finish>0:
+		preload("res://scripts/villa.gd").paint(self,bounds,state.interior.finish)
+		return
 	if HomeWings.level(state)>3:
 		HomeWings.facade(self,HomeWings.level(state),bounds,ambience_phase)
 		return

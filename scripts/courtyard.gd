@@ -20,6 +20,11 @@ const FIXTURES := [
 	Rect2(197,305,55,13), Rect2(208,167,20,13), Rect2(527,171,18,14)
 ]
 # Props and their solid footprints are kept away from planting lanes.
+const LOT_IDS:=["well","porch","log","shed"]
+
+static func fixture(c,i:int)->Vector2:
+	return c._site(LOT_IDS[i])-Vector2(0,4 if i==0 else 0)
+
 const HOME_OBJECTS := [
 	[5,230,243,58,55], [4,510,136,52,40], [6,-82,167,67,44],
 	[14,531,201,74,46]
@@ -56,9 +61,15 @@ static func rails(yard: Rect2) -> Array[Rect2]:
 		Rect2(GATE.x+GATE_HALF,bottom-10,right-GATE.x-GATE_HALF,10)
 	]
 
-static func add_solids(obstacles: Array[Rect2], frontier:=false) -> void:
+static func add_solids(obstacles: Array[Rect2], frontier:=false,world=null) -> void:
 	obstacles.append_array(rails(bounds(frontier)))
-	if frontier:
+	if frontier and world!=null:
+		for i in HOME_FIXTURES.size():
+			var r:Rect2=HOME_FIXTURES[i]
+			r.position+=fixture(world,i)-Vector2(HOME_OBJECTS[i][1],HOME_OBJECTS[i][2])
+			obstacles.append(r)
+		for i in 2:obstacles.append(Rect2(world._site("tree"+str(i))-Vector2(10,13),Vector2(20,13)))
+	elif frontier:
 		obstacles.append_array(HOME_FIXTURES)
 		for tree in ORCHARD: obstacles.append(Rect2(tree-Vector2(10,13),Vector2(20,13)))
 	else:
@@ -132,23 +143,24 @@ static func _farm_ground(c, winter:bool) -> void:
 	var soil := Color("#bec7ce") if winter else Color("#ffefd4")
 	var opacity := 0.57 if winter else 0.98
 	# The porch, pump and vegetable beds share an open, well-trodden court.
-	for center in [Vector2(355,148),Vector2(310,234),Vector2(447,217),Vector2(383,288)]:
+	var home:Vector2=c._site("home")
+	for center in [home-Vector2(17,17),home+Vector2(-62,69),c._site("plot0")-Vector2(11,30),Vector2(383,288)]:
 		c._ground_wash(center,Vector2(157,103),1,soil,opacity)
 	c._ground_wash(Vector2(364,227),Vector2(148,115),5,soil,opacity)
-	c._ground_wash(Vector2(492,272),Vector2(111,86),4,soil,opacity)
-	c._ground_wash(Vector2(523,151),Vector2(77,68),1,soil,opacity)
-	c._ground_wash(Vector2(229,242),Vector2(89,58),5,soil,opacity)
-	c._ground_wash(Vector2(-92,20),Vector2(77,65),4,soil,opacity)
+	c._ground_wash(c._site("plot3")-Vector2(14,23),Vector2(111,86),4,soil,opacity)
+	c._ground_wash(c._site("porch")+Vector2(13,15),Vector2(77,68),1,soil,opacity)
+	c._ground_wash(c._site("well")-Vector2(1,5),Vector2(89,58),5,soil,opacity)
+	c._ground_wash(c._site("compost")-Vector2(0,5),Vector2(77,65),4,soil,opacity)
 	if c._yard_coop("coop"):
-		c._ground_wash(Vector2(-85,270),Vector2(78,81),1,soil,opacity)
+		c._ground_wash(c._site("coop")-Vector2(0,16),Vector2(78,81),1,soil,opacity)
 	# The long path skirts the southern edge of the open planting area.
-	_trail(c,PackedVector2Array([Vector2(363,302),Vector2(273,316),Vector2(155,337),Vector2(61,339),Vector2(-28,330),Vector2(-85,324),Vector2(-85,301)]),winter)
-	_trail(c,PackedVector2Array([Vector2(-40,330),Vector2(-19,281),Vector2(-26,215),Vector2(-52,156),Vector2(-46,105),Vector2(-83,62),Vector2(-92,29)]),winter)
-	_trail(c,PackedVector2Array([Vector2(372,170),Vector2(372,371)]),winter)
-	_trail(c,PackedVector2Array([Vector2(294,256),Vector2(236,267),Vector2(190,243),Vector2(182,204),Vector2(202,162)]),winter)
+	_trail(c,PackedVector2Array([Vector2(363,302),Vector2(273,316),Vector2(155,337),Vector2(61,339),Vector2(-28,330),Vector2(-85,324),c._site("coop")+Vector2(0,15) if c._yard_coop("coop") else Vector2(-85,301)]),winter)
+	_trail(c,PackedVector2Array([Vector2(-40,330),Vector2(-19,281),Vector2(-26,215),Vector2(-52,156),Vector2(-46,105),c._site("compost")+Vector2(9,37),c._site("compost")+Vector2(0,4)]),winter)
+	_trail(c,PackedVector2Array([home+Vector2(0,5),Vector2(372,371)]),winter)
+	_trail(c,PackedVector2Array([Vector2(294,256),c._site("well")+Vector2(6,20),c._site("tree0")+Vector2(24,16)]),winter)
 	if not winter:
-		for tree in ORCHARD:
-			c._ground_wash(tree,Vector2(75,45),7,Color("#c9ddba"),0.84)
+		for i in 2:
+			c._ground_wash(c._site("tree"+str(i)),Vector2(75,45),7,Color("#c9ddba"),0.84)
 	# Small clusters of hollyhocks and daisies beside posts, away from crops.
 	for p in [Vector2(-143,78),Vector2(-128,82),Vector2(-152,337),Vector2(129,154),Vector2(425,-41),Vector2(579,179),Vector2(568,321),Vector2(281,353)]:
 		_green(c,int(p.x),int(p.y),29,winter)
@@ -180,7 +192,7 @@ static func ground(c) -> void:
 	var tint := Color("#d3e3f0") if winter else Color.WHITE
 	if c.state.frontier:GardenArt.ground(c)
 	for i in 3:
-		if c.state.frontier and c.state.garden.visible_level(0)>0:break
+		if c.state.frontier and (c.state.garden.visible_level(0)>0 or c.state.site_plan.placed.has("home")):break
 		var slab := Rect2(GATE.x-19,161+gap*i,38,gap-7)
 		Art.sprite(c,"courtyard",15,slab,tint,false,i==1)
 	for i in 3:
@@ -188,14 +200,14 @@ static func ground(c) -> void:
 	if c.state.snowman_stage>0:
 		Art.sprite(c,"snow_friends",7+c.state.snowman_stage,Rect2(387,219,43,55))
 
-static func queue_entities(items:Array[Dictionary],sparse:=false) -> void:
+static func queue_entities(items:Array[Dictionary],sparse:=false,world=null) -> void:
 	var objects := HOME_OBJECTS if sparse else OBJECTS
 	for i in range(objects.size()):
-		items.append({"y":objects[i][2],"yard":i,"player":false})
+		items.append({"y":fixture(world,i).y if sparse and world!=null else objects[i][2],"yard":i,"player":false})
 	if not sparse:
 		for i in range(TREES.size()):
 			items.append({"y":TREES[i].y,"grove":i,"player":false})
-	if sparse:items.append({"y":GardenArt.Garden.BENCH.y,"yard":-2,"player":false})
+	if sparse:items.append({"y":world._site("bench").y if world!=null else GardenArt.Garden.BENCH.y,"yard":-2,"player":false})
 	items.append({"y":gate(sparse).y,"yard":-1,"player":false})
 
 static func prop(c, item:Dictionary) -> void:
@@ -232,11 +244,11 @@ static func prop(c, item:Dictionary) -> void:
 		return
 	var data: Array = HOME_OBJECTS[i] if c.state.frontier else OBJECTS[i]
 	var sprite: int = data[0]
-	var p := Vector2(data[1],data[2])
+	var p := fixture(c,i) if c.state.frontier else Vector2(data[1],data[2])
 	if c.state.frontier and sprite==4 and Upgrades.store(c,p,winter):return
-	if sprite==14 and c.state.home_level==3: return
+	if sprite==14 and c.state.home_level==3 and not c.state.site_plan.placed.has("shed"): return
 	if sprite==14 and season=="Autumn": sprite=7
-	if sprite==14 and (winter or c.state.weather_name()=="Rain"): return
+	if sprite==14 and (winter or c.state.weather_name()=="Rain") and not c.state.site_plan.placed.has("shed"): return
 	if sprite==9: sprite+=idx
 	c._shadow(p,data[3]*0.8,11)
 	var tint := Color("#e2eefa") if winter else Color.WHITE
@@ -244,4 +256,4 @@ static func prop(c, item:Dictionary) -> void:
 	_pic(c,sprite,p,data[3],data[4],tint)
 	if sprite==5:
 		if c.state.frontier:Upgrades.tank(c,p,winter)
-		_green(c,200,249,34,winter)
+		_green(c,int(p.x)-30,int(p.y)+6,34,winter)

@@ -1,6 +1,7 @@
 extends Control
 ## A guided walk around a single floor. Selection changes are cosmetic;
 ## a second explicit action settles a meal, bath or tea service.
+signal returned
 const Art=preload("res://scripts/minhwa_art.gd")
 const Actor=preload("res://scripts/rural_actor.gd")
 const Wings=preload("res://scripts/home_wings.gd")
@@ -12,14 +13,8 @@ const RECOVER:=[Vector3i.ZERO,Vector3i(32,8,6),Vector3i.ZERO,Vector3i(55,10,8),V
 const GOLD:=Color("#ffda86")
 const PALE:=Color("#fff5d9")
 const INK:=Color("#153934")
-const SCENES:=[
-	[["interiors",0,8,10,52,65],["porch_objects",3,127,35,41,43]],
-	[["interiors",3,14,6,69,52],["interiors",1,126,28,43,48]],
-	[["interiors",13,125,12,46,56],["homesteads",3,13,48,61,30]],
-	[["interiors",6,5,10,66,61],["interiors",5,123,25,48,51]],
-	[["interiors",13,6,9,58,58],["interiors",0,122,21,47,48]],
-	[["porch_objects",1,117,28,52,45],["porch_objects",3,8,17,50,48]]
-]
+const InteriorView=preload("res://scripts/interior_view.gd")
+var editor:=InteriorView.new()
 var farm
 var choice:=0
 var pending:=false
@@ -36,6 +31,8 @@ func _ready()->void:
 	size=Vector2(640,360)
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter=Control.MOUSE_FILTER_STOP
+	add_child(editor)
+	editor.returned.connect(_select)
 	hide()
 
 func _room(i:int)->Rect2:
@@ -46,6 +43,8 @@ func _feet(i:int)->Vector2:
 
 func visit(f)->void:
 	farm=f
+	editor.close()
+	farm.interior.enter(farm)
 	choice=Wings.level(f)-1
 	feet=_feet(0)+Vector2(0,14)
 	facing=Vector2.DOWN
@@ -54,6 +53,7 @@ func visit(f)->void:
 	show()
 
 func leave()->void:
+	editor.close()
 	pending=false
 	farm=null
 	hide()
@@ -83,10 +83,31 @@ func _reason()->String:
 	if v.stamina==v.max_stamina and v.health==v.max_health and v.mana==v.max_mana:return "지금은 든든해요. 일하고 돌아와서 쉬어요."
 	return ""
 
+# One service per day, with a small non-stacking bonus from its setting.
+func _service()->String:
+	var m=farm.interior
+	if choice==3 and m.has_in(3,"island"):return "대면 주방에서 감자 솥밥"
+	if choice==4:
+		if m.has_in(4,"sauna") and m.has_in(4,"bath"):return "편백욕과 사우나"
+		if m.has_in(4,"bath"):return "편백 반신욕"
+		if m.has_in(4,"sauna"):return "사우나"
+	if choice==5 and m.has_in(5,"fireplace"):return "벽난로 곁에서 차 한잔"
+	return ACTIONS[choice]
+
+func _benefit()->Vector3i:
+	var amount:Vector3i=RECOVER[choice]
+	var m=farm.interior
+	if choice==3 and m.has_in(3,"island"):amount.x+=5
+	if choice==4:
+		if m.has_in(4,"bath"):amount.y+=4
+		if m.has_in(4,"sauna"):amount.x+=6
+	if choice==5 and m.has_in(5,"fireplace"):amount.z+=8 if farm._season_index()==3 else 4
+	return amount
+
 func _description()->String:
 	var why:=_reason()
 	if why!="":return why
-	var amount:Vector3i=RECOVER[choice]
+	var amount:=_benefit()
 	var cost:="하루 한 번"
 	if choice==1:cost="달걀 1개와 %s 1개"%farm.CROPS[vegetable].label
 	elif choice==3:cost="감자 1개"
@@ -111,16 +132,25 @@ func _use()->void:
 		message=Meal.eat(farm,vegetable)
 		return
 	if choice==3 and not farm.remove_item("potato",1):return
-	var gain:Vector3i=RECOVER[choice]
+	var gain:=_benefit()
 	farm.vitals.recover(gain.x,gain.y,gain.z)
 	farm.improvements.room_day=farm.day
 	message=["김이 모락모락 나는 감자 솥밥을 먹었어요.","구들장에 등을 대니 뻐근하던 몸이 부드럽게 풀려요.","산바람을 맞으며 따뜻한 차를 마셨어요."][choice-3]
+	if choice==4 and _service()!=ACTIONS[4]:message="따뜻한 물과 나무 향에 하루의 피로가 풀려요." if farm.interior.has_in(4,"bath") else "사우나에서 몸을 데우니 어깨가 가뿐해졌어요."
+	if choice==5 and farm.interior.has_in(5,"fireplace"):message="장작 타는 소리를 들으며 다 같이 차를 마셨어요."
 
 func handle(key:int)->void:
+	if editor.visible:
+		editor.handle(key)
+		return
 	match key:
+		KEY_I:
+			if not pending:editor.open_interior(farm,choice)
 		KEY_ESCAPE,KEY_R:
 			if pending:pending=false
-			else:leave()
+			else:
+				leave()
+				returned.emit()
 		KEY_ENTER,KEY_KP_ENTER,KEY_E:_use()
 		_:
 			if pending:return
@@ -138,16 +168,17 @@ func handle(key:int)->void:
 	queue_redraw()
 
 func _gui_input(event:InputEvent)->void:
-	if not visible or not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_LEFT:return
+	if editor.visible or not visible or not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_LEFT:return
 	accept_event()
-	if Rect2(488,264,130,50).has_point(event.position):handle(KEY_ENTER)
+	if Rect2(488,316,130,37).has_point(event.position):handle(KEY_I)
+	elif Rect2(488,264,130,50).has_point(event.position):handle(KEY_ENTER)
 	elif Rect2(493,4,134,38).has_point(event.position):handle(KEY_ESCAPE)
 	elif not pending:
 		for i in Wings.level(farm):
 			if _room(i).has_point(event.position):_select(i)
 
 func _process(delta:float)->void:
-	if not visible or farm==null:return
+	if not visible or farm==null or editor.visible:return
 	clock+=delta
 	var dest:=_feet(choice)
 	# Cross the completed front hall before turning toward the kitchen wing.
@@ -172,38 +203,7 @@ func _floor(i:int)->void:
 	var p:=r.position
 	var x:=p.x
 	var y:=p.y
-	_rect(x,y,182,104,"#5d382a")
-	var dark:=i in [1,3]
-	for row in 8:
-		var tone:String=["#cc8f57","#d9a062","#d59c60"][(i+row)%3]
-		if dark:tone=["#b8794a","#c48453","#be7946"][row%3]
-		_rect(x+5,y+30+9*row,172,8,tone)
-		for col in 2:_rect(x+24+col*74+(row%3)*12,y+30+9*row,1,8,"#9f6742")
-	_rect(x+5,y+4,172,30,"#ffe6af")
-	for c in 3:
-		var wx:=x+9+56*c
-		_rect(wx,y+5,51,26,"#6b4027")
-		if i==5:
-			Art.sprite(self,"courtyard",9+farm._season_index(),Rect2(wx+1,y+5,49,25),Color.WHITE,false)
-		else:
-			_rect(wx+2,y+7,47,22,"#ffe7a5" if farm.minute_of_day<1050 else "#ffb854")
-			for j in 7:_rect(wx+7+6*j,y+7,1,22,"#be8d5c")
-			for j in 2:_rect(wx+2,y+14+7*j,47,1,"#ba8a5b")
-	_rect(x+4,y+34,174,4,"#865132")
-	for j in 2:
-		_rect(x+1+175*j,y,5,102,"#603723")
-		_rect(x+2+175*j,y+2,2,96,"#b77c44")
-	if i in [0,4]:
-		_rect(x+65,y+48,62,33,"#774833")
-		_rect(x+65,y+46,62,32,"#c15b43" if i==0 else "#60867e")
-		draw_rect(Rect2(x+68,y+49,56,26),Color("#f9e8b0"),false,1.0)
-		_rect(x+72,y+52,46,6,"#ffecc3")
-	for row in SCENES[i]:
-		Art.sprite(self,row[0],row[1],Rect2(p+Vector2(row[2],row[3]),Vector2(row[4],row[5])))
-	if i==3:
-		for j in 3:
-			var a:=fposmod(clock*0.63+float(j)/3,1)
-			draw_circle(p+Vector2(39+3*sin(clock*4+j),27-a*22),3+a*3,Color(1,1,1,0.6*(1-a)))
+	InteriorView.paint(self,farm,i,r,farm.interior.finish)
 	var active:=i==choice
 	if active:draw_rect(r.grow(-2),GOLD,false,3)
 	_rect(x+6,y+80,110,20,"#ffdf95" if active else "#41291ee3")
@@ -229,11 +229,14 @@ func _draw()->void:
 	_line(32,26,246,"우리 집   /   "+Wings.NAMES[tier-1],17,PALE)
 	_line(289,25,208,"제 %d년   ·   방과 마루 %d칸"%[1+(farm.day-1)/112,tier],12,GOLD)
 	_line(507,25,116,"Esc  돌아가기",12,PALE)
-	_line(32,288,429,"%s   /   %s"%[ROOMS[choice],ACTIONS[choice]],16,GOLD)
+	_line(32,288,429,"%s   /   %s"%[ROOMS[choice],_service()],16,GOLD)
 	_line(32,311,448,message if message!="" else _description(),13,PALE)
 	_rect(490,277,120,34,"#ffda86" if pending else "#356b54")
 	_line(503,299,97,"Enter  확인" if pending else ("E  이용하기" if _reason().is_empty() else "현재 상태"),13,INK if pending else PALE)
 	var hint:="숫자나 방향키로 이동   ·   E 이용"
 	if choice==1:hint+="   ·   Q 채소 바꾸기"
 	elif tier>=4:hint+="   ·   솥밥과 찜질, 차는 하루에 하나만 골라요."
-	_line(32,342,572,"Enter로 결정하고 Esc로 취소합니다." if pending else hint,12,Color("#bfddc5"))
+	_line(32,342,450,"Enter로 결정하고 Esc로 취소합니다." if pending else hint,12,Color("#bfddc5"))
+	if not pending:
+		_rect(490,317,120,33,"#ffda86")
+		_line(504,339,96,"I   집 꾸미기",13,INK)

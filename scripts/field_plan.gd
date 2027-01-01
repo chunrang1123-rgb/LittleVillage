@@ -78,37 +78,93 @@ func allowed(p:Vector2,old:=false)->bool:
 func snap(p:Vector2)->Vector2:
 	return ((p-Vector2(75,450))/48.0).round()*48.0+Vector2(75,450)
 
-func error(p:Vector2,kind:int)->String:
+# The saved field layer stores legal farming grid points. The site plan
+# stores absolute display positions. If a player reuses an old, vacated
+# grid point, reassign just that latent slot, never the crop or fruit data.
+# Plan the entire change before spending a single seedling or stamina point.
+func _spare_point(farm,p:Vector2,changes:Dictionary,current:Vector2)->Vector2:
+	for area in PASTURES:
+		var first:=snap(area.position)
+		for y in range(int(first.y),int(area.end.y),48):
+			for x in range(int(first.x),int(area.end.x),48):
+				var q:=Vector2(x,y)
+				if q==current or q.distance_to(p)<52 or not area.has_point(q) or not allowed(q) or occupied(q,52):continue
+				if farm.site_plan.blocked_for_field(farm,q):continue
+				var free:=true
+				for taken in changes.values():
+					if q.distance_to(taken)<52:
+						free=false
+						break
+				if free:return q
+	return Vector2.INF
+
+func _slots(farm,p:Vector2,kind:int,changes:Dictionary,skip:=-1)->bool:
+	var gap:=44 if kind==0 else 52
+	if not occupied(p,gap):return true
+	if farm==null or farm.site_plan.placed.is_empty():return false
+	for v in wild:
+		if p.distance_to(v)<maxi(45,gap):return false
+	for i in beds.size()+trees.size():
+		if i==skip:continue
+		var bed:=i<beds.size()
+		var index:=i if bed else i-beds.size()
+		var slot:Vector2=beds[index] if bed else trees[index].at
+		if p.distance_to(slot)>=(gap if bed else 52):continue
+		var id:="plot"+str(index+4) if bed else "tree"+str(index)
+		if (not bed and index<2) or not farm.site_plan.placed.has(id):return false
+		var other:=_spare_point(farm,p,changes,farm.site_plan.at(farm,id))
+		if not other.is_finite():return false
+		changes[i]=other
+	return true
+
+func _apply_slots(changes:Dictionary)->void:
+	for i in changes:
+		if i<beds.size():beds[i]=changes[i]
+		else:trees[i-beds.size()].at=changes[i]
+
+func error(p:Vector2,kind:int,farm=null,changes:Dictionary={})->String:
 	if not expanded:return "첫 수확을 마치고 농지를 넓힐 수 있어요."
 	if kind in [1,2,3] and safe(p):return "마당 안 과수는 안전해요. 새 묘목은 울타리 밖에 심으세요."
 	if kind<0 or kind>3 or not allowed(p) or snap(p)!=p:return "길과 시설을 피해 빈 풀밭을 골라 주세요."
 	if kind==0 and beds.size()>=8:return "개간 한도 8칸 · 빈 밭은 옮길 수 있어요."
 	if kind>0 and trees.size()>=10:return "과수 묘목은 여덟 그루까지 심을 수 있어요."
-	if occupied(p,44 if kind==0 else 52):return "다른 밭이나 나무와 간격을 두세요."
+	if farm!=null and farm.site_plan.blocked_for_field(farm,p,"",kind):return "시설 자리와 겹쳐요. 빈 풀밭을 골라 주세요."
+	if not _slots(farm,p,kind,changes):return "다른 밭이나 나무와 간격을 두세요."
 	return ""
 
 func plant(farm,p:Vector2,kind:int)->String:
-	var reason:=error(p,kind)
+	var changes:={}
+	var reason:=error(p,kind,farm,changes)
 	if reason!="":return reason
 	var cost:=maxi(1,6-int(farm.tool_grade))
 	if not farm.vitals.can_spend(cost):return "기력이 부족해요. C로 잠시 쉬세요."
+	if kind!=0 and not farm.remove_item("fruit_sapling",1):return "과수 묘목이 필요해요. 마을 마트에서 사세요."
+	_apply_slots(changes)
 	if kind==0:
 		var plot:=4+beds.size()
 		beds.append(p)
 		farm.tilled[plot]=true
 	else:
-		if not farm.remove_item("fruit_sapling",1):return "과수 묘목이 필요해요. 마을 마트에서 사세요."
 		trees.append({"at":p,"fruit":kind-1,"planted":farm.day,"last":0})
 	farm.vitals.spend(cost)
 	farm.life.record("farm")
 	farm.train_class("farm")
 	return "밭 한 칸을 갈았어요. E 또는 씨앗 도구로 심어요." if kind==0 else "%s나무를 심었어요. 7일 뒤부터 %s에 열매가 열려요."%[NAMES[kind-1],"여름" if kind==2 else "가을"]
 
+func empty_for_move(farm,index:int,p:Vector2,changes:Dictionary={})->bool:
+	if index<0 or index>=beds.size() or not allowed(p) or snap(p)!=p:return false
+	var id:="plot"+str(index+4)
+	if p==farm.site_plan.at(farm,id) or farm.site_plan.blocked_for_field(farm,p,id,0):return false
+	return _slots(farm,p,0,changes,index)
+
 func move_bed(farm,index:int,p:Vector2)->String:
 	if index<0 or index>=beds.size() or farm.crop_states[4+index]!=farm.CropState.EMPTY:return "작물을 먼저 수확하세요."
-	if not allowed(p) or snap(p)!=p or occupied(p,44):return "빈 풀밭을 골라 주세요."
+	var changes:={}
+	if not empty_for_move(farm,index,p,changes):return "빈 풀밭을 골라 주세요."
 	if not farm.vitals.can_spend(3):return "기력이 부족해요."
 	farm.vitals.spend(3)
+	_apply_slots(changes)
+	farm.site_plan.clear("plot"+str(index+4))
 	beds[index]=p
 	return "빈 밭 한 칸을 옮겼어요."
 
@@ -123,7 +179,7 @@ func ready(farm,row:Dictionary)->bool:
 func fruit_hint(farm,i:int)->String:
 	var row:Dictionary=trees[i]
 	var label:String=NAMES[row.fruit]
-	var location:="안전한 마당" if safe(row.at) else "울타리 밖"
+	var location:="안전한 마당" if safe(farm.site_plan.at(farm,"tree"+str(i))) else "울타리 밖"
 	if ready(farm,row):return "E  %s 따기 · %s"%[label,location]
 	if row.planted>0 and row.planted+7>farm.day:return "%s · %s 묘목 · 성장까지 %d일"%[location,label,row.planted+7-farm.day]
 	if farm._season_index()!=SEASONS[row.fruit]:return "%s · %s나무 · %s에 열매가 열려요."%[location,label,"여름" if row.fruit==1 else "가을"]

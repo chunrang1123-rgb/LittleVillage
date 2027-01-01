@@ -56,7 +56,7 @@ func _tab(index:int)->void:
 func bookmark()->void:
 	var f=host.state
 	var well:bool=f.frontier and f.fields.water==0
-	var points:=[host.FOREST_PLOTS[0],host.EXITS.backmountain,f.fields.WELL if well else host.PLOTS[0],host._ranch_marker(12),host.FISHING_SPOT,host.EXITS.creek,host.MINE_GATE,host.MINE_GATE]
+	var points:=[host._ranch_marker(8),host.EXITS.backmountain,host._ranch_marker(39) if well else host._ranch_marker(0),host._ranch_marker(12),host.FISHING_SPOT,host.EXITS.creek,host.MINE_GATE,host.MINE_GATE]
 	var names:=["나무밭","뒷산","우물" if well else "텃밭","닭장","연못","계곡","광산","광산"]
 	hide()
 	host._set_pin(points[selected],names[selected])

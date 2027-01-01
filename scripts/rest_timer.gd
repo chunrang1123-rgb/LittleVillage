@@ -11,6 +11,7 @@ static func take(farm,place:String)->String:
 	var gain:=Vector3i(4,1,2)
 	if place=="home":gain=Vector3i(home_stamina(farm.home_offer().rest_bonus),2,3)
 	elif place in ["bench","shelter"]:gain=Vector3i(6+2*farm.council.levels[2],1,2)
+	if place=="home" and farm.frontier:gain.x+=farm.interior.comfort()
 	if place!="home":
 		var lv:int=farm.improvements.level("canteen")
 		gain.x+=2*lv

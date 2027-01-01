@@ -103,6 +103,7 @@ static func queue(world, entities: Array) -> void:
 	var closest: Dictionary={}
 	var best:=64.0
 	for kin in household:
+		if farm.frontier and not farm.site_plan.placed.is_empty():kin.pos=world._open_spot(kin.pos)
 		var feet: Vector2=kin.pos
 		var gap: Vector2=feet-world.player
 		var distance:=gap.length()
