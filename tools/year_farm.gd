@@ -41,10 +41,14 @@ func caption(r,title:String)->void:
 func arrival(r)->void:
 	r.verify(r.world.title_screen.visible and not r.farm.frontier,"제목 화면에서 새 게임")
 	await r.wait_frames(37)
+	# Separate takes of the improvements tour should start with the same
+	# weather-independent scenery, market and farm events.
+	if "--improvements" in OS.get_cmdline_user_args():seed(48001)
 	await r.press(KEY_ENTER,31)
 	r.verify(r.world.guardians_view.choosing_friend,"강아지 또는 고양이 선택")
 	await r.press(KEY_2,23)
 	await r.press(KEY_1,19)
+	if "--improvements" in OS.get_cmdline_user_args():seed(48002)
 	await r.press(KEY_ENTER,32)
 	r.verify(not r.world._modal_open() and r.farm.frontier and not r.farm.buildings.legacy and r.farm.companion.kind=="dog" and r.farm.guardians.starter=="","강아지와 첫날")
 	r.verify(r.farm.housing_count("coop")==1 and r.farm.fields.trees.size()==2 and r.farm.fields.beds.is_empty(),"첫날 농장")
@@ -116,13 +120,14 @@ func water(r)->void:
 func play(r)->void:
 	var farm=r.farm
 	var w=r.world
-	caption(r,"첫해 생활 수첩  ·  여섯 가지 일")
+	caption(r,"첫해 생활 수첩  ·  네 갈래 진로")
 	for i in 3:await r.press(KEY_EQUAL,5)
 	await r.wait_frames(30)
 	await r.press(KEY_F1,54)
 	r.verify(w.guide_panel.visible,"생활 수첩")
-	await r.press(KEY_6,32)
-	await r.press(KEY_2,43)
+	await r.press(KEY_3,32)
+	await r.press(KEY_2,16)
+	await r.press(KEY_RIGHT,27)
 	await r.press(KEY_ENTER,18)
 	r.verify(w.pin_name=="닭장","닭장 길 안내")
 	caption(r,"마당의 닭 한 마리  ·  아침 사료 주기")

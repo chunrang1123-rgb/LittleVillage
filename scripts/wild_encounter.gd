@@ -1,4 +1,5 @@
 extends RefCounted
+const Tuning=preload("res://scripts/gear_tuning.gd")
 ## Optional skirmish on the outdoor map. A strike is explicit, NPCs are not
 ## combatants, and only a completed encounter is remembered by GameState.
 const Art=preload("res://scripts/minhwa_art.gd")
@@ -124,8 +125,8 @@ func strike(area,spell:bool)->void:
 		area._speech_left=0.0
 		area.message=""
 		_warn(area)
-	if spell and not farm.vitals.spend(0,MANA):
-		_notice("마나 8이 필요해요. Space로 공격하세요.")
+	if spell and not farm.vitals.spend(0,Tuning.mana(farm,MANA)):
+		_notice("마나 %d이 필요해요. Space로 공격하세요."%Tuning.mana(farm,MANA))
 		return
 	if distance>0.01: area.facing=player.direction_to(pos)
 	_origin=player-Vector2(0,19)
@@ -134,7 +135,7 @@ func strike(area,spell:bool)->void:
 	_weapon=farm.weapon
 	_spell=spell
 	cooldown=maxf(0.58,Arms.DELAY[_weapon]) if spell else Arms.DELAY[_weapon]
-	var damage:int=(10 if spell else 5)+Arms.BONUS[_weapon]+farm.guardians.attack_bonus()+farm.career.bonus("hunt")+farm.pathways.rank_for("hunt")
+	var damage:int=(10 if spell else 5)+Tuning.tier(farm,"arms")+Arms.BONUS[_weapon]+farm.guardians.attack_bonus()+farm.career.bonus("hunt")+farm.pathways.rank_for("hunt")
 	if phase=="rest": damage+=2
 	var support:int=farm.party.assist(farm)
 	_joint=support>0
@@ -219,7 +220,7 @@ func advance(area,delta:float)->bool:
 
 func hint(area)->String:
 	var weapon:int=area._farm.weapon
-	return "%s  ·  Space %s    Q %s (마나 8)    이동 회피    X 물러나기    Esc 귀가"%[Arms.NAMES[weapon],Arms.STRIKES[weapon],Arms.SKILLS[weapon]]
+	return "%s  ·  Space %s    Q %s (마나 %d)    이동 회피    X 물러나기    Esc 귀가"%[Arms.NAMES[weapon],Arms.STRIKES[weapon],Arms.SKILLS[weapon],Tuning.mana(area._farm,MANA)]
 
 func note()->String:
 	var turn:String=TELEGRAPH[index]
@@ -277,9 +278,9 @@ func draw_feedback(area)->void:
 	if index<0: return
 	if _flash>0:
 		var hand:Vector2=area.avatar-Vector2(0,19)
-		Arms.draw_attack(area,_weapon,(hand if _weapon!=2 else _origin),_impact,1.0-_flash/SWING_TIME,_spell)
+		Arms.draw_attack(area,_weapon,(hand if _weapon!=2 else _origin),_impact,1.0-_flash/SWING_TIME,_spell,1.0,Tuning.tier(area._farm,"arms"))
 	elif active or (available(area) and area.avatar.distance_to(pos)<=86.0 and not area._farm.rider.mounted):
-		Arms.draw_idle(area,area._farm.weapon,area.avatar-Vector2(0,16),area.facing)
+		Arms.draw_idle(area,area._farm.weapon,area.avatar-Vector2(0,16),area.facing,1.0,Tuning.tier(area._farm,"arms"))
 	if _flash>0 and _joint and not area.hiker.is_empty():
 		var aim:Vector2=area.hiker.pos-Vector2(0,20)
 		var t:=1.0-_flash/SWING_TIME

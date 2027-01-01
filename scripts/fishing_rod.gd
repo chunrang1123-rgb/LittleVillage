@@ -1,4 +1,5 @@
 extends RefCounted
+const Tuning=preload("res://scripts/gear_tuning.gd")
 ## Presentation only. All rod measurements are in the creek's 640×360 canvas.
 const BUTT := Vector2(14,218)
 const GRIP := 105.0
@@ -19,6 +20,7 @@ var bend := 0.77
 var crank := 0.0
 var rig_id := "float"
 var grade:=1
+var tune:=0
 var coated:=false
 var spine := PackedVector2Array()
 var normals := PackedVector2Array()
@@ -153,6 +155,14 @@ func _reel(c:CanvasItem)->void:
 	c.draw_circle(Vector2(79,18),3,INK)
 	c.draw_circle(Vector2(79,18),1.6,BRASS)
 	# Eccentric handle. The dark knob orbits the axle only on a real retrieve.
+	if tune:
+		var alloy:Color=Tuning.TONES[tune]
+		_band(c,86,21,7,12,alloy.darkened(.23))
+		for y in range(21,34,3):_band(c,86,y,7,1,alloy)
+		c.draw_arc(hub,8,0,TAU,24,alloy,1.8)
+		for i in 4:
+			var pin:=hub+Vector2.from_angle(crank+i*PI*.5)*6
+			c.draw_circle(pin,1.3,alloy)
 	var knob:=hub+Vector2(-13*cos(crank),6+9*sin(crank))
 	c.draw_line(hub,knob,INK,5)
 	c.draw_line(hub,knob,SILVER,2.5)
@@ -292,6 +302,19 @@ func draw_rig(c:CanvasItem,end:Vector2,sag:float)->void:
 			var gem:=local(87,-1)
 			c.draw_line(gem-Vector2(0,6),gem+Vector2(0,6),LIGHT,1.0)
 			c.draw_line(gem-Vector2(5,0),gem+Vector2(5,0),LIGHT,1.0)
+	if tune:
+		# Fixed poles and gyeonji share the strengthened line, never a spinning reel.
+		var alloy:Color=Tuning.TONES[tune]
+		c.draw_set_transform(BUTT,angle)
+		for i in tune:
+			var x:=36+i*5
+			_band(c,x,-6,4,12,INK)
+			_band(c,x+1,-6,2,12,alloy)
+			_band(c,x+1,-5,2,2,LIGHT)
+		c.draw_set_transform(Vector2.ZERO)
+		for i in tune:
+			var joint:=60-3*i
+			c.draw_line(spine[joint],spine[joint+1],alloy,3.0)
 	var free:=PackedVector2Array()
 	for i in range(19):
 		var u:=float(i)/18.0

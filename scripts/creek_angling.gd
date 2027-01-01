@@ -1,4 +1,5 @@
 extends Control
+const Tuning=preload("res://scripts/gear_tuning.gd")
 ## Scene-only action minigame. The farm remains paused and applies exactly one
 ## successful or missed attempt after the returned outcome, never on entry.
 signal resolved(outcome:int)
@@ -183,6 +184,7 @@ func open_cast(farm,location:String="산골 계곡",site:String="creek",official
 	support=clampi(int(farm.guardians.fishing_chance()),0,30) if farm.get("guardians")!=null else 0
 	_base_wait=1.6+float(posmod(farm.day*17+farm.fishing.remaining(farm.day)*7,16))*0.1
 	_rod.grade=farm.fishing.rod_grade
+	_rod.tune=Tuning.tier(farm,"fishing")
 	_rod.coated=farm.fishing.use_bait and farm.fishing.bait>0
 	_base_hook=1.25+support*0.027+0.1*float(farm.career.bonus("water"))
 	_base_hook+=0.15*float(farm.pathways.rank_for("water"))
@@ -234,6 +236,8 @@ func _select_rig(slot:int)->void:
 	if _rod.coated:
 		bait_tag=("고급 코팅 %d회" if rig_id=="lure" else "고급 미끼 %d개") % _farm.fishing.bait
 	_gear.text="%s 낚싯대    ·    %s" % [Stream.ROD_NAMES[_rod.grade-1],bait_tag]
+	if _rod.tune>0:
+		_gear.text="%s · %s · %s"%[Stream.ROD_NAMES[_rod.grade-1]+" 낚싯대",Tuning.reel_label(rig_id,_rod.tune),bait_tag]
 	wait_time=_base_wait
 	hook_time=_base_hook
 	match rig_id:
@@ -468,6 +472,12 @@ func _fight(dt:float)->void:
 		slip+=.023*mass
 		pull*=.94
 	if ticket:pull*=1.23
+	if _rod.tune>0:
+		# The brake only acts under load. It cannot reverse slack or a lost bite.
+		var winding:float=1.0+Tuning.WIND[_rod.tune]*.01
+		pull*=winding
+		stress*=1.0-Tuning.PRESSURE[_rod.tune]*.01
+		if slip<0:slip*=winding
 	if held:
 		_rod.crank=fmod(_rod.crank+dt*pull*39.0,TAU)
 		tension+=dt*stress*(1.0-float(support)*0.01)
@@ -611,6 +621,10 @@ func _refresh()->void:
 				_range.text="낚시 종료"
 				if outcome==1 and Stream.FISH.has(_species): _range.text=Stream.FISH[_species].label+" · 낚시 성공"
 	if not paused:
+		if stage==Stage.REEL and _rod.tune>0:
+			var benefit:="장력 상승 −%d%%"%Tuning.PRESSURE[_rod.tune]
+			if Tuning.WIND[_rod.tune]>0:benefit+="  ·  당기기 +%d%%"%Tuning.WIND[_rod.tune]
+			_pet.text=Tuning.reel_label(rig_id,_rod.tune)+"   /   "+benefit+("   ·   청룡의 물결" if support>0 else "")
 		if stage==Stage.REEL and dart>0:
 			_pet.text=("←  왼쪽" if side<0 else "→  오른쪽")+"으로 낚싯대 젖히기!    ·    화살표를 누르면 장력이 풀려요."
 		if stage==Stage.REEL and counter>0:_pet.text="받아치기 성공!   ·   릴을 감으세요."

@@ -136,6 +136,7 @@ var hud_stats: Label
 var hud_route: Label
 var hud_vital_bars: Array[ProgressBar] = []
 var hud_vital_labels: Array[Label] = []
+var improvement_view: Control
 var household_view: Control
 var price_board: Control
 var guide_panel: Control
@@ -343,13 +344,18 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
+		return
+	if improvement_view.visible:
+		improvement_view.handle(event)
+		get_viewport().set_input_as_handled()
+		queue_redraw()
 		return
 	if household_view.visible:
 		household_view.handle(event)
@@ -370,11 +376,12 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-			if hotkey in [KEY_F4,KEY_F9] and state.frontier and not _modal_open():
+			if hotkey in [KEY_F4,KEY_F9,KEY_F12] and state.frontier and not _modal_open():
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
 				walking=false
 				if hotkey==KEY_F4:household_view.open_board()
+				elif hotkey==KEY_F12:improvement_view.open_board()
 				else:price_board.open_board()
 				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
@@ -740,13 +747,15 @@ func _load_game(path: String = "", from_night := false, previous := false) -> bo
 	queue_redraw()
 	return true
 
+const HomeWings=preload("res://scripts/home_wings.gd")
+
 # Keep the doorstep fixed. Walls grow outwards and towards the mountain.
 func _home_body() -> Rect2:
-	var size: Vector2 = [Vector2(86,53), Vector2(124,62), HOUSE.size][state.home_level-1]
+	var size: Vector2 = HomeWings.BODY[HomeWings.level(state)-1]
 	return Rect2(Vector2(SLEEP.x-size.x*0.5,HOUSE.end.y-size.y),size)
 
 func _home_bounds() -> Rect2:
-	var size: Vector2 = [Vector2(114,92), Vector2(166,89), Vector2(218,105)][state.home_level-1]
+	var size: Vector2 = HomeWings.ART[HomeWings.level(state)-1]
 	return Rect2(Vector2(SLEEP.x-size.x*0.5,HOUSE.end.y-size.y),size)
 
 func _yard_coop(id:String)->bool:
@@ -1585,6 +1594,9 @@ func _make_guide(root: Control) -> void:
 	household_view=preload("res://scripts/household_view.gd").new()
 	root.add_child(household_view)
 	household_view.setup(self)
+	improvement_view=preload("res://scripts/improvement_view.gd").new()
+	root.add_child(improvement_view)
+	improvement_view.setup(self)
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
 	var panel := Panel.new()
@@ -1640,9 +1652,9 @@ func _update_hud() -> void:
 	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F9 시세"
 	if state.frontier and state._season_index()==3 and state.life.active=="":hud_tip.text="F9 시세   F10 삼·장   F11 겨울 운동"
 	if state.frontier and state.day<=GameState.DAYS_PER_YEAR and state.life.active=="":
-		hud_tip.text="F1 진로   F4 살림   F9 시세   G 지도"
+		hud_tip.text="F1 진로   F4 살림  F9 시세  F12 개량"
 	if state.frontier and state.day>112 and state.life.active=="":
-		hud_tip.text="F1 주특기   F4 살림   F9 시세   G 지도"
+		hud_tip.text="F1 주특기   F4 살림  F9 시세  F12 개량"
 	if state.day%5==0: hud_tip.text="오일장 · 마을 좌판 +20%    F9 시세·소문"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
@@ -1970,13 +1982,16 @@ func _draw() -> void:
 			_draw_housing_member(entity.member,entity.position,entity.status,entity.member_index,entity.house)
 		elif entity.has("housing"):
 			_draw_housing_building(entity.housing)
+			Courtyard.vent(self,entity.housing)
 		elif entity.has("building"):
 			match str(entity.building):
 				"home":
 					_draw_cottage()
 					if state.winter_log.lanterns>0:_draw_snow_lantern()
 					seasonal_scenery.draw_cottage(self,_home_bounds())
-				"barn": _draw_barn()
+				"barn":
+					_draw_barn()
+					Courtyard.vent(self,"cow")
 				"mine": _draw_mine_gate()
 				"seeds": _draw_crate(SEEDS,true)
 				"sales": _draw_crate(SELL,false)
@@ -2772,7 +2787,7 @@ func _draw_station_labels() -> void:
 	_station_label(Vector2(482, 213), "텃밭", "#c9ea9d",102.0)
 	_station_label(Vector2(632 if state.frontier else 610, 324), "광산 ↑", "#a1e9ee",115.0)
 	_station_label(MINE_GATE + Vector2(0, 11), "광산", "#9ceadf",136.0)
-	if _target()==19: _station_label(SLEEP + Vector2(52,-5), GameState.HOME_STAGES[state.home_level].label, "#ffe29a")
+	if _target()==19: _station_label(SLEEP + Vector2(52,-5), HomeWings.NAMES[HomeWings.level(state)-1], "#ffe29a")
 	if state.frontier:_station_label(Vector2(230,255),"우물","#b3edff",95.0)
 	else:
 		_station_label(SEEDS + Vector2(0, 12), "씨앗 상점", "#c9ea9d")
@@ -2803,6 +2818,9 @@ func _draw_cottage() -> void:
 	var p := HOUSE.position
 	var bounds := _home_bounds()
 	_shadow(Vector2(SLEEP.x,bounds.end.y),bounds.size.x*0.94,16)
+	if HomeWings.level(state)>3:
+		HomeWings.facade(self,HomeWings.level(state),bounds,ambience_phase)
+		return
 	if MinhwaArt.sprite(self,"homesteads",state.home_level-1,bounds) or _object(0,bounds):
 		if state.home_level>=2:
 			_object(15,Rect2(bounds.end-Vector2(9,22),Vector2(30,22)))

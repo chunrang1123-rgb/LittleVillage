@@ -77,7 +77,7 @@ func stock(c)->Array:
 
 func _price(f,id:String)->int:
 	if selling:
-		return f.sale_prices().get(id,f.buyback_prices().get(id,0))
+		return f.mart_prices().get(id,f.buyback_prices().get(id,0))
 	if id in State.VILLAGE_NURSERY:return State.VILLAGE_NURSERY[id]
 	if id in State.VILLAGE_GEAR:return State.VILLAGE_GEAR[id]
 	if id=="feed":return 170
@@ -300,8 +300,10 @@ func _info(f,id:String)->String:
 		return ("%d일 후 수확 · %s · "%[State.CROPS[key].grow_days,risk])+("파종 가능" if f.can_plant(key) else "다른 계절")
 	if id=="new_grade":return "재료비 포함   ·   물조리개 %d칸"%(12 if f.tool_grade==1 else 24)
 	if id=="upgrade":return "목재 2  ·  철 2   ·   물조리개 12칸" if f.tool_grade==1 else "목재 4  ·  철 4  ·  구리 3   ·   24칸"
+	if selling and not _bid_open() and f.improvements.fresh(f,id):
+		return "저장고 직판 +%d%% 적용  ·  시세 %d원"%[f.improvements.level("larder")*4,f.sale_prices()[id]]
 	if selling and State.Rates.group(f,id)>=0:
-		var normal:int=f.sale_prices()[id]
+		var normal:int=f.mart_prices()[id]
 		if _bid_open():return "마트 %d원  ·  최고 입찰가 %d원"%[normal,_pending[2]/count]
 		var prev:int=State.Rates.quote(f,id,f.day-1,f.base_prices()[id]).unit
 		var delta:="전일비 %+d원"%(normal-prev) if f.day>1 else "첫 거래일"

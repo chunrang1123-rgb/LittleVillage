@@ -18,7 +18,15 @@ const PAPER := Color("#efe2c7")
 const EDGE := Color("#cab691")
 const BRONZE := Color("#946735")
 const RUST := Color("#8c452f")
-const HOME_NAMES := ["오두막", "산골집", "너른 한옥"]
+const Wings=preload("res://scripts/home_wings.gd")
+const Rooms=preload("res://scripts/home_rooms.gd")
+const HOME_NAMES:=Wings.NAMES
+const EXTRAS:=["감자 솥밥","온돌 찜질","가족 차회"]
+var _rooms:=Rooms.new()
+var _titles: Array[Label]=[]
+var _details: Array[Label]=[]
+var _base:=0
+var _visit_button:Button
 const DESCRIPTIONS := ["낮은 처마와 풍경", "두 칸 창과 찻상", "너른 처마와 꽃 화분"]
 const ART_SIZES := [Vector2(114, 65), Vector2(142, 77), Vector2(164, 84)]
 const MATERIAL_KEYS := ["wood", "coins", "iron"]
@@ -56,12 +64,13 @@ func _ready() -> void:
 	theme.default_font_size = 12
 	_label(Rect2(45, 21, 180, 31), "우리 집", 23, IVORY).add_theme_font_override("font", title_font)
 	_close_button = _button(Rect2(514, 23, 90, 27), "닫기 · Esc", close_view)
-	for i in range(HOME_NAMES.size()):
+	for i in 3:
 		var card := _card_bounds(i)
 		_stage_status.append(_label(Rect2(card.position + Vector2(8, 6), Vector2(77, 18)), "", 10, JADE, HORIZONTAL_ALIGNMENT_CENTER))
 		var name_label := _label(Rect2(card.position + Vector2(0, 104), Vector2(card.size.x, 22)), HOME_NAMES[i], 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		name_label.add_theme_font_override("font", title_font)
-		_label(Rect2(card.position + Vector2(0, 125), Vector2(card.size.x, 17)), DESCRIPTIONS[i], 11, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		_titles.append(name_label)
+		_details.append(_label(Rect2(card.position + Vector2(0, 125), Vector2(card.size.x, 17)), DESCRIPTIONS[i], 11, MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	_label(Rect2(47, 230, 168, 18), "집 앞에서 10분 휴식 · C", 11, MUTED)
 	_rest = _label(Rect2(47, 248, 169, 22), "", 14, DEEP_JADE)
 	_label(Rect2(47, 272, 168, 16), "체력 +2 · 마나 +3", 11, MUTED)
@@ -76,10 +85,33 @@ func _ready() -> void:
 	_upgrade_button = _button(Rect2(490, 306, 114, 28), "증축하기", _offer_upgrade)
 	_confirm_button = _button(Rect2(392, 306, 92, 28), "증축 확인", _confirm_upgrade)
 	_cancel_button = _button(Rect2(490, 306, 114, 28), "취소", _cancel_confirmation, true)
+	_visit_button=_button(Rect2(363,23,143,27),"집 안 둘러보기 · R",_visit)
+	add_child(_rooms)
 	hide()
+
+func _visit()->void:
+	if _farm==null or _pending_level!=0:return
+	var focused:=get_viewport().gui_get_focus_owner()
+	if focused and is_ancestor_of(focused):focused.release_focus()
+	_rooms.visit(_farm)
+
+func _tier()->int:return Wings.level(_farm)
+func _quote()->Dictionary:
+	var current:Dictionary=_farm.home_offer()
+	if not _farm.frontier or _farm.home_level<3:return current
+	var extra:Dictionary=_farm.improvements.row(_farm,"house")
+	current.maxed=extra.maxed
+	current.to_label=extra.name
+	current.can_upgrade=not extra.maxed and extra.reason==""
+	current.coins=extra.price
+	current.wood=extra.needs.get("wood",0)
+	current.iron=extra.needs.get("iron",0)
+	current.reason=extra.reason
+	return current
 
 func open_home(state: RefCounted) -> void:
 	if state == null: return
+	_rooms.leave()
 	_farm = state
 	_pending_level = 0
 	_notice.text = ""
@@ -93,18 +125,19 @@ func close_view() -> void:
 	if focused != null and is_ancestor_of(focused):
 		focused.release_focus()
 	_pending_level = 0
+	_rooms.leave()
 	_farm = null
 	hide()
 	closed.emit()
 
 func _offer_upgrade() -> void:
 	if not is_visible_in_tree() or _farm == null or _pending_level != 0: return
-	var offer: Dictionary = _farm.home_offer()
+	var offer: Dictionary = _quote()
 	if not offer.can_upgrade:
 		_refresh()
 		_initial_focus()
 		return
-	_pending_level = int(_farm.home_level)
+	_pending_level = _tier()
 	_refresh()
 	_cancel_button.grab_focus()
 
@@ -119,19 +152,22 @@ func _confirm_upgrade() -> void:
 	if not is_visible_in_tree() or _farm == null or _pending_level == 0: return
 	var previous_level := _pending_level
 	_pending_level = 0
-	if int(_farm.home_level) != previous_level:
+	if _tier() != previous_level:
 		_notice.text = "집의 모습이 바뀌었어요. 다시 살펴봐 주세요."
 		_refresh()
 		_initial_focus()
 		return
-	var note: String = _farm.upgrade_home()
-	if int(_farm.home_level) > previous_level:
-		var current: Dictionary = _farm.home_offer()
-		note = "%s 완공 · 10분 휴식 시 기력 +%d" % [current.from_label, RestTimer.home_stamina(current.rest_bonus)]
+	var note:String=_farm.upgrade_home() if previous_level<3 else _farm.improvements.buy(_farm,"house")
+	if _tier() > previous_level:
+		if previous_level<3:
+			var current: Dictionary = _farm.home_offer()
+			note = "%s 완공 · 10분 휴식 시 기력 +%d" % [current.from_label, RestTimer.home_stamina(current.rest_bonus)]
+		else:
+			note="%s 완공  ·  R로 새 방을 둘러보세요."%HOME_NAMES[_tier()-1]
 	_notice.text = note
 	_refresh()
 	_close_button.grab_focus()
-	if int(_farm.home_level) > previous_level:
+	if _tier() > previous_level:
 		changed.emit(note)
 
 func _initial_focus() -> void:
@@ -141,15 +177,20 @@ func _initial_focus() -> void:
 		_close_button.grab_focus()
 
 func _refresh() -> void:
-	var offer: Dictionary = _farm.home_offer()
-	var level: int = _farm.home_level
+	var offer: Dictionary = _quote()
+	var level: int = _tier()
+	_base=clampi(level-2,0,3) if _farm.frontier else 0
+	_visit_button.visible=_farm.frontier and _pending_level==0
 	for i in range(_stage_status.size()):
+		var idx:=i+_base
+		_titles[i].text=HOME_NAMES[idx]
+		_details[i].text=DESCRIPTIONS[idx] if idx<3 else EXTRAS[idx-3]+["  ·  3년 차","  ·  5년 차","  ·  10년 차"][idx-3]
 		var status := _stage_status[i]
-		status.visible = i + 1 == level or i == level
-		status.text = "지금 사는 집" if i + 1 == level else "다음 모습"
-		status.add_theme_color_override("font_color", DEEP_JADE if i + 1 == level else BRONZE)
+		status.visible = idx + 1 == level or idx == level
+		status.text = "지금 사는 집" if idx + 1 == level else "다음 모습"
+		status.add_theme_color_override("font_color", DEEP_JADE if idx + 1 == level else BRONZE)
 	_rest.text = "기력 +%d" % RestTimer.home_stamina(offer.rest_bonus)
-	if not offer.maxed:
+	if not offer.maxed and level<3:
 		_rest.text += "  →  +%d" % RestTimer.home_stamina(offer.next_rest_bonus)
 	_refresh_materials(offer)
 	var confirming := _pending_level != 0
@@ -158,9 +199,9 @@ func _refresh() -> void:
 	_confirm_button.visible = confirming
 	_cancel_button.visible = confirming
 	if confirming:
-		_notice.text = "%s으로 늘릴까요? 위의 재료를 사용해요." % str(offer.to_label)
+		_notice.text = "%s 증축을 시작할까요? 위의 재료를 사용해요." % str(offer.to_label)
 	elif _notice.text.is_empty() and not offer.maxed and not offer.can_upgrade:
-		_notice.text = "모자란 재료가 있어요."
+		_notice.text = offer.get("reason","모자란 재료가 있어요.")
 	queue_redraw()
 
 func _refresh_materials(offer: Dictionary) -> void:
@@ -172,27 +213,37 @@ func _refresh_materials(offer: Dictionary) -> void:
 	var slots := 0
 	for key in MATERIAL_KEYS:
 		if int(offer[key]) > 0: slots += 1
-	var width := 352.0 / maxf(1.0, slots)
+	var x := 240.0
 	for i in range(MATERIAL_KEYS.size()):
 		var need := int(offer[MATERIAL_KEYS[i]])
 		var shown: bool = not offer.maxed and need > 0
 		_material_names[i].visible = shown
 		_material_amounts[i].visible = shown
 		if not shown: continue
-		var x := 240.0 + _material_boxes.size() * width
+		var width := 352.0 / maxf(1.0, slots)
+		if slots==3:width=164.0 if i==1 else 94.0
 		_material_boxes.append(Rect2(x, 248, width - 6, 38))
 		_material_names[i].position.x = x + 8.0
 		_material_amounts[i].position.x = x + 8.0
 		_material_amounts[i].size.x = width - 20.0
 		_material_amounts[i].text = "%d / %d%s" % [stock[i], need, MATERIAL_UNITS[i]]
 		_material_amounts[i].add_theme_color_override("font_color", JADE if stock[i] >= need else RUST)
+		x+=width
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey: return
 	get_viewport().set_input_as_handled()
 	if not event.pressed or event.echo: return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if _rooms.visible:
+		_rooms.handle(key)
+		if not _rooms.visible:
+			_refresh()
+			_initial_focus()
+		return
 	match key:
+		KEY_R:
+			if _visit_button.visible:_visit()
 		KEY_ESCAPE:
 			if _pending_level != 0:
 				_cancel_confirmation()
@@ -267,7 +318,7 @@ func _draw() -> void:
 	draw_style_box(_style(DEEP_JADE, DEEP_JADE, 6), Rect2(21, 15, 598, 43))
 	draw_rect(Rect2(35, 27, 3, 19), Color("#d5ad68"))
 	if _farm == null: return
-	for i in range(HOME_NAMES.size()):
+	for i in 3:
 		_draw_card(i)
 	draw_style_box(_style(PALE_JADE, Color("#a2b09a")), REST_PANEL)
 	draw_style_box(_style(IVORY, EDGE), MATERIALS_PANEL)
@@ -276,18 +327,18 @@ func _draw() -> void:
 	draw_line(Vector2(36, 300), Vector2(604, 300), EDGE)
 
 func _draw_card(index: int) -> void:
-	var level: int = _farm.home_level
-	var current := index + 1 == level
-	var next := index == level
+	var level: int = _tier()
+	var idx:=index+_base
+	var current := idx + 1 == level
+	var next := idx == level
 	var card := _card_bounds(index)
 	var rim := JADE if current else (BRONZE if next else EDGE)
 	draw_style_box(_style(IVORY, rim, 6, 2 if current else 1), card)
 	draw_circle(Vector2(card.get_center().x, 135), 32.0 + 5.0 * index, Color("#ebdfbc"), true, -1, true)
 	draw_line(Vector2(card.position.x + 12, 169), Vector2(card.end.x - 12, 169), Color("#d8c89e"))
-	var art_size: Vector2 = ART_SIZES[index]
+	var art_size: Vector2 = ART_SIZES[mini(2,idx)]
 	var bounds := Rect2(card.get_center().x - art_size.x * 0.5, 168 - art_size.y, art_size.x, art_size.y)
-	if not Art.sprite(self, "homesteads", index, bounds):
-		Art.sprite(self, "world_objects", 0, bounds)
+	Wings.facade(self,idx+1,bounds)
 	if current or next:
 		var badge := Rect2(card.position + Vector2(8, 6), Vector2(77, 18))
 		draw_style_box(_style(PALE_JADE if current else PAPER, Color.TRANSPARENT, 4), badge)

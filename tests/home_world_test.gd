@@ -168,7 +168,7 @@ func _check_home() -> Vector2:
 		check(not world._is_blocked(world.SLEEP) and world._target_at(world.SLEEP) == 19, "home entrance remains usable")
 	world.player = world.SLEEP
 	tap(KEY_V)
-	check(view.visible and not view._upgrade_button.visible, "last stage has no further purchase")
+	check(view.visible and view._upgrade_button.visible and view._upgrade_button.disabled and view._quote().reason.contains("3년 차"), "the last original house previews its locked annex")
 	tap(KEY_ESCAPE)
 	return edge
 

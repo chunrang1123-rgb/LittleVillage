@@ -1,4 +1,5 @@
 extends RefCounted
+const Tuning=preload("res://scripts/gear_tuning.gd")
 ## The old rooms retain their exact coordinates. Roaming threats stay beyond
 ## the lanterns. MineView confirms each story before acting on a seal.
 const Layers=preload("res://scripts/mine_layers.gd")
@@ -243,7 +244,8 @@ func transfer(destination:int,up:bool)->bool:
 func mining_cost(farm)->int:
 	var base:=MINING_STAMINA+mini(3,floori(float(floor_index)/3.0))+band()+int(special())
 	if survey==511 and floor_index>=3:base-=1
-	return farm.pathways.effort("mine",maxi(1,farm.life.cost("explore",base,farm.progress)))
+	var trained:int=farm.pathways.effort("mine",maxi(1,farm.life.cost("explore",base,farm.progress)))
+	return maxi(1,trained-Tuning.PICK_SAVING[Tuning.tier(farm,"pick")])
 
 func homes()->Array:
 	if generated():return layout.homes
@@ -421,6 +423,9 @@ func advance_field(delta:float)->void:
 		m.step-=delta
 		if m.step<=0: _patrol(m)
 
+func skill_cost(farm)->int:
+	return Tuning.mana(farm,SKILL_MANA)
+
 func strike(farm,skill:bool)->Dictionary:
 	if exited or fighting or cooldown>0: return {}
 	var reach:int=3 if skill else Arms.TILES[farm.weapon]
@@ -436,7 +441,7 @@ func strike(farm,skill:bool)->Dictionary:
 	if target.is_empty():
 		message="주변에 공격할 상대가 없어요. 지도에서 붉은 점을 찾아보세요."
 		return {}
-	if skill and not farm.vitals.can_spend(0,SKILL_MANA):
+	if skill and not farm.vitals.can_spend(0,skill_cost(farm)):
 		message="마나가 부족합니다."
 		return {}
 	var damage:=mini(target.hp,attack_power(farm)+farm.party.preview_hit(farm)+(SKILL_BONUS if skill else 0))
@@ -455,7 +460,7 @@ func strike(farm,skill:bool)->Dictionary:
 		message="%s · 피해 %d" % [Arms.SKILLS[farm.weapon] if skill else Arms.STRIKES[farm.weapon],damage]
 	var assist:int=farm.party.assist(farm)
 	if assist>0 and damage<target.hp:message+=" · 협공 +%d"%assist
-	if skill: farm.vitals.spend(0,SKILL_MANA)
+	if skill: farm.vitals.spend(0,skill_cost(farm))
 	target.hp-=damage
 	target.flash=0.16
 	strike_delay=Arms.DELAY[farm.weapon]
@@ -525,11 +530,11 @@ func begin(farm) -> void:
 func ore_yield(farm) -> int:
 	var base:=mini(9,maxi(2,floor_index))+band()+int(special())
 	if special() and tile(pos)==rare_symbol():base=3+band()
-	return base+int(farm.item_count("prism_pick")>0)+farm.progress.yield_bonus("explore")+farm.career.bonus("mine")+farm.pathways.produce("mine")
+	return base+Tuning.EXTRA_ORE[Tuning.tier(farm,"pick")]+int(farm.item_count("prism_pick")>0)+farm.progress.yield_bonus("explore")+farm.career.bonus("mine")+farm.pathways.produce("mine")
 
 func attack_power(farm) -> int:
 	var level: int = farm.progress.level("explore")
-	return BASE_DAMAGE + power_bonus() + Arms.BONUS[farm.weapon] + farm.career.bonus("hunt") + farm.pathways.rank_for("dungeon") + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
+	return BASE_DAMAGE + Tuning.tier(farm,"arms") + power_bonus() + Arms.BONUS[farm.weapon] + farm.career.bonus("hunt") + farm.pathways.rank_for("dungeon") + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
 
 func end() -> void:
 	_reset_battle()
@@ -695,7 +700,7 @@ func advice(farm) -> String:
 	if heavy_attack():
 		if first_pounce(): return "2 방어로 첫 도약을 막으면 다음 공격도 빗나가요."
 		if floor_index == 1:
-			if farm.vitals.mana >= SKILL_MANA: return "5 기술로 물살을 끊으면 피해 없이 공격할 수 있어요."
+			if farm.vitals.mana >= skill_cost(farm): return "5 기술로 물살을 끊으면 피해 없이 공격할 수 있어요."
 			return "물살을 끊을 마나가 부족해요. 2 방어로 피해를 줄이세요."
 		return "2 방어로 피해를 8 줄이고 다음 공격을 강화하세요."
 	if empowered: return "반격 기회! 1 공격과 5 기술의 위력이 6 올랐어요."
@@ -714,7 +719,7 @@ func battle(farm, action: String) -> void:
 			return
 		"attack", "skill":
 			var skill := action == "skill"
-			if skill and not farm.vitals.can_spend(0, SKILL_MANA):
+			if skill and not farm.vitals.can_spend(0, skill_cost(farm)):
 				message = "마나가 부족합니다."
 				return
 			var dealt:int = attack_power(farm) + farm.party.preview_hit(farm) + (SKILL_BONUS if skill else 0)
@@ -727,7 +732,7 @@ func battle(farm, action: String) -> void:
 					message = "보관함이 가득 찼습니다. 후퇴한 뒤 다시 도전하세요."
 					return
 				if skill:
-					farm.vitals.spend(0, SKILL_MANA)
+					farm.vitals.spend(0, skill_cost(farm))
 				if first: farm.boss_seasons[floor_index]=_season_stamp(farm)
 				_mark(_id(pos))
 				_reset_battle()
@@ -744,15 +749,15 @@ func battle(farm, action: String) -> void:
 						message += " · "+note
 				return
 			if skill:
-				farm.vitals.spend(0, SKILL_MANA)
+				farm.vitals.spend(0, skill_cost(farm))
 			var assist:int=farm.party.assist(farm)
 			enemy_hp -= dealt
 			empowered = false
-			report = "%s %d · 마나 -%d" % [Arms.SKILLS[farm.weapon],dealt,SKILL_MANA] if skill else "%s %d" % [Arms.STRIKES[farm.weapon],dealt]
+			report = "%s %d · 마나 -%d" % [Arms.SKILLS[farm.weapon],dealt,skill_cost(farm)] if skill else "%s %d" % [Arms.STRIKES[farm.weapon],dealt]
 			if assist>0:report+=" · 협공 +%d"%assist
 			if skill and floor_index == 1 and heavy_attack():
 				damage = 0
-				report = "물살 끊기 %d · 마나 -%d" % [dealt, SKILL_MANA]
+				report = "물살 끊기 %d · 마나 -%d" % [dealt, skill_cost(farm)]
 		"guard":
 			damage = maxi(0, damage - GUARD_BLOCK)
 			empowered = true

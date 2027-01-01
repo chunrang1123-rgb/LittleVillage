@@ -439,7 +439,7 @@ func _draw_field()->void:
 		_button(UPGRADE,"F   납품 "+shop_view._won(r.delivery) if r.can_ship else ("수확 후 납품" if r.contract else "농장 확장 후 납품"),BROWN,r.can_ship and r.reason=="")
 	var note:String=r.reason if r.reason!="" else "다른 날 두 번 돌보면 수확량이 늘어요. 기계화하면 돌봄도 자동화돼요."
 	if r.remaining==0 and r.reason=="":
-		note="오늘 마트 매입가 %d원 × %d개  ·  가게에서 직접 팔아도 좋아요."%[_farm.sale_prices()[r.id],r["yield"]]
+		note="오늘 마트 매입가 %d원 × %d개  ·  가게에서 직접 팔아도 좋아요."%[_farm.mart_prices()[r.id],r["yield"]]
 	elif r.reason=="" and not f.planted():
 		note="종자 %d원 + 농기계 %d원  ·  임대료 할인 %d%%"%[r.seeds,r.rent,r.rate]
 		if f.phased(_farm):note+="  (농수로 · 전문 기술 · 마을 방침)"

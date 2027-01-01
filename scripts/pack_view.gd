@@ -74,7 +74,7 @@ func open_pack(farm: State, belt: Belt, book: Book, path: String = Belt.DEFAULT_
 	_belt = belt
 	_book = book
 	_path = path
-	_prices = farm.sale_prices()
+	_prices = farm.mart_prices()
 	_foods = farm.food_catalog()
 	_hover = Vector2(-1,-1)
 	_switch(0)

@@ -132,7 +132,7 @@ func _chart(f,id:String)->void:
 	_text(475,134,128,"%d원"%today,20,INK,HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(460,150,143,"기준 %d원   %+d%%"%[base,current.rate-100],11,FAINT,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(340,160),Vector2(604,160),Color("d8ccab"),1)
-	_text(341,177,114,"최근 7일 · 마트",11,FAINT)
+	_text(341,177,114,"최근 7일 · 시세",11,FAINT)
 	_text(445,177,158,"%s   %d~%d%%"%[Rates.TIERS[band],Rates.RANGES[band][0],Rates.RANGES[band][1]],11,INK,HORIZONTAL_ALIGNMENT_RIGHT)
 	var values:Array[int]=[]
 	for d in range(maxi(1,f.day-6),f.day+1):values.append(Rates.quote(f,id,d,base).unit)

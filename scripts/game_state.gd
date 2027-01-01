@@ -76,6 +76,8 @@ const Pathways=preload("res://scripts/pathways.gd")
 var pathways:=Pathways.new()
 const Household=preload("res://scripts/household.gd")
 var household:=Household.new()
+const Improvements=preload("res://scripts/improvements.gd")
+var improvements:=Improvements.new()
 const FamilyParty=preload("res://scripts/family_party.gd")
 var party:=FamilyParty.new()
 var table_day:=0
@@ -768,6 +770,9 @@ func housing_buy(target: int) -> String:
 	coins -= price
 	return "%s 한 마리가 입주했습니다. (%d/%d마리)" % [Housing.NAMES[target],housing_count(id),housing_capacity(id)]
 
+func livestock_time()->float:
+	return progress.speed_multiplier("ranch")/improvements.barn_speed(_season_index()==1)
+
 func _housing_production_spec(target: int) -> Dictionary:
 	if target == 7:
 		return {"product":MILK_ID,"feed":1,"seconds":COW_SECONDS,"yield":1,"manure":1}
@@ -827,7 +832,7 @@ func _housing_feed_members(target: int, hungry: Array[int], individual: bool = f
 	var feed_count := count*int(spec.feed)
 	if not remove_item(FEED_ID,feed_count):
 		return "사료 %d개가 필요합니다." % feed_count
-	var timer := float(spec.seconds)*progress.speed_multiplier("ranch")
+	var timer := float(spec.seconds)*livestock_time()
 	for index in hungry:
 		_housing_set_member(target,index,CowState.PROCESSING,timer)
 	vitals.spend(cost)
@@ -900,7 +905,7 @@ func _animal_action(target: int, bonus: int = 0) -> String:
 			if not remove_item(FEED_ID, int(spec.feed)):
 				return "You need %d feed for the %s." % [spec.feed, spec.name.to_lower()]
 			entry.state = CowState.PROCESSING
-			entry.timer = float(spec.seconds) * progress.speed_multiplier("ranch")
+			entry.timer = float(spec.seconds) * livestock_time()
 			return "%s fed. Come back in %d seconds." % [spec.name, ceili(production_real_seconds(entry.timer))]
 		CowState.PROCESSING:
 			return "%s is resting." % spec.name
@@ -1068,7 +1073,7 @@ func action_hint(target: int) -> String:
 			CropState.PLANTED: return "E  %s 물 주기" % label + fertilizer_hint
 			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
 			CropState.RIPE:
-				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + crop_bonus(plot) + guardians.farming_yield()]
+				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + crop_bonus(plot) + guardians.farming_yield()]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
 				if not special.is_empty():
 					harvest_hint += " + 특수 작물"
@@ -1093,9 +1098,20 @@ func fertilize_plot(index: int) -> String:
 	vitals.spend(cost)
 	life.record("farm")
 	train_class("farm")
-	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + guardians.farming_yield()]
+	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + guardians.farming_yield()]
 
 # A detached catalog shared by selective and legacy sell-all transactions.
+# The village mart pays for cooled produce. Auction bids, stalls and
+# previously consigned shop stock retain their own independent prices.
+func mart_prices()->Dictionary:
+	var base:=sale_prices()
+	if improvements.level("larder")==0:return base
+	var adjusted:=base.duplicate()
+	for id in adjusted:
+		if improvements.fresh(self,id):
+			adjusted[id]=roundi(int(base[id])*(100+4*improvements.level("larder"))/100.0)
+	return adjusted
+
 func sale_prices() -> Dictionary:
 	return _rates.catalog(self)
 
@@ -1152,7 +1168,7 @@ func stall_sell(id: String, qty: int) -> String:
 
 func sell_goods(request: Dictionary,counter=null) -> String:
 	if frontier and not _at_counter(counter,["seeds"]):return "동쪽 마을 마트에서 수확물을 팔 수 있어요."
-	return _sell_at(request,sale_prices())
+	return _sell_at(request,mart_prices())
 
 func _sell_at(request: Dictionary, prices: Dictionary) -> String:
 	if request.is_empty():
@@ -1256,6 +1272,7 @@ static func _practice_for(tool:String)->String:
 func work_cost(target: int) -> int:
 	var tool := contextual_tool(target)
 	var discount := tool_grade-1 if tool in ["hoe","sickle","axe"] else 0
+	if tool=="seed" and improvements.level("tools")>0:discount+=1
 	var base := int(WORK_COST.get(tool,0)) - discount - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target))
 	var practice:=_practice_for(tool)
 	return pathways.effort(practice,life.cost(practice,base,progress))
@@ -1319,7 +1336,7 @@ func _apply_action(target: int, bonus: int, hired:bool=false) -> String:
 				if not remove_item(FEED_ID, 1):
 					return "You need 1 feed for the cow."
 				cow_state = CowState.PROCESSING
-				cow_timer = COW_SECONDS * progress.speed_multiplier("ranch")
+				cow_timer = COW_SECONDS * livestock_time()
 				return "Cow fed. Come back in %d seconds." % ceili(production_real_seconds(cow_timer))
 			CowState.PROCESSING:
 				return "Cow is resting."
@@ -1399,7 +1416,7 @@ func _apply_action(target: int, bonus: int, hired:bool=false) -> String:
 			var id: String = crop_ids[plot]
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
-			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + care_bonus + guardians.farming_yield()
+			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var harvest := {id: yield_count}
 			if not special.is_empty():
@@ -1453,7 +1470,7 @@ func _advance_production(delta: float) -> void:
 func _rain_on_day_change(previous_day: int) -> void:
 	# Apply today's water after advancing yesterday's growth.
 	if day==previous_day:return
-	var capacity:=PLOT_COUNT if weather_name()=="Rain" or item_count("irrigator") else council.levels[0]*2
+	var capacity:int=PLOT_COUNT if weather_name()=="Rain" or item_count("irrigator") else council.levels[0]*2+Improvements.WATER[improvements.level("well")]
 	for i in range(PLOT_COUNT):
 		if capacity<=0:break
 		if crop_states[i]==CropState.PLANTED:
@@ -1494,7 +1511,9 @@ func _complete_sleep(forced: bool) -> bool:
 		for plot in range(PLOT_COUNT):
 			if crop_states[plot]==CropState.RIPE:
 				_apply_action(plot_target(plot),0)
-	if frontier:household.dawn(self)
+	if frontier:
+		fields.water=mini(can_capacity(),fields.water+improvements.level("well")*2)
+		household.dawn(self)
 	return true
 
 func tick(delta: float) -> void:
@@ -1730,6 +1749,7 @@ func snapshot() -> Dictionary:
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
+	if frontier and not improvements.snapshot().is_empty():data["improvements"]=improvements.snapshot()
 	if frontier and not household.snapshot().is_empty():data["household"]=household.snapshot()
 	if frontier and not party.snapshot().is_empty():data["party"]=party.snapshot()
 	if frontier and table_day:data["table_day"]=table_day
@@ -2238,6 +2258,8 @@ func restore(data: Dictionary) -> bool:
 	var next_fields:=FieldPlan.new()
 	if data.has("homestead")!=new_ranch:return false
 	if new_ranch and not next_fields.restore(data.homestead,int(data.day),[6,12,24][int(data.get("tool_grade",1))-1],next_tilled,next_states):return false
+	var next_improvements:=Improvements.new()
+	if data.has("improvements") and (not new_ranch or not next_improvements.restore(data.improvements,self,int(data.day),next_home_level,int(data.get("tool_grade",1)))):return false
 	var next_household:=Household.new()
 	if data.has("household") and (not new_ranch or not next_household.restore(data.household,int(data.day),next_family,CROPS)):return false
 	if data.has("table_day") and (not new_ranch or not _whole_in_range(data.table_day,1,int(data.day))):return false
@@ -2252,6 +2274,7 @@ func restore(data: Dictionary) -> bool:
 	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
 	party=next_party
 	household=next_household
+	improvements=next_improvements
 	table_day=int(data.get("table_day",0))
 	pathways=next_pathways
 	auction=next_auction

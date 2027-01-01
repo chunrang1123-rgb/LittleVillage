@@ -1,5 +1,10 @@
 extends RefCounted
 ## South-facing mountain home. Boundary art, pathfinding and the gate share a footprint.
+const Upgrades=preload("res://scripts/upgrade_yard.gd")
+
+static func vent(c,id:String)->void:
+	Upgrades.vent(c,id)
+
 const Art = preload("res://scripts/minhwa_art.gd")
 const YARD := Rect2(168,34,408,315)
 # Older scenarios use the original yard. The larger farm stops short of
@@ -220,6 +225,7 @@ static func prop(c, item:Dictionary) -> void:
 	var data: Array = HOME_OBJECTS[i] if c.state.frontier else OBJECTS[i]
 	var sprite: int = data[0]
 	var p := Vector2(data[1],data[2])
+	if c.state.frontier and sprite==4 and Upgrades.store(c,p,winter):return
 	if sprite==14 and c.state.home_level==3: return
 	if sprite==14 and season=="Autumn": sprite=7
 	if sprite==14 and (winter or c.state.weather_name()=="Rain"): return
@@ -228,4 +234,6 @@ static func prop(c, item:Dictionary) -> void:
 	var tint := Color("#e2eefa") if winter else Color.WHITE
 	if c.player.y<p.y and c.player.distance_to(p-Vector2(0,28))<39: tint.a=0.56
 	_pic(c,sprite,p,data[3],data[4],tint)
-	if sprite==5: _green(c,200,249,34,winter)
+	if sprite==5:
+		if c.state.frontier:Upgrades.tank(c,p,winter)
+		_green(c,200,249,34,winter)

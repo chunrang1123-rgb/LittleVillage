@@ -68,7 +68,7 @@ def encode(src,log,out,stop=None):
         assert complete and 'Done recording movie' in data
         stop=int(complete[2])
     else:
-        assert re.search(rf'^YEAR {stop}  \d+  \d+년 차 저장과 복원  true$',data,re.M)
+        assert re.search(rf'^YEAR {stop}  \d+  (?:\d+년 차 저장과 복원|닭장에서 가져온 분뇨로 퇴비 만들기)  true$',data,re.M)
     assert not re.search(r'^(?:FAIL|SCRIPT ERROR|ERROR:)',data,re.M)
     rows=get_marks(data,stop)
     sub=STYLES

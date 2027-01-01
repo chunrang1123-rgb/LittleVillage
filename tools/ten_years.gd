@@ -37,12 +37,20 @@ var runs:=0
 var prices:Dictionary
 var start_cash:int
 var reps:=2
+# Keep the original schedules as a control. Add --improvements for a run
+# where households buy at most one new tool or improvement each work day.
+var invest_at_home:=false
+var reserve:={}
+var orders:=[]
+var mining=preload("res://tools/upgrade_journey.gd").new()
 
 func _initialize():
 	_run.call_deferred()
 
 func _run():
 	var arg:=OS.get_cmdline_user_args()
+	invest_at_home="--improvements" in arg
+	if invest_at_home:arg.remove_at(arg.find("--improvements"))
 	if arg.size():reps=clampi(int(arg[0]),1,100)
 	var start:=Time.get_ticks_msec()
 	for p in PROFILES:
@@ -63,6 +71,12 @@ func check(ok:bool,reason:String):
 func simulate(p:String,sample:int):
 	profile=p
 	policy=PROFILES[p]
+	reserve={"wood":15,"iron":4}
+	orders=[]
+	if invest_at_home and policy.beds:
+		reserve={"wood":37,"iron":9,"copper":5,"quartz":6}
+		orders=["barn","well","larder","house","canteen"] if p=="rancher" else ["well","tools","larder","house","canteen"]
+		if p=="builder":orders.append_array(["barn","pick","arms","fishing"])
 	var fixed:=35001+sample*71
 	seed(fixed)
 	rng.seed=fixed
@@ -79,7 +93,7 @@ func simulate(p:String,sample:int):
 	market.avatar=market.SHOPS[0][1]
 	market.interact()
 	check(market.serves(f,["seeds"]),"mart unavailable")
-	if profile=="rancher":
+	if profile=="rancher" or not orders.is_empty():
 		feed_counter=Village.new()
 		root.add_child(feed_counter)
 		feed_counter.open_region(f,"village")
@@ -108,7 +122,7 @@ func simulate(p:String,sample:int):
 			stats.days_worked+=1
 			if not f.guardians.active.is_empty(): f.guardians.care(f.day)
 			garden()
-			if policy.invest or profile=="rancher":materials()
+			if policy.invest or profile=="rancher" or not orders.is_empty():materials()
 			if profile=="rancher":herd()
 		if work or civic:
 			# 06:00–09:00 includes morning work and the walk into town.
@@ -129,6 +143,7 @@ func simulate(p:String,sample:int):
 				shifts()
 				if policy.invest:estate()
 				if policy.beds>0:sell_and_restock()
+				if not orders.is_empty():commission()
 				if profile=="rancher" and f.item_count("feed")<stats.animals:
 					var wallet:int=f.coins
 					for n in stats.animals*3:
@@ -149,7 +164,7 @@ func simulate(p:String,sample:int):
 		if bad:break
 	market.close_region()
 	market.free()
-	if profile=="rancher":
+	if profile=="rancher" or not orders.is_empty():
 		feed_counter.close_region()
 		feed_counter.free()
 	if not bad:runs+=1
@@ -191,10 +206,27 @@ func garden():
 		for i in f.fields.trees.size():
 			if f.fields.ready(f,f.fields.trees[i]):f.fields.harvest(f,i)
 
+func commission():
+	var wallet:int=f.coins
+	# Preserve enough cash to buy seed, feed and lunch after the order.
+	if f.tool_grade<3 and f.day>=1+112*f.tool_grade and wallet>=f.grade_cost(true)+4000:
+		f.upgrade_tools(feed_counter,true)
+		check(wallet>f.coins,"tool purchase failed")
+		book("implements",wallet)
+		return
+	for id in orders:
+		var offer:Dictionary=f.improvements.row(f,id)
+		if offer.reason!="" or wallet<offer.price+4000:continue
+		f.improvements.buy(f,id)
+		check(f.coins==wallet-offer.price and f.improvements.level(id)==offer.level+1,"bad order "+id)
+		book("upgrade_"+id,wallet)
+		return
+
 func materials():
-	if f.item_count("wood")<15 and not f.fields.wild.is_empty():
+	if not orders.is_empty() and f.item_count("quartz")<reserve.quartz:mining.restock(f)
+	if f.item_count("wood")<reserve.wood and not f.fields.wild.is_empty():
 		f.fields.chop(f,f.fields.wild.front())
-	if f.item_count("iron")<4 and f.day%7==0:
+	if f.item_count("iron")<reserve.iron and f.day%7==0:
 		f.mine.begin(f)
 		for steps in ["ddd","ddssddwwdddd"]:
 			for direction in steps:
@@ -305,7 +337,7 @@ func sell_and_restock():
 	var stall:Dictionary=f.stall_prices()
 	var before:int=f.coins
 	for id in prices:
-		var qty:int=f.item_count(id)-int({"wood":15,"iron":4}.get(id,0))
+		var qty:int=f.item_count(id)-int(reserve.get(id,0))
 		if qty<=0:continue
 		if stall.has(id):f.stall_sell(id,qty)
 		else:lot[id]=qty
@@ -388,7 +420,11 @@ func annual(day:int):
 	check(count==stats.animals,"livestock count on reload")
 	check(copy.companion.kind==f.companion.kind and copy.guardians.snapshot()==f.guardians.snapshot(),"pet save roundtrip")
 	check(copy.guardians.available(day)==(day>Farm.DAYS_PER_YEAR),"restored guardian calendar")
+	check(copy.improvements.snapshot()==f.improvements.snapshot(),"improvement save roundtrip")
 	var line:=stats.duplicate(true)
+	if invest_at_home:
+		line["house_level"]=f.improvements.home(f)
+		line["upgrades"]=f.improvements.levels.duplicate()
 	line.merge({"focus":f.pathways.focus,"grade":f.pathways.grade(),"industry":f.council.direction(day),
 		"store":f.coop.stage(4),"staff":f.coop.shop.staff.size(),"capacity":f.coop.shop.capacity(f),
 		"field":f.coop.stage(5),"plants":f.coop.field.area(f) if f.coop.stage(5)>0 else 0})

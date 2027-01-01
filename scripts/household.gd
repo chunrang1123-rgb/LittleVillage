@@ -152,7 +152,7 @@ func _hen(f,slots:Array)->void:
 			return
 		var feeder:=_next(f,slots,false)
 		if feeder==NONE or not f.remove_item(f.FEED_ID,spec.feed):return
-		f._housing_set_member(HEN,0,f.CowState.PROCESSING,float(spec.seconds)*f.progress.speed_multiplier("ranch"))
+		f._housing_set_member(HEN,0,f.CowState.PROCESSING,float(spec.seconds)*f.livestock_time())
 		fed=1
 		_credit(f,slots,feeder)
 

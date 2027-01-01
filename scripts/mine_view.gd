@@ -1,4 +1,5 @@
 extends Control
+const Tuning=preload("res://scripts/gear_tuning.gd")
 ## Original ink-painted mine and optional turn-based encounter. Logical movement stays grid-based.
 const INK := Color("#172423")
 const PANEL := Color("#263b38")
@@ -119,6 +120,7 @@ const ORIGIN := Vector2i(18,39)
 const WINDOW := Vector2i(17,9)
 var _away:=false
 var _pulse:=0.0
+var _chip:=0.0
 var _bolt:=false
 var _seal_open:=false
 var _swing_skill:=false
@@ -201,6 +203,7 @@ func _reset_fx() -> void:
 	_heavy_fx=0.0
 	_cut_wave=false
 	_pulse=0.0
+	_chip=0.0
 	_impacts.clear()
 	_hero_flash = 0.0
 	_swing = 0.0
@@ -468,6 +471,7 @@ func _act() -> void:
 	if is_vein:
 		var count: int = _farm.item_count(MATERIALS[cell][0]) - before
 		if count > 0:
+			_chip=.46
 			_impact(_cell_center(),ORE[cell],"%s +%d" % [MATERIALS[cell][1],count])
 	elif cell in ["S","D"]:
 		_reset_fx()
@@ -552,6 +556,7 @@ func _process(delta: float) -> void:
 	_ceremony=maxf(0.0,_ceremony-delta)
 	_finish=maxf(0.0,_finish-delta)
 	_pulse=maxf(0.0,_pulse-delta)
+	_chip=maxf(0.0,_chip-delta)
 	var before:int=_mine.hp
 	_mine.advance_field(delta)
 	if _mine.exited:
@@ -659,9 +664,11 @@ func _hint() -> String:
 	if tile=="Z":return "E  마지막 각인   ·   Esc  귀환"
 	if tile=="D":return "E  %s %d층으로 이동   ·   Esc 농장 귀환"%[_mine.direction(_mine.sky),_mine.floor_index+2]
 
+	if tile in Mine.ORE and Tuning.tier(_farm,"pick")>0:
+		return "E  %s  ·  %s +%d  /  기력 %d     Space 공격   ·   H 음식   ·   Esc 귀환"%[Tuning.PICKS[Tuning.tier(_farm,"pick")],Mine.LABEL[tile],_mine.ore_yield(_farm),_mine.mining_cost(_farm)]
 	if tile in Mine.RARE:return "E  %s 채굴  ·  Space 공격  ·  Q 기술  ·  H 음식  ·  Esc 귀환"%Mine.LABEL[tile]
 	if _mine.field_zone(_mine.pos):
-		return "Space %s  ·  Q %s (마나 8)  ·  K 무기 교체  ·  이동 회피  ·  E 작업  ·  Esc 귀환"%[Arms.STRIKES[_farm.weapon],Arms.SKILLS[_farm.weapon]]
+		return "Space %s  ·  Q %s (마나 %d)  ·  K 무기 교체  ·  이동 회피  ·  E 작업  ·  Esc 귀환"%[Arms.STRIKES[_farm.weapon],Arms.SKILLS[_farm.weapon],_mine.skill_cost(_farm)]
 	if ORE.has(tile):
 		return "E %s 채굴 · R 도구 사용 · H 음식 · Esc 귀환" % MATERIALS[tile][1]
 	match tile:
@@ -687,7 +694,7 @@ func _sidebar() -> void:
 		_text("우유 +16 / 당근 +10",454,225,161,11,FAINT)
 		_text("우유 > 당근 > 다른 음식",454,242,161,11,FAINT)
 		_text("방어 시 피해 8 감소",454,265,161,11,GOLD)
-		_text("%s  마나 8 · 피해 +4"%Arms.SKILLS[_farm.weapon],454,282,161,11,BLUE)
+		_text("%s  마나 %d · 피해 +4"%[Arms.SKILLS[_farm.weapon],_mine.skill_cost(_farm)],454,282,161,11,BLUE)
 
 # A compact texture avoids redrawing thousands of individual rectangles
 # every frame. Moving foes and the camera overlay remain live.
@@ -870,9 +877,11 @@ func _dungeon() -> void:
 		_sprite(HERO,roundi(feet.x)-8,roundi(feet.y)-17,1,HERO_COLORS)
 
 	if _pulse>0:
-		Arms.draw_attack(self,_farm.weapon,pos,_hit_at,1.0-_pulse/0.31,_bolt,0.7)
+		Arms.draw_attack(self,_farm.weapon,pos,_hit_at,1.0-_pulse/0.31,_bolt,0.7,Tuning.tier(_farm,"arms"))
+	elif _chip>0:
+		Tuning.swing(self,pos,Tuning.tier(_farm,"pick"),1.0-_chip/.46)
 	elif _mine.field_zone(_mine.pos):
-		Arms.draw_idle(self,_farm.weapon,pos,_hero_face,0.7)
+		Arms.draw_idle(self,_farm.weapon,pos,_hero_face,0.7,Tuning.tier(_farm,"arms"))
 	draw_set_transform(Vector2.ZERO)
 	if _mine.generated():TwinArt.weather(self,_mine.floor_index+1,_mine.sky,_phase)
 
@@ -975,9 +984,9 @@ func _arena() -> void:
 
 	var hand:=hero_box.get_center()+Vector2(20,10)
 	if _swing>0:
-		Arms.draw_attack(self,_farm.weapon,hand,foe_box.get_center(),motion,_swing_skill,1.5)
+		Arms.draw_attack(self,_farm.weapon,hand,foe_box.get_center(),motion,_swing_skill,1.5,Tuning.tier(_farm,"arms"))
 	else:
-		Arms.draw_idle(self,_farm.weapon,hand,Vector2.RIGHT,1.5)
+		Arms.draw_idle(self,_farm.weapon,hand,Vector2.RIGHT,1.5,Tuning.tier(_farm,"arms"))
 	if _finish>0:
 		var rise:=1.0-_finish/FINISH_TIME
 		for j in 21:

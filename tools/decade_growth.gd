@@ -10,6 +10,8 @@ const TITLES:=[
 const PRODUCTS:=["carrot","potato","corn","buckwheat","frostleaf"]
 const VISITS:=[Vector2(817,-337),Vector2(895,346),Vector2(3432,621),Vector2(2086,180)]
 
+var upgrades
+
 func prepare(r)->void:
 	r.verify(r.farm.day==113 and not r.world._modal_open(),"두 번째 봄에 이어지는 농장")
 	# The first recording ends after the invitation on day 113.
@@ -44,13 +46,14 @@ func _stock(f,market)->void:
 		f.buy_seeds("carrot",8,market)
 
 func _resources(f)->void:
+	if upgrades!=null:upgrades.restock(f)
 	if f.item_count("wood")<36 and not f.frontier:
 		for t in [8,9]:
 			if f.harvest_ready(t):f.perform_action(t)
 			if f.contextual_tool(t)=="sapling" and f.item_count("sapling")>0:f.perform_action(t)
-	if f.item_count("wood")<36 and f.fields.wild.size()>2:
+	if f.item_count("wood")<(52 if upgrades!=null else 36) and f.fields.wild.size()>2:
 		f.fields.chop(f,f.fields.wild.back())
-	if f.item_count("iron")<9 and f.day%7==0:
+	if f.item_count("iron")<(20 if upgrades!=null else 9) and f.day%7==0:
 		f.mine.begin(f)
 		for steps in ["ddd","ddssddwwdddd"]:
 			for ch in steps:

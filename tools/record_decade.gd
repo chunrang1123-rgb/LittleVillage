@@ -2,6 +2,7 @@ extends "res://tools/clip_village.gd"
 ## 15 FPS. Run record_year.gd -- --decade first. Use -- --first and -- --last
 ## for two smaller captures. Cross the break with a validated save, never by
 ## assigning levels, money, family, catches, inventory, mine depth or calendar.
+var upgrades=preload("res://tools/upgrade_journey.gd").new()
 var growth=preload("res://tools/decade_growth.gd").new()
 var family=preload("res://tools/decade_family.gd").new()
 var town=preload("res://tools/decade_town.gd").new()
@@ -10,10 +11,10 @@ var leisure=preload("res://tools/decade_leisure.gd").new()
 var adventure=preload("res://tools/decade_adventure.gd").new()
 const TITLES:=[[],[],
 	["함께 쓰는 마을 지도","청년회에 이름을 올리고 서윤 씨와 여름 장터에 가는 해"],
-	["둘이서 맞는 아침","새 가게를 열고 혼례를 올렸다. 오늘은 솔내의 일터를 돌아본다"],
+	["둘이서 맞는 아침","내 가게를 열고 부엌을 넓혔다. 첫 솥밥 냄새가 집에 퍼진다"],
 	["세 식구의 장바구니","하늘이가 태어났다. 마트와 철물점을 들러 물가로 간다"],
-	["교실 창가의 작은 밭","나래가 온 여름, 교실에는 콩잎이 자라고 있었다"],
-	["저녁 장사에 불이 켜지면","아이들과 보낸 오후, 닭 튀기는 냄새를 따라 걷는 골목"],
+	["두 번째 아이, 나래","구들장이 따뜻한 사랑채에 온 가족이 모였다"],
+	["논에서 바다까지","벼를 베고 바닷바람을 따라 먼바다로 나선다"],
 	["산 아래 밥집 세 곳","장을 가르고 나서, 마당의 큰 솥에선 저녁 육수가 끓는다"],
 	["땅속에서 보낸 여섯 해","인삼을 거두고 오래 닫혀 있던 봉인석을 찾아간다"],
 	["사진 한 장에 담긴 마을","덧장을 담그고 식구들과 사진을 찍었다. 갱도 너머엔 무엇이 있을까"],
@@ -75,6 +76,8 @@ func resume_year(y:int)->bool:
 func run()->void:
 	setup()
 	var opts:=OS.get_cmdline_user_args()
+	var tour:bool="--improvements" in opts
+	if tour:growth.upgrades=upgrades
 	var start:=6 if "--last" in opts else 2
 	var end:=5 if "--first" in opts else 10
 	for arg in opts:
@@ -92,8 +95,9 @@ func run()->void:
 		await divider(year)
 		if year==6:await rice.season(self,growth)
 		await growth.play(self,year)
+		if tour:await upgrades.play(self,year)
 		await family.play(self,year)
-		await town.play(self,year)
+		if not tour or year in [2,4,7,8]:await town.play(self,year)
 		if year==6:await rice.harvest(self)
 		await leisure.play(self,year)
 		date((year-1)*112+(107 if year==10 else 62),395)
