@@ -30,6 +30,7 @@ const FamilyYard=preload("res://scripts/family_yard.gd")
 var hearts:=preload("res://scripts/heart_book.gd").new()
 var fish_album:=preload("res://scripts/fish_album.gd").new()
 var rumor_view:=preload("res://scripts/rumor_view.gd").new()
+var winter:=preload("res://scripts/winter_view.gd").new()
 var heirloom_view:=preload("res://scripts/heirloom_view.gd").new()
 var paddy_view:=preload("res://scripts/paddy_view.gd").new()
 var angling: Control
@@ -218,7 +219,7 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
-	if fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible or hearts.visible or pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
+	if fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
 	if outing.visible:
 		if not outing.preview: _advance_clock(delta)
 		if outing.visible: outing.advance(delta)
@@ -330,10 +331,10 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
-	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible: return
+	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
@@ -345,6 +346,15 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
+				get_viewport().set_input_as_handled()
+				if state._season_index()!=3:
+					_notify("겨울에 F11을 누르면 솔내공원 빙상장과 산마루 스키장으로 가요.")
+					return
+				move_velocity=Vector2.ZERO
+				walking=false
+				winter.open_view(state,false,music_enabled and not unfocused)
+				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F10 and state.frontier:
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
@@ -519,7 +529,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible: return
+	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
@@ -1356,7 +1366,23 @@ func _make_hud() -> void:
 	angling = CreekAngling.new()
 	root.add_child(angling)
 	root.add_child(paddy_view)
+	root.add_child(winter)
+	regions.winter_requested.connect(func(snow:bool):
+		winter.open_view(state,snow,music_enabled and not unfocused))
+	winter.closed.connect(func():
+		if regions.visible:
+			regions.suspended=false
+			regions.queue_redraw())
 	root.add_child(heirloom_view)
+	regions.sam_requested.connect(func():
+		heirloom_view.open_view(state,music_enabled and not unfocused,regions.id,regions.avatar))
+	heirloom_view.closed.connect(func():
+		if regions.visible:
+			regions.suspended=false
+			regions.queue_redraw())
+	heirloom_view.pin_requested.connect(func(where:String,at:Vector2):
+		regions.sam_markers.pin(where,at)
+		if not regions.visible:_notify(("뒷산" if where=="backmountain" else "깊은 산")+"에 삼밭 표식을 남겼어요. 산에 들어가면 방향이 보여요."))
 	root.add_child(rumor_view)
 	root.add_child(fish_album)
 	angling.resolved.connect(_resolve_angling)
@@ -1561,6 +1587,7 @@ func _update_hud() -> void:
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
 	if state.frontier:hud_stats.text="%s원   %s ×%s   물 %d/%d"%[_quantity(state.coins),crop.label,_stock(crop.seed),state.fields.water,state.can_capacity()]
 	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F10 삼·장"
+	if state.frontier and state._season_index()==3 and state.life.active=="":hud_tip.text="F11  빙상장 · 스키장     F10  삼밭과 장독대"
 	if state.day%5==0: hud_tip.text="오일장 · 동쪽 마을 좌판 +20%     G 지도"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
@@ -1880,6 +1907,7 @@ func _draw() -> void:
 			match str(entity.building):
 				"home":
 					_draw_cottage()
+					if state.winter_log.lanterns>0:_draw_snow_lantern()
 					seasonal_scenery.draw_cottage(self,_home_bounds())
 				"barn": _draw_barn()
 				"mine": _draw_mine_gate()
@@ -2669,6 +2697,20 @@ func _draw_station_labels() -> void:
 	for i in range(FOREST_PLOTS.size()):
 		var p: Vector2 = FOREST_PLOTS[i]
 		_station_label(p + Vector2(0, 12), "나무 %d" % (i + 1), "#c9ea9d",84.0)
+
+func _draw_snow_lantern()->void:
+	var b:=_home_bounds()
+	var p:=(b.end-Vector2(28,43)).round()
+	draw_circle(p,19.0+1.5*sin(ambience_phase*2),Color("ffe59d34"))
+	_at(p,-1,-18,2,12,"#583522")
+	_at(p,-7,-7,14,14,"#9b3f36")
+	_at(p,-5,-8,10,16,"#ff9664")
+	_at(p,-3,-6,6,12,"#ffce7b")
+	_at(p,-1,-5,2,10,"#fff5cb")
+	_at(p,-4,-1,8,2,"#fff5cb")
+	_at(p,-5,-10,10,3,"#564354")
+	_at(p,-5,7,10,3,"#564354")
+	_at(p,-1,10,2,6,"#e86949")
 
 func _draw_cottage() -> void:
 	var p := HOUSE.position

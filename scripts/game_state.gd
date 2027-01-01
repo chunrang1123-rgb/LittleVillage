@@ -83,6 +83,8 @@ const Grasses=preload("res://scripts/wildgrass.gd")
 var wildgrass:=Grasses.new()
 const Heirloom=preload("res://scripts/heirloom.gd")
 var heirloom:=Heirloom.new()
+const WinterLog=preload("res://scripts/winter_log.gd")
+var winter_log:=WinterLog.new()
 const Rumors=preload("res://scripts/rumors.gd")
 var rumors:=Rumors.new()
 const Dives=preload("res://scripts/dive_log.gd")
@@ -1691,6 +1693,7 @@ func snapshot() -> Dictionary:
 	if not data_dives.is_empty():data["dives"]=data_dives
 	var data_wildgrass:=wildgrass.snapshot()
 	if not data_wildgrass.is_empty():data["wildgrass"]=data_wildgrass
+	if winter_log.last:data["winter_log"]=winter_log.snapshot()
 	var data_heirloom:=heirloom.snapshot()
 	if not data_heirloom.is_empty():data["heirloom"]=data_heirloom
 	var data_rumors:=rumors.snapshot()
@@ -1832,6 +1835,8 @@ func restore(data: Dictionary) -> bool:
 	if data.has("dives") and (not current_schema or not next_dives.restore(data.dives,int(data.day))):return false
 	var next_wildgrass:=Grasses.new()
 	if data.has("wildgrass") and (not current_schema or not next_wildgrass.restore(data.wildgrass,int(data.day))):return false
+	var next_winter:=WinterLog.new()
+	if data.has("winter_log") and (not current_schema or not next_winter.restore(data.winter_log,int(data.day))):return false
 	var next_heirloom:=Heirloom.new()
 	if data.has("heirloom") and (not current_schema or not next_heirloom.restore(data.heirloom,int(data.day))):return false
 	var next_rumors:=Rumors.new()
@@ -2194,6 +2199,7 @@ func restore(data: Dictionary) -> bool:
 	hills=next_hills
 	wildgrass=next_wildgrass
 	heirloom=next_heirloom
+	winter_log=next_winter
 	rumors=next_rumors
 	dives=next_dives
 	sports=next_sports

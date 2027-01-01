@@ -248,7 +248,11 @@ func draw_ground(area)->void:
 	var color:=Color(1.5,1.3,1.1) if _flash>0.16 else Color.WHITE
 	Art.sprite(area,"wildlife",index,Rect2(at-Vector2(size/2,size),Vector2.ONE*size),color,true,not _facing_left)
 	if not active:
-		area._tag(pos-Vector2(0,height+6),"Space  "+TITLE[index],113.0,area.avatar.distance_to(pos)<=reach(area))
+		var tag_pos:=pos-Vector2(0,height+6)
+		# Keep the ski kiosk and wildlife labels readable on the winter trail.
+		if _zone==0 and area._farm.frontier and area._farm.season_name()=="Winter":
+			tag_pos+=Vector2(30,-22)
+		area._tag(tag_pos,"Space  "+TITLE[index],113.0,area.avatar.distance_to(pos)<=reach(area))
 	else:
 		var p:=Vector2(maxf(26,pos.x-25),maxf(56,pos.y-height-8-lift))
 		area._r(Rect2(p,Vector2(50,5)),"#382e27")

@@ -1,6 +1,12 @@
 extends Control
 ## Small, walkable rural districts. Each edge's trail marker is a deliberate
 ## transition point. Farm resources and the simulation clock remain with the host.
+signal sam_requested
+signal winter_requested(snow:bool)
+const SnowLog=preload("res://scripts/winter_log.gd")
+const SnowArt=preload("res://scripts/winter_vista.gd")
+var sam_markers:=preload("res://scripts/sam_markers.gd").new()
+const SamLand=preload("res://scripts/sam_land.gd")
 signal heart_requested(index:int)
 signal wild_rescued
 signal picnic_requested
@@ -140,8 +146,8 @@ const PATHS := {
 	"coast":[Rect2(24,160,414,40),Rect2(337,165,55,134)],
 	"creek":[Rect2(24,125,285,38),Rect2(296,53,65,246),Rect2(350,141,135,36)],
 	"reservoir":[Rect2(24,61,592,36),Rect2(60,77,53,181),Rect2(106,251,486,31)],
-	"backmountain":[Rect2(286,53,69,246),Rect2(188,162,245,42)],
-	"range":[Rect2(288,53,67,246),Rect2(189,159,290,41)],
+	"backmountain":SamLand.MOUNTAIN_PATHS.backmountain,
+	"range":SamLand.MOUNTAIN_PATHS.range,
 	"westfield":[Rect2(24,158,592,44),Rect2(291,53,58,246)],
 	"plain":[Rect2(24,156,592,48),Rect2(301,53,38,174)],
 	"meadow":[Rect2(298,53,44,134),Rect2(298,64,318,28),Rect2(310,122,306,36)],
@@ -197,8 +203,8 @@ const BLOCKERS := {
 	"coast":[Rect2(441,53,175,246),Shore.HOUSE,Shore.SHED,Shore.RACK,Shore.NET],
 	"creek":[Rect2(24,191,253,43),Rect2(362,191,254,43)],
 	"reservoir":[Rect2(144,104,448,133),Rect2(24,267,124,32)],
-	"backmountain":[Rect2(49,76,195,89),Rect2(402,77,188,92),Rect2(45,216,145,64),Rect2(462,220,109,59)],
-	"range":[Rect2(55,69,207,82),Rect2(377,72,213,75),Rect2(74,215,119,59),Rect2(470,217,126,61)],
+	"backmountain":SamLand.MOUNTAIN_BLOCKERS.backmountain,
+	"range":SamLand.MOUNTAIN_BLOCKERS.range,
 	"westfield":[Rect2(83,72,174,70),Rect2(382,71,180,72),Rect2(79,220,176,64),Rect2(384,220,178,65)],
 	"plain":[Rect2(49,73,262,74),Rect2(354,76,230,68),Rect2(84,223,454,57)],
 	"meadow":[Rect2(124,193,150,42),Rect2(274,211,168,44),Rect2(441,236,175,42)]}
@@ -240,10 +246,10 @@ const NPC_SEASON_LINES := {
 		"coast":"가을 해는 일찍 지는데, 파도 소리는 해가 진 뒤에도 골목까지 들려.",
 		"creek":"낙엽이 바위 뒤에 모였다가 물살이 세지면 줄지어 떠내려가.",
 		"reservoir":"저녁엔 반대편 산의 단풍이 물에 비쳐서 댐 난간에서 오래 보게 돼.",
-		"backmountain":"도토리 떨어지는 소리에 뒤돌아보면 다람쥐 한 마리가 먼저 와 있어.",
+		"backmountain":"산양삼을 심으려고? 안개가 드는 숲그늘을 찾아봐. 산바람까지 들면 더 좋지.",
 		"range":"등성이가 먼저 붉어져. 산 아래가 물들 때쯤엔 위쪽 잎이 다 떨어지고.",
 		"westfield":"햇볕에 널어 둔 고추를 저녁 전에 거둬요. 이슬 들기 전에 들여놔야죠.",
-		"plain":"감자 캔 자리엔 흙덩이만 남아. 한 이랑이 비면 다음 이랑이 눈에 들어오지.",
+		"plain":"내년 봄에 인삼 심을 밭이면 호밀부터 뿌려 봐요. 겨울에 흙이 맨살을 드러내지 않게요.",
 		"meadow":"마른 풀 사이로 바람이 지나가는 게 들려. 여름엔 풀벌레 소리가 덮었는데.",
 	},
 	"Winter":{
@@ -252,7 +258,7 @@ const NPC_SEASON_LINES := {
 		"creek":"계곡 가장자리는 희게 얼어도 깊은 데서는 물소리가 계속 나.",
 		"reservoir":"새벽에는 제방 난간부터 하얗게 서리가 내려. 해가 들면 손 닿는 곳부터 녹아.",
 		"backmountain":"밤새 눈이 내리면 아침에 작은 발자국이 솔숲 안쪽으로 이어져 있어.",
-		"range":"눈 쌓인 산길을 걷고 돌아오면 장화 밑의 눈부터 털어 내게 되지.",
+		"range":"산마루에서 눈썰매를 타고 내려오면 뜨끈한 어묵국물이 생각나지.",
 		"westfield":"빈 밭이 잠잠해요. 마루에 앉아 지난해 어느 이랑이 좋았는지 떠올려요.",
 		"plain":"들바람에 눈이 한쪽으로 몰려. 하얀 밭에도 고랑 자리가 어렴풋이 보여.",
 		"meadow":"마른 줄기 위에 눈이 얹히면 바람 지나는 모양이 풀밭에 고스란히 남아.",
@@ -800,6 +806,21 @@ func _input(event: InputEvent) -> void:
 			message=_farm.wildgrass.cut(self)
 			queue_redraw()
 			return
+		if _shop.is_empty() and _farm.frontier and id in ["village","backmountain","range"] and (key==KEY_F11 or key==KEY_E and _winter_stop()):
+			if _farm._season_index()!=3:message="빙상장과 스키장은 겨울에 열려요."
+			elif winter_requested.get_connections().size():
+				suspended=true
+				winter_requested.emit(id!="village")
+			return
+		if _upland and key==KEY_F10 and _farm.frontier and _shop.is_empty():
+			if sam_requested.get_connections().size():
+				suspended=true
+				sam_requested.emit()
+			return
+		if _upland and key==KEY_X and sam_markers.zone!="":
+			sam_markers.zone=""
+			queue_redraw()
+			return
 		if key==KEY_F8 and _shop.is_empty():
 			suspended=true
 			fish_album.open_view(_farm)
@@ -1341,6 +1362,10 @@ func hint() -> String:
 				var label:String={"story":"추억 만들기","date":"나들이","confess":"고백","propose":"청혼","wedding":"혼례"}[action]
 				return "F2  %s 씨와 %s   ·   T  이야기"%[who.name,label]+("   ·   F  입장·알바" if _job_site()>=0 else "")
 	return text
+
+func _winter_stop()->bool:
+	if not _farm or _farm._season_index()!=3 or not _farm.frontier:return false
+	return (id=="village" and _near(SnowLog.RINK)) or (id=="backmountain" and avatar.distance_to(SnowLog.SLOPE)<24)
 
 func _outdoor_hint() -> String:
 	if wild.active: return wild.hint(self)
@@ -2014,6 +2039,12 @@ func _draw() -> void:
 				draw_circle(dot,3.5,Color("#664421ac"))
 				draw_circle(dot,2.2,Color("#ffef9b"))
 	if id=="backmountain": _draw_goblin()
+	if _farm.frontier and season=="Winter" and id in ["village","backmountain"]:
+		var gate:Vector2=SnowLog.RINK if id=="village" else SnowLog.SLOPE
+		if view.grow(54).has_point(gate):
+			SnowArt.sign(self,gate,id!="village")
+			_tag(gate-Vector2(0,42),"빙상장 F11" if id=="village" else "스키장 F11",76,_winter_stop())
+	sam_markers.plots(self)
 	wild.draw_ground(self)
 	# Character renderers use their own transforms. Give them screen positions once.
 	scene_transform()
@@ -2066,7 +2097,7 @@ func _draw() -> void:
 	if _extended:
 		_t(transport.summary(self) if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
 	elif id in ["backmountain","range"] and not wild.active:
-		_t("J 설화첩  ·  K 무기",Vector2(132,28),90,11,GOLD)
+		_t("J 설화  F10 삼밭",Vector2(132,28),90,11,GOLD)
 	elif id in diving.AREAS:
 		if id=="creek" and season=="Summer": _t("N 피서",Vector2(107,28),37,10,GOLD)
 		_t("V 잠수" if _farm.dive_day<_farm.day else "잠수 완료",Vector2(145,28),56,11,GOLD)
@@ -2089,6 +2120,8 @@ func _draw() -> void:
 	draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
 	_box(Rect2(10,304,620,48),"#203b33","#788e70")
 	var interaction := hint()
+	if _winter_stop() and not wild.active and _shop.is_empty():
+		interaction="E  솔내공원 빙상장   ·   얼음썰매 / 팽이치기 / 피겨스케이팅" if id=="village" else "E  산마루 스키장   ·   스키 / 스노보드 / 눈썰매"
 	if interaction.begins_with("E"):
 		_box(Rect2(21,312,18,15),"#ad9361","#d3bf8a")
 		_t("E",Vector2(21,323),18,10,Color("#273b31"),HORIZONTAL_ALIGNMENT_CENTER)
@@ -2139,6 +2172,10 @@ func _draw() -> void:
 	if _speech_left<=0 and not guide.strolling and (message=="" or message.ends_with("에 도착했습니다.")):
 		var weed_note:String=_farm.wildgrass.prompt(self)
 		if weed_note!="":note=weed_note
+	if _upland and not wild.active and _speech_left<=0 and _farm.frontier and (message=="" or message.ends_with("에 도착했습니다.")):
+		if sam_markers.zone!="":note=sam_markers.hint(self)
+		elif _farm._season_index()==2 and _farm.wildgrass.prompt(self)=="":
+			note="가을 산길  ·  발밑 살피기 F10     숲그늘과 물안개, 산바람을 찾아보세요.    K 무기"
 	if pause_seat.sitting:note=message
 	if clue_line!="" and _speech_left>0 and _conversing!="":
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")
