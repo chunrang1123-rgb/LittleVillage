@@ -238,6 +238,11 @@ func _physics_process(delta: float) -> void:
 		if not outing.preview: _advance_clock(delta)
 		if outing.visible: outing.advance(delta)
 		return
+	if home_view.visible and home_view._rooms.exploring():
+		toolbelt_view.hide()
+		_advance_clock(delta)
+		if home_view.visible:home_view._rooms.advance(delta)
+		return
 	if porch.visible:
 		_advance_clock(delta)
 		if porch.visible: porch.advance(delta)
@@ -325,6 +330,7 @@ func _advance_clock(delta: float) -> void:
 		_return_home_after_sleep()
 
 func _return_home_after_sleep() -> void:
+	if home_view.visible:home_view.close_view()
 	field_view.close()
 	outing.leave()
 	porch.leave()
@@ -639,6 +645,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				message_time = 7.0
 				if state.squirrel.stage > previous:
 					impact.strike(FORAGE_POINTS[2], "seed")
+		KEY_ENTER, KEY_KP_ENTER:
+			if _target()!=19 or not state.frontier:return
+			_at_home(false,true)
 		KEY_V:
 			if _target() == 19: _at_home(false)
 			else: _visit_house(_house_for_target(_target()))
@@ -1058,18 +1067,23 @@ func _interact() -> void:
 		_open_book(5)
 		return
 	if target == 19:
-		state.rider.dismount()
-		var previous_day: int = state.day
-		state.sleep_until_morning()
-		_notify("몸살 기운이 있어요. 동쪽 마을의 솔내병원에서 진료받거나 하루 쉬세요." if state.civic.sick else "새로운 하루가 밝았습니다 · %s %d일" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()] if state.day > previous_day else "더 이상 날짜를 진행할 수 없습니다.")
-		if state.day > previous_day:
-			_save_morning()
+		_sleep_at_home()
 		return
 	var house := _house_for_target(target)
 	if not house.is_empty():
 		_open_house(house)
 		return
 	_apply_work(target, WorkTools.recommended(state,target), true)
+
+func _sleep_at_home()->void:
+	state.rider.dismount()
+	var previous_day: int = state.day
+	state.sleep_until_morning()
+	_notify("몸살 기운이 있어요. 동쪽 마을의 솔내병원에서 진료받거나 하루 쉬세요." if state.civic.sick else "새로운 하루가 밝았습니다 · %s %d일" % [FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()] if state.day > previous_day else "더 이상 날짜를 진행할 수 없습니다.")
+	if state.day > previous_day:
+		_save_morning()
+	_update_hud()
+	queue_redraw()
 
 func _open_skills() -> void:
 	if skills_view.visible or stall.visible: return
@@ -1134,7 +1148,7 @@ func _outing_music() -> void:
 	_toggle_music()
 	outing.set_listening(music_enabled and not unfocused)
 
-func _at_home(sitting: bool) -> void:
+func _at_home(sitting: bool, walk_inside:=false) -> void:
 	walking = false
 	move_velocity = Vector2.ZERO
 	state.rider.dismount()
@@ -1143,7 +1157,9 @@ func _at_home(sitting: bool) -> void:
 		porch.enter(state,gentle,music_enabled)
 		if porch.has_ambience(): music.volume_db = -26.0
 	else:
-		home_view.open_home(state)
+		home_view._rooms.cooking.listening=music_enabled and not unfocused
+		if walk_inside:home_view.walk_in(state)
+		else:home_view.open_home(state)
 
 func _porch_music() -> void:
 	_toggle_music()
@@ -1520,6 +1536,7 @@ func _make_hud() -> void:
 	home_view = HomeView.new()
 	root.add_child(home_view)
 	home_view.closed.connect(_housing_closed)
+	home_view.sleep_requested.connect(_sleep_at_home)
 	home_view.changed.connect(_home_changed)
 	porch = Porch.new()
 	root.add_child(porch)
@@ -1829,7 +1846,7 @@ func _world_hint(target: int) -> String:
 		return "%s  ·  Q 황금 다람쥐  ·  인연 %d/4" % [seed, state.squirrel.stage]
 	if target in [29,30]:
 		return ("E: %s 씨앗 채집" % ("산더덕" if target == 31 else "냉이")) if state.forage_available(target - 29) else "오늘은 채집할 씨앗이 없습니다."
-	if target == 19: return "Y 툇마루 · V 증축 · C 10분 휴식 · E 취침 · J 요리 · F2 가족"
+	if target == 19: return "Enter 집 안 · V 증축 · E 취침 · Y 툇마루 · C 휴식 · J 요리 · F2 가족" if state.frontier else "Y 툇마루 · V 증축 · C 10분 휴식 · E 취침 · J 요리 · F2 가족"
 	if target == 6: return "E: 당근 1개로 사료 %d개 제작" % (2 + state.item_count("separator"))
 	if target == 10: return "E: 분뇨 1개로 퇴비 제작" if state.compost_built else "E: 목재 2개로 퇴비통 설치"
 	if target == 11: return "축사 강화 완료 · H 조랑말" if state.barn_upgraded else "E: 목재 2개로 축사 강화"

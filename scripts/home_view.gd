@@ -1,6 +1,7 @@
 extends Control
 ## The farm owns construction and rest. This panel previews the house and confirms spending.
 signal closed
+signal sleep_requested
 signal changed(note: String)
 
 const Art = preload("res://scripts/minhwa_art.gd")
@@ -23,7 +24,7 @@ const Villa=preload("res://scripts/villa.gd")
 const Sun=preload("res://scripts/seasonal_light.gd")
 const Rooms=preload("res://scripts/home_rooms.gd")
 const HOME_NAMES:=Wings.NAMES
-const EXTRAS:=["감자 솥밥","온돌 찜질","가족 차회"]
+const EXTRAS:=["2층과 부엌","온돌 찜질","가족 차회"]
 var _rooms:=Rooms.new()
 var _facade:Texture2D
 var _facade_style:=Vector3i.ZERO
@@ -33,7 +34,7 @@ var _details: Array[Label]=[]
 var _base:=0
 var _visit_button:Button
 var _furnish_button:Button
-const DESCRIPTIONS := ["낮은 처마와 풍경", "두 칸 창과 찻상", "너른 처마와 꽃 화분"]
+const DESCRIPTIONS := ["TV와 조리대", "아랫방과 아침상", "지하 저장고"]
 const ART_SIZES := [Vector2(114, 65), Vector2(142, 77), Vector2(164, 84)]
 const MATERIAL_KEYS := ["wood", "coins", "iron"]
 const MATERIAL_NAMES := ["목재", "돈", "철"]
@@ -92,11 +93,23 @@ func _ready() -> void:
 	_upgrade_button = _button(Rect2(490, 306, 114, 28), "증축하기", _offer_upgrade)
 	_confirm_button = _button(Rect2(392, 306, 92, 28), "증축 확인", _confirm_upgrade)
 	_cancel_button = _button(Rect2(490, 306, 114, 28), "취소", _cancel_confirmation, true)
-	_visit_button=_button(Rect2(363,23,143,27),"집 안 둘러보기 · R",_visit)
+	_visit_button=_button(Rect2(363,23,143,27),"집 안에 들어가기 · R",_visit)
 	_furnish_button=_button(Rect2(234,23,121,27),"집 꾸미기 · I",_decorate)
 	add_child(_rooms)
 	_rooms.returned.connect(_room_return)
+	_rooms.stepped_out.connect(close_view)
+	_rooms.bedtime.connect(_retire)
 	hide()
+
+func walk_in(state:RefCounted)->void:
+	open_home(state)
+	var focused:=get_viewport().gui_get_focus_owner()
+	if focused and is_ancestor_of(focused):focused.release_focus()
+	_rooms.visit(state,true)
+
+func _retire()->void:
+	close_view()
+	sleep_requested.emit()
 
 func _room_return()->void:
 	_notice.text = ""
@@ -255,7 +268,9 @@ func _refresh_materials(offer: Dictionary) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey: return
 	get_viewport().set_input_as_handled()
-	if not event.pressed: return
+	if not event.pressed:
+		if _rooms.visible:_rooms.release(event.physical_keycode if event.physical_keycode else event.keycode)
+		return
 	if event.echo and not (_rooms.visible and _rooms.editor.visible and _rooms.editor.moving>=0 and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_DOWN,KEY_UP]):return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	if _rooms.visible:

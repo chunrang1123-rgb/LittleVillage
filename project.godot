@@ -3,11 +3,15 @@ config_version=5
 
 [application]
 config/name="LittleVillage"
-config/version="0.5.0"
+config/version="0.5.1"
 config/description="Original rural life, livestock, farming and forestry adventure"
 config/icon="res://assets/icon.png"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.0", "GL Compatibility")
+
+[audio]
+general/text_to_speech.windows=true
+general/text_to_speech.macos=true
 
 [display]
 window/size/viewport_width=640

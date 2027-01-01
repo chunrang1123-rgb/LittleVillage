@@ -1,20 +1,31 @@
 extends Control
-## A guided walk around a single floor. Selection changes are cosmetic;
-## a second explicit action settles a meal, bath or tea service.
+## A walkable cutaway, shared by the front door and the renovation preview.
+## The farm retains the outdoor position. Indoor navigation is transient.
 signal returned
-const Art=preload("res://scripts/minhwa_art.gd")
-const Actor=preload("res://scripts/rural_actor.gd")
+signal stepped_out
+signal bedtime
+const Plan=preload("res://scripts/house_plan.gd")
+const MapArt=preload("res://scripts/home_map_art.gd")
+const Television=preload("res://scripts/home_tv.gd")
+const Cooking=preload("res://scripts/home_cooking.gd")
 const Wings=preload("res://scripts/home_wings.gd")
 const Meal=preload("res://scripts/table_meal.gd")
-const ROOMS:=["안방","아랫방","대청","부엌채","온돌 사랑방","누마루"]
-const SPOTS:=[Vector2(1,1),Vector2(0,1),Vector2(2,1),Vector2(0,0),Vector2(1,0),Vector2(2,0)]
+const InteriorView=preload("res://scripts/interior_view.gd")
+const ROOMS:=Plan.ROOMS
 const ACTIONS:=["몸 상태 보기","달걀 한 상","아침 기록","감자 솥밥","온돌 찜질","다 함께 차 한잔"]
 const RECOVER:=[Vector3i.ZERO,Vector3i(32,8,6),Vector3i.ZERO,Vector3i(55,10,8),Vector3i(35,18,10),Vector3i(60,24,28)]
 const GOLD:=Color("#ffda86")
 const PALE:=Color("#fff5d9")
 const INK:=Color("#153934")
-const InteriorView=preload("res://scripts/interior_view.gd")
+const SOFT:=Color("#c0e0c9")
+const VIEW:=Vector2(320,168)
+const DIRECTIONS:={KEY_W:Vector2.UP,KEY_UP:Vector2.UP,KEY_S:Vector2.DOWN,KEY_DOWN:Vector2.DOWN,
+	KEY_A:Vector2.LEFT,KEY_LEFT:Vector2.LEFT,KEY_D:Vector2.RIGHT,KEY_RIGHT:Vector2.RIGHT}
+const LABELS:={"tv":"솔내방송","cook":"요리하기","exit":"마당으로","sleep":"잠자기","jars":"장독 살피기","stock":"식재료 확인","study":"농장 일지"}
 var editor:=InteriorView.new()
+var tv:=Television.new()
+var cooking:=Cooking.new()
+var plan:=Plan.new()
 var farm
 var choice:=0
 var pending:=false
@@ -25,52 +36,190 @@ var feet:=Vector2.ZERO
 var walking:=false
 var facing:=Vector2.DOWN
 var last_day:=0
+var stride:=0.0
+var overview:=false
+var camera:=Vector2.ZERO
+var zoom:=1.0
+var pressed:={}
+var route:=PackedVector2Array()
+var retiring:=false
+var quick_entry:=false
+var edit_from:=-1
 
 func _ready()->void:
 	position=Vector2.ZERO
 	size=Vector2(640,360)
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	mouse_filter=Control.MOUSE_FILTER_STOP
-	add_child(editor)
-	editor.returned.connect(_select)
+	mouse_force_pass_scroll_events=true
+	for child in [editor,tv,cooking]:add_child(child)
+	editor.returned.connect(_after_edit)
+	tv.returned.connect(_resume)
+	cooking.returned.connect(_resume)
 	hide()
 
-func _room(i:int)->Rect2:
-	return Rect2(Vector2(47,48)+SPOTS[i]*Vector2(182,105),Vector2(182,104))
-
-func _feet(i:int)->Vector2:
-	return _room(i).position+Vector2(94,78)
-
-func visit(f)->void:
+func visit(f,from_yard:=false)->void:
+	leave()
 	farm=f
-	editor.close()
-	farm.interior.enter(farm)
-	choice=Wings.level(f)-1
-	feet=_feet(0)+Vector2(0,14)
-	facing=Vector2.DOWN
+	farm.interior.enter(f)
+	quick_entry=from_yard
 	clock=0
-	_select(choice)
+	stride=0
+	overview=false
+	plan.build(f,0)
+	if from_yard:
+		_arrive(Plan.THRESHOLD,Vector2.UP)
+	else:
+		_shortcut(Wings.level(f)-1)
 	show()
 
 func leave()->void:
+	_stop()
 	editor.close()
+	tv.close()
+	cooking.close()
 	pending=false
+	retiring=false
 	farm=null
 	hide()
 
-func _select(i:int)->void:
+func _resume()->void:
+	_stop()
+	message=""
+	queue_redraw()
+
+func _stop()->void:
+	pressed.clear()
+	route.clear()
+	walking=false
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:_stop()
+
+func _after_edit(i:int)->void:
+	# Rebuild after a move or A/B swap. If the editor opened from the
+	# cellar or shared hall, closing it should not teleport us upstairs.
+	if edit_from==i:
+		plan.build(farm,plan.storey)
+		if plan.walkable(feet):
+			_arrive(feet,facing)
+			return
+	plan.build(farm,Plan.floor_for(i))
+	_arrive(plan.landing(i),Vector2.UP if i not in [2,3] else Vector2.DOWN)
+
+func _shortcut(i:int)->void:
 	if i<0 or i>=Wings.level(farm):return
-	choice=i
+	if plan.storey!=Plan.floor_for(i):plan.build(farm,Plan.floor_for(i))
+	_arrive(plan.landing(i),Vector2.UP if i not in [2,3] else Vector2.DOWN)
+
+func _arrive(at:Vector2,look:Vector2)->void:
+	_stop()
+	feet=at
+	facing=look
+	choice=plan.area_at(feet)
+	_refresh_food()
+	_adjust_camera()
+	queue_redraw()
+
+func _refresh_food()->void:
 	pending=false
+	retiring=false
 	message=""
 	var foods:=Meal.available(farm)
 	vegetable="" if foods.is_empty() else foods.front()
+
+func _stairs(action:String)->void:
+	var previous:=plan.storey
+	var next:=previous+(1 if action=="up" else -1)
+	if not plan.build(farm,next):return
+	_arrive(Vector2(-299 if mini(previous,next)<0 else 299,73),Vector2.DOWN)
+
+func exploring()->bool:
+	return visible and not (editor.visible or tv.visible or cooking.visible or pending or retiring)
+
+func _adjust_camera()->void:
+	var bounds:=plan.bounds
+	zoom=0.49 if overview and bounds.size.y>350 else (0.76 if overview else 0.90)
+	if not overview and bounds.size.y<350:zoom=0.795
+	var half:=Vector2(320,138)/zoom
+	var slack:Vector2=(bounds.size*.5-half+Vector2(14,12)).max(Vector2.ZERO)
+	if bounds.size.y<350:slack.y=0
+	var center:=bounds.get_center()
+	var focus:=feet
+	if choice<0 and bounds.size.y>350:focus.y=feet.y
+	camera=center if overview else focus.clamp(center-slack,center+slack)
+	camera=(camera*zoom).round()/zoom
+
+func _step(motion:Vector2)->void:
+	var before:=feet
+	feet=plan.slide(feet,motion)
+	var moved:=feet.distance_to(before)
+	walking=moved>.001
+	if motion!=Vector2.ZERO:facing=motion.normalized()
+	if not walking:return
+	stride+=moved*.16
+	message=""
+	var next:=plan.area_at(feet)
+	if choice!=next:
+		choice=next
+		_refresh_food()
+	_adjust_camera()
+
+func release(key:int)->void:
+	pressed.erase(key)
+
+func advance(delta:float)->void:
+	if not exploring():return
+	clock+=delta
+	var speed:=196.0 if pressed.has(KEY_SHIFT) or farm.rider.running else 115.0
+	var dir:=Vector2.ZERO
+	for key in pressed:dir+=DIRECTIONS.get(key,Vector2.ZERO)
+	if dir.length_squared()>0:
+		_step(dir.normalized()*speed*delta)
+	elif not route.is_empty():
+		while not route.is_empty() and feet.distance_to(route[0])<0.1:route.remove_at(0)
+		if not route.is_empty():
+			_step((route[0]-feet).limit_length(speed*delta))
+			if not walking:route.clear()
+		else:walking=false
+	else:walking=false
 	queue_redraw()
 
-func _move(step:Vector2)->void:
-	var j:=SPOTS.find(SPOTS[choice]+step)
-	if j>=0 and j<Wings.level(farm):_select(j)
-	else:_select(posmod(choice+(1 if step.x+step.y>0 else -1),Wings.level(farm)))
+func _info(action:String)->String:
+	match action:
+		"study":
+			return "아침 일지   ·   "+farm.household.summary()
+		"jars":
+			var jars=farm.heirloom.onggi
+			var ready:=0
+			for i in jars.slots.size():
+				if jars.ready(farm,i):ready+=1
+			return "숙성 중인 독 %d개   ·   손볼 때가 된 독 %d개   ·   마당 F10에서 관리"%[jars.slots.size()-jars.empty_count()-ready,ready]
+		"stock":
+			var h=farm.heirloom
+			return "감자 %d개   달걀 %d개   쌀 %d포     |     된장 %d   간장 %d   고추장 %d묶음"%[farm.item_count("potato"),farm.item_count("egg"),farm.paddy.rice+farm.paddy.premium,h.pantry[2],h.pantry[3],h.pantry[4]]
+	return ""
+
+func _interact()->void:
+	var target:=plan.near(feet)
+	if not target.is_empty():
+		_stop()
+		match target.action:
+			"tv":tv.watch(farm)
+			"cook":cooking.open(farm)
+			"up","down":_stairs(target.action)
+			"exit":
+				leave()
+				stepped_out.emit()
+			"sleep":retiring=true
+			_:message=_info(target.action)
+	elif choice>=0 and choice<6:
+		_stop()
+		_use()
+	elif choice==6:message=_info("study")
+	elif choice==8:message=_info("stock")
+	elif choice==9:message=_info("jars")
+	else:message="시설 가까이 다가가면 이용할 수 있어요."
 
 func _reason()->String:
 	if not is_instance_valid(farm) or choice>=Wings.level(farm):return "방을 다시 선택해 주세요."
@@ -143,51 +292,82 @@ func handle(key:int)->void:
 	if editor.visible:
 		editor.handle(key)
 		return
-	match key:
-		KEY_I:
-			if not pending:editor.open_interior(farm,choice)
-		KEY_ESCAPE,KEY_R:
-			if pending:pending=false
-			else:
+	if tv.visible:
+		tv.handle(key)
+		return
+	if cooking.visible:
+		cooking.handle(key)
+		return
+	if retiring or pending:
+		if key==KEY_ESCAPE:
+			retiring=false
+			pending=false
+		elif key in [KEY_ENTER,KEY_KP_ENTER]:
+			if retiring:
 				leave()
-				returned.emit()
-		KEY_ENTER,KEY_KP_ENTER,KEY_E:_use()
-		_:
-			if pending:return
-			if key>=KEY_1 and key<=KEY_6:_select(key-KEY_1)
-			elif key==KEY_Q and choice==1:
-				var foods:=Meal.available(farm)
-				if not foods.is_empty():
-					vegetable=foods[(foods.find(vegetable)+1)%foods.size()]
-					message=""
-			elif key in [KEY_W,KEY_UP]:_move(Vector2.UP)
-			elif key in [KEY_S,KEY_DOWN]:_move(Vector2.DOWN)
-			elif key in [KEY_A,KEY_LEFT]:_move(Vector2.LEFT)
-			elif key in [KEY_D,KEY_RIGHT]:_move(Vector2.RIGHT)
-			elif key==KEY_TAB:_select((choice+1)%Wings.level(farm))
+				bedtime.emit()
+			else:_use()
+		queue_redraw()
+		return
+	if DIRECTIONS.has(key):
+		route.clear()
+		pressed[key]=true
+		_step(DIRECTIONS[key]*3.0)
+	elif key==KEY_SHIFT:pressed[key]=true
+	elif key>=KEY_1 and key<=KEY_6:_shortcut(key-KEY_1)
+	else:
+		match key:
+			KEY_ESCAPE,KEY_R:
+				if overview:
+					overview=false
+					_adjust_camera()
+				else:
+					leave()
+					if quick_entry:stepped_out.emit()
+					else:returned.emit()
+			KEY_I:
+				_stop()
+				edit_from=choice if choice in range(6) else 0
+				editor.open_interior(farm,edit_from)
+			KEY_E,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:_interact()
+			KEY_F:
+				if choice in range(6):
+					_stop()
+					_use()
+			KEY_M:
+				overview=not overview
+				_adjust_camera()
+			KEY_TAB:_shortcut((choice+1)%Wings.level(farm))
+			KEY_Q:
+				if choice==1:
+					var foods:=Meal.available(farm)
+					if not foods.is_empty():
+						vegetable=foods[(foods.find(vegetable)+1)%foods.size()]
+						message=""
 	queue_redraw()
 
 func _gui_input(event:InputEvent)->void:
-	if editor.visible or not visible or not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_LEFT:return
+	if not visible or not event is InputEventMouseButton or not event.pressed:return
+	if editor.visible or tv.visible or cooking.visible:return
 	accept_event()
-	if Rect2(488,316,130,37).has_point(event.position):handle(KEY_I)
-	elif Rect2(488,264,130,50).has_point(event.position):handle(KEY_ENTER)
-	elif Rect2(493,4,134,38).has_point(event.position):handle(KEY_ESCAPE)
-	elif not pending:
-		for i in Wings.level(farm):
-			if _room(i).has_point(event.position):_select(i)
-
-func _process(delta:float)->void:
-	if not visible or farm==null or editor.visible:return
-	clock+=delta
-	var dest:=_feet(choice)
-	# Cross the completed front hall before turning toward the kitchen wing.
-	var goal:=dest
-	if dest.y<feet.y-0.1:goal=Vector2(dest.x,feet.y) if absf(dest.x-feet.x)>0.1 else dest
-	elif dest.y>feet.y+0.1:goal=Vector2(feet.x,dest.y)
-	walking=feet.distance_to(dest)>0.1
-	facing=feet.direction_to(goal) if walking else Vector2.DOWN
-	feet=feet.move_toward(goal,delta*404)
+	var p:Vector2=event.position
+	if event.button_index==MOUSE_BUTTON_RIGHT:handle(KEY_ESCAPE)
+	elif event.button_index==MOUSE_BUTTON_LEFT:
+		if p.y<32 and p.x>527:handle(KEY_ESCAPE)
+		elif p.y>301 and p.x>491:handle(KEY_ENTER)
+		elif retiring or pending:return
+		elif p.y<32 and p.x>435:handle(KEY_I)
+		elif p.y<32 and p.x>357:handle(KEY_M)
+		elif p.y>301 and choice in range(6):handle(KEY_F)
+		elif p.y>31 and p.y<302:
+			var world:Vector2=(p-VIEW)/zoom+camera
+			var near:=plan.near(feet)
+			if not near.is_empty() and plan.hit(near,world):
+				_interact()
+			else:
+				_stop()
+				route=plan.route(feet,world)
+				if route.is_empty():message="그곳까지 갈 수 없어요. 빈 바닥을 선택해 주세요."
 	queue_redraw()
 
 func _rect(x:float,y:float,w:float,h:float,col:String)->void:
@@ -198,45 +378,64 @@ func _line(x:int,y:int,w:int,t:String,px:int,c:Color)->void:
 	while px>9 and font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>w:px-=1
 	draw_string(font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,w,px,c)
 
-func _floor(i:int)->void:
-	var r:=_room(i)
-	var p:=r.position
-	var x:=p.x
-	var y:=p.y
-	InteriorView.paint(self,farm,i,r,farm.interior.finish)
-	var active:=i==choice
-	if active:draw_rect(r.grow(-2),GOLD,false,3)
-	_rect(x+6,y+80,110,20,"#ffdf95" if active else "#41291ee3")
-	_line(int(x)+14,int(y)+94,96,"%d    %s"%[i+1,ROOMS[i]],12,INK if active else PALE)
+func _badge(at:Vector2,label:String)->void:
+	var p:=((at-camera)*zoom+VIEW).round()
+	var w:=int(get_theme_default_font().get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x)+16
+	_rect(p.x-w/2,p.y-9,w,19,"#1b3934e4")
+	_line(int(p.x)-w/2+8,int(p.y)+4,w-12,label,11,PALE)
+
+func _action_name(kind:String)->String:
+	if kind=="up":return "2층으로" if plan.storey==0 else "1층으로"
+	if kind=="down":return "지하로" if plan.storey==0 else "1층으로"
+	return LABELS.get(kind,"")
 
 func _draw()->void:
-	if not visible or farm==null:return
-	var tier:=Wings.level(farm)
-	_rect(0,0,640,360,"#153934")
-	_rect(0,39,640,224,["#80996c","#61925d","#b08a51","#bdcace"][farm._season_index()])
-	for i in 6:
-		if i<tier:continue
-		var origin:=_room(i).position
-		var tree:int=8 if i in [1,4] else 9+farm._season_index()
-		Art.sprite(self,"courtyard",tree,Rect2(origin+Vector2(23,-1),Vector2(96,99)))
-		if farm._season_index()!=3:
-			Art.sprite(self,"courtyard",13,Rect2(origin+Vector2(110,60),Vector2(66,30)))
-	Art.sprite(self,"courtyard",4,Rect2(5,183,41,47))
-	Art.sprite(self,"courtyard",14,Rect2(593,101,45,64))
-	for i in [3,4,5,1,0,2]:
-		if i<tier:_floor(i)
-	Actor.draw_actor(self,feet.round(),facing,walking,clock*17.0)
-	_line(32,26,246,"우리 집   /   "+Wings.NAMES[tier-1],17,PALE)
-	_line(289,25,208,"제 %d년   ·   방과 마루 %d칸"%[1+(farm.day-1)/112,tier],12,GOLD)
-	_line(507,25,116,"Esc  돌아가기",12,PALE)
-	_line(32,288,429,"%s   /   %s"%[ROOMS[choice],_service()],16,GOLD)
-	_line(32,311,448,message if message!="" else _description(),13,PALE)
-	_rect(490,277,120,34,"#ffda86" if pending else "#356b54")
-	_line(503,299,97,"Enter  확인" if pending else ("E  이용하기" if _reason().is_empty() else "현재 상태"),13,INK if pending else PALE)
-	var hint:="숫자나 방향키로 이동   ·   E 이용"
-	if choice==1:hint+="   ·   Q 채소 바꾸기"
-	elif tier>=4:hint+="   ·   솥밥과 찜질, 차는 하루에 하나만 골라요."
-	_line(32,342,450,"Enter로 결정하고 Esc로 취소합니다." if pending else hint,12,Color("#bfddc5"))
-	if not pending:
-		_rect(490,317,120,33,"#ffda86")
-		_line(504,339,96,"I   집 꾸미기",13,INK)
+	if not visible or farm==null or tv.visible or cooking.visible or editor.visible:return
+	draw_set_transform(VIEW-camera*zoom,0,Vector2.ONE*zoom)
+	MapArt.paint(self)
+	draw_set_transform(Vector2.ZERO)
+	if overview:
+		for id in plan.rooms:
+			var b:Rect2=plan.rooms[id]
+			_badge(b.get_center(),(str(id+1)+"  " if id<6 else "")+ROOMS[id])
+		for piece in plan.pieces:
+			if piece.builtin and piece.action in ["up","down","tv","cook","exit"]:
+				_badge(piece.box.get_center()+Vector2(0,24),_action_name(piece.action))
+	_rect(0,0,640,31,"#143832")
+	_rect(0,30,640,1,"#c39d60")
+	var loc:String=ROOMS[choice] if choice>=0 else Plan.HALL[plan.storey]
+	_line(13,21,179,"우리 집    /    %s    %s"%[Plan.FLOORS[plan.storey],loc],14,PALE)
+	_line(208,20,142,"%s  %d일     %02d:%02d"%[["봄","여름","가을","겨울"][farm._season_index()],farm.season_day(),farm.minute_of_day/60,farm.minute_of_day%60],13,GOLD)
+	_line(362,20,75,"M   가까이" if overview else "M   평면도",12,SOFT)
+	_line(448,20,76,"I   꾸미기",12,SOFT)
+	_line(540,20,92,"Esc   돌아가기",12,SOFT)
+	_rect(0,302,640,58,"#143832")
+	_rect(0,302,640,1,"#d8ae6b")
+	var target:=plan.near(feet)
+	var button:="E  이용"
+	var prompt:="왼쪽은 TV, 오른쪽은 조리대예요."
+	if plan.storey<0:prompt="저온 곳간과 발효실   ·   서쪽 계단으로 올라가요."
+	elif plan.storey>0:prompt="서가에서 아침 일지를 볼 수 있어요. 동쪽 계단으로 내려가요."
+	elif plan.tier>=3:prompt="왼쪽 TV   ·   오른쪽 조리대   ·   서쪽 지하"+("   ·   동쪽 2층" if plan.tier>=4 else "")
+	var hint:="WASD · 방향키 · 클릭 이동     Shift 달리기     E 이용"
+	if choice in range(6):
+		prompt=_description()
+		hint="F  "+_service()+("    Q  채소 바꾸기" if choice==1 else "")+"     ·     숫자 1~%d  방 이동"%plan.tier
+		button="E  "+_service()
+	elif choice==6:button="E  농장 일지"
+	elif choice==8:button="E  식재료"
+	elif choice==9:button="E  장독"
+	if not target.is_empty():
+		button="E  "+_action_name(target.action)
+		if target.action=="tv":prompt="솔내방송   ·   날씨, 마을 이야기와 장터 시세"
+		elif target.action=="cook":prompt="우리 집 부엌   ·   제철 요리와 차를 준비해요."
+		elif target.action=="sleep":prompt="이불을 펴고 내일 아침까지 쉬어요."
+	if not message.is_empty():prompt=message
+	if pending or retiring:
+		button="Enter  확인"
+		hint="Esc   취소"
+		prompt="오늘 하루를 마치고 아침까지 잘까요?" if retiring else _service()+"    /    "+_description()
+	_line(17,325,465,prompt,14,GOLD)
+	_line(17,347,465,hint,12,SOFT)
+	_rect(491,312,135,36,"#ffda86" if pending or retiring else "#397258")
+	_line(501,335,115,button,13,INK if pending or retiring else PALE)
