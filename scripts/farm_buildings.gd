@@ -1,7 +1,7 @@
 extends RefCounted
 ## The small courtyard run is sheltered by the main fence. Once relocated,
 ## only a torn fence interrupts feeding. Animals and existing eggs stay safe.
-const COURT := Vector2(298,300)
+const COURT := Vector2(-85,286)
 const FEES := {"coop":[800,1200],"cow":[2400,3600],"grazing":[1900,2700],"rabbit":[950,1450],"pig":[1800,2600]}
 const GUARD_WOOD:=2
 const REPAIR_COST:=4

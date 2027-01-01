@@ -1,5 +1,6 @@
 extends SceneTree
 const Atlas = preload("res://scripts/farm_atlas.gd")
+const Farm = preload("res://scripts/game_state.gd")
 var failures := 0
 var routes: Array[Vector2] = []
 var cancels := 0
@@ -17,7 +18,7 @@ func _run() -> void:
 	var atlas := Atlas.new()
 	host.add_child(atlas)
 	atlas.selected.connect(func(where: Vector2, text: String):
-		check(not atlas.visible and text == Atlas.LANDMARKS[atlas.choice][0], "valid hidden selection")
+		check(not atlas.visible and text == atlas.points[atlas.choice][0], "valid hidden selection")
 		routes.append(where)
 	)
 	atlas.cancelled.connect(func():
@@ -62,11 +63,59 @@ func _run() -> void:
 	await process_frame
 	atlas.close_map()
 	check(cancels == 3 and routes.size() == 2, "G and mouse cancel, no duplicate callback")
+	var farm := Farm.new()
+	farm.start_farm()
+	farm.companion.adopt("dog")
+	atlas.open_map(Vector2(-92,25),farm)
+	check(atlas._player == Vector2(-92,25) and atlas.choice == 18, "signed player in compost corner")
+	check(atlas._project(Vector2(-265,-164)) == Atlas.MAP.position and atlas._project(Vector2(1460,640)) == Atlas.MAP.end, "expanded projection")
+	check(atlas.points.size() == 20, "stones hidden in year one")
+	check(atlas.points[0][1] == Vector2(372,165) and atlas.points[7][1] == Vector2(-85,286), "house and sheltered coop")
+	check(atlas.points[2][1] == Vector2(230,257) and atlas.points[1][1] == Vector2(458,247), "well and garden")
+	check(atlas.points[3][1] == Vector2(164,164) and atlas.points[17][1] == Vector2(239,169), "walkable orchard targets")
+	check(atlas.points[14][1] == Vector2(-222,66) and atlas.points[19][1] == Vector2(-215,153), "both western forage sites")
+	_check_frontier(atlas)
+	await process_frame
+	_click(atlas.points[7][2])
+	check("안전" in atlas._title.text, "sheltered yard")
+	_key(KEY_ENTER)
+	check(routes.back() == Vector2(-85,286), "negative waypoint emitted intact")
+	farm.day = 113
+	farm._housing.levels["coop"] = 2
+	farm.fields.beds.append(Vector2(123,498))
+	atlas.open_map(Vector2(515,-115),farm)
+	check(atlas.points.size() == 24 and atlas.points[atlas.choice][0] == "현무" and atlas.points[21][1] == Vector2(-218,245), "guardian locations after year one")
+	check(atlas.points[7][1] == Vector2(1020,292), "upgraded coop moves east")
+	_check_frontier(atlas)
+	await process_frame
+	_click(atlas.points[7][2])
+	check("울타리 밖" in atlas._title.text, "open pasture")
+	_key(KEY_ESCAPE)
+	atlas.open_map(Vector2(372,223))
+	check(atlas.points == Atlas.LANDMARKS and not atlas._names.back().visible, "expanded labels cleared on legacy map")
+	atlas.close_map()
 	host.queue_free()
 	await process_frame
 	if failures == 0:
 		print("FARM ATLAS PASS: %d landmarks including shared facilities, player orientation, selection, focus restore, click targets, labels and cancellation" % Atlas.LANDMARKS.size())
 	quit(0 if failures == 0 else 1)
+
+func _check_frontier(atlas) -> void:
+	for i in atlas.points.size():
+		var entry: Array = atlas.points[i]
+		var bounds: Rect2 = atlas._names[i].get_rect()
+		check(Atlas.MAP.encloses(bounds), "on map " + entry[0])
+		for j in i:
+			check(not bounds.intersects(atlas._names[j].get_rect()), "separate label " + entry[0])
+		check(not bounds.has_point(atlas._project(atlas._player)), "player visible " + entry[0])
+		_click(entry[2])
+		check(atlas.choice == i, "select label " + entry[0])
+		_click(atlas._project(entry[1]))
+		check(atlas.choice == i, "select marker " + entry[0])
+		for c in [atlas._names[i],atlas._hint,atlas._title]:
+			var f: Font = c.get_theme_font("font")
+			var pixels: int = c.get_theme_font_size("font_size")
+			check(f.get_string_size(c.text,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x <= c.size.x + 1, "fits " + c.text)
 
 func _key(code: int) -> void:
 	var e := InputEventKey.new()

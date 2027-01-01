@@ -59,8 +59,10 @@ func _initialize()->void:
 		if not rows.has(id):continue
 		var row:Dictionary=rows[id]
 		check(row.label==Farm.FieldPlan.NAMES[Farm.FieldPlan.SPECIES.find(id)] and row.category==0 and row.bonus and row.qty==2,"name, stock and staff "+id)
+		var unit:int=f.sale_prices()[id]
+		check(row.base==unit and f.base_prices()[id]==Farm.FRUIT_PRICES[id],"today's quote and stable base "+id)
+		var base:int=unit*2
 		var q:Dictionary=f.coop.shop.list_goods(f,{id:2})
-		var base:int=Farm.FRUIT_PRICES[id]*2
 		check(q.ok and q.base==base and q.net==roundi(base*1.55)-roundi(base*.1) and f.item_count(id)==0,"consign "+id)
 		var loaded:=Farm.new()
 		var data=JSON.parse_string(JSON.stringify(f.snapshot()))

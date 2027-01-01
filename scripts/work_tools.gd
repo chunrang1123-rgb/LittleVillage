@@ -3,7 +3,7 @@ extends RefCounted
 ## This bridge never spends stamina, changes an animal or grants items itself.
 const State = preload("res://scripts/game_state.gd")
 const Belt = preload("res://scripts/toolbelt.gd")
-const ROOTS := ["carrot","potato","moonroot"]
+const ROOTS := ["carrot","potato","moonroot","onion"]
 const CUTTABLE := ["tomato","cucumber","pepper","lettuce","zucchini","ember_pumpkin","frostleaf"]
 const COLLECT := {7:"milk_pail",14:"milk_pail",13:"shears",16:"shears",17:"shears",
 	12:"egg_basket",15:"egg_basket",32:"egg_basket",33:"egg_basket",18:"basket"}

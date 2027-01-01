@@ -17,21 +17,24 @@ const INDUSTRY_FORMAT_VERSION := 2
 const LIVESTOCK_FORMAT_VERSION := 3
 const MAX_BYTES := 1024 * 1024
 const MAX_COORDINATE := 100000.0
+const FRONTIER_MIN := Vector2(-265, -164)
+const FRONTIER_MAX := Vector2(1460, 640)
 
 static func save_game(state, player: Vector2, path: String = DEFAULT_PATH) -> String:
 	if not _valid_path(path):
 		return "Invalid save path."
-	if not _valid_position({"x": player.x, "y": player.y}):
-		return "Cannot save an invalid player position."
 	if not (state is Object) or not state.has_method("snapshot"):
 		return "Game state is unavailable."
 	var data = state.snapshot()
 	if not (data is Dictionary):
 		return "Game state is not a dictionary."
 
+	var position := {"x": player.x, "y": player.y}
+	if not _valid_position(position, data):
+		return "Cannot save an invalid player position."
 	var envelope := {
 		"version": FORMAT_VERSION,
-		"position": {"x": player.x, "y": player.y},
+		"position": position,
 		"state": data,
 	}
 	var encoded := JSON.stringify(envelope, "", true, true)
@@ -155,11 +158,11 @@ static func _read_envelope(path: String) -> Dictionary:
 	if not _is_number(version) or float(version) not in [float(LEGACY_FORMAT_VERSION), float(INDUSTRY_FORMAT_VERSION), float(LIVESTOCK_FORMAT_VERSION), float(ORDER_FORMAT_VERSION), float(MINE_FORMAT_VERSION), float(CROP_FORMAT_VERSION), float(VITALS_FORMAT_VERSION), float(CALENDAR_FORMAT_VERSION), float(LIFESTYLE_FORMAT_VERSION), float(FORMAT_VERSION)]:
 		return _failure("Save version is not supported.")
 	var position = value.get("position")
-	if not _valid_position(position):
-		return _failure("Saved player position is invalid.")
 	var data = value.get("state")
 	if not (data is Dictionary):
 		return _failure("Saved game state is invalid.")
+	if not _valid_position(position, data):
+		return _failure("Saved player position is invalid.")
 	# A genuine v1 file has neither schema nor industry. A v2 file has
 	# the original industry dictionary but no livestock dictionary.
 	# v3 adds livestock, v4 community orders, v5 mine progression, and
@@ -239,13 +242,18 @@ static func _rotate_rollback(rollback: String, backup: String) -> bool:
 		return false
 	return _rename(rollback, backup) == OK
 
-static func _valid_position(value) -> bool:
+static func _valid_position(value, data: Dictionary) -> bool:
 	if not (value is Dictionary):
 		return false
 	var x = value.get("x")
 	var y = value.get("y")
 	if not _is_number(x) or not _is_number(y):
 		return false
+	# The file, not the currently running farm, decides the coordinate space.
+	# Old games keep their original validation even when loaded from a new farm.
+	if data.get("farm_buildings") is Dictionary and data.get("homestead") is Dictionary:
+		return float(x) >= FRONTIER_MIN.x and float(y) >= FRONTIER_MIN.y \
+			and float(x) <= FRONTIER_MAX.x and float(y) <= FRONTIER_MAX.y
 	return float(x) >= 0.0 and float(y) >= 0.0 and float(x) <= MAX_COORDINATE and float(y) <= MAX_COORDINATE
 
 static func _is_number(value) -> bool:

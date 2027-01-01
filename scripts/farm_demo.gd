@@ -65,19 +65,19 @@ const GameState = preload("res://scripts/game_state.gd")
 const SaveStore = preload("res://scripts/save_store.gd")
 const FarmBook = preload("res://scripts/farm_book.gd")
 const WorkChallenge = preload("res://scripts/work_challenge.gd")
-const START_POSITION := Vector2(372, 264)
+const START_POSITION := Vector2(372, 242)
 const PLOTS := [Vector2(458, 247), Vector2(506, 247), Vector2(458, 295), Vector2(506, 295)]
 # Original four plots keep their legacy IDs; the west field uses targets 21–28.
 const WEST_PLOTS := [Vector2(75,450), Vector2(123,450), Vector2(171,450), Vector2(219,450), Vector2(75,498), Vector2(123,498), Vector2(171,498), Vector2(219,498)]
-const FORAGE_POINTS := [Vector2(72,235), Vector2(128,271), Vector2(802,100)]
+const FORAGE_POINTS := [Vector2(-222,66), Vector2(-215,153), Vector2(802,100)]
 const SELL := Vector2(671, 487)
 const SEEDS := Vector2(591, 487)
 const FEED := Vector2(752, 500)
 const COW := Vector2(866, 564)
 const FOREST_PLOTS := [Vector2(425, 466), Vector2(510, 466)]
-const COMPOST := Vector2(334, 466)
+const COMPOST := Vector2(-92, 25)
 const BARN_STATION := Vector2(856, 512)
-const SLEEP := Vector2(372, 223)
+const SLEEP := Vector2(372, 165)
 # Five shared ranch properties. Legacy animal targets retain their IDs but
 # resolve to one entrance per building rather than a separate animal pen.
 const RANCH_TARGETS := [12,13,14,15,16,17,18,32,33]
@@ -86,12 +86,12 @@ const RANCH_ENTRANCES := {"cow":COW,"coop":Vector2(1020,292),"grazing":Vector2(1
 const RANCH_ART := {"coop":0,"grazing":1,"rabbit":2,"pig":3}
 const RANCH_COLORS := {"coop":"#a05b49","grazing":"#596e68","rabbit":"#be9a65","pig":"#6b8460"}
 # Four directional guardian stones: a first playable lore layer, no rewards.
-const GUARDIAN_POINTS := [Vector2(1400,350), Vector2(45,350), Vector2(740,580), Vector2(515,80)]
+const GUARDIAN_POINTS := [Vector2(1400,350), Vector2(-218,245), Vector2(740,580), Vector2(515,-115)]
 const GUARDIAN_NAMES := ["동쪽 청룡", "서쪽 백호", "남쪽 주작", "북쪽 현무"]
 const GUARDIAN_LORE := ["청룡의 돌 · 산골에 물길을 열고 새싹을 깨운다는 이야기가 전해진다.", "백호의 돌 · 숲을 아끼고 산짐승과 더불어 살라는 뜻을 새겼다.", "주작의 돌 · 따뜻한 불빛 아래 이웃과 수확의 기쁨을 나누었다.", "현무의 돌 · 겨울에도 땅과 샘을 지키며 기다림을 가르친다."]
 const GUARDIAN_COLORS := ["#417f78", "#eee3ce", "#b85746", "#454d5e"]
 const TARGET_POINTS := [PLOTS[0], PLOTS[1], PLOTS[2], PLOTS[3], SEEDS, SELL, FEED, COW, FOREST_PLOTS[0], FOREST_PLOTS[1], COMPOST, BARN_STATION, RANCH_ENTRANCES.coop, RANCH_ENTRANCES.grazing, RANCH_ENTRANCES.grazing, RANCH_ENTRANCES.coop, RANCH_ENTRANCES.rabbit, RANCH_ENTRANCES.grazing, RANCH_ENTRANCES.pig, SLEEP, MINE_GATE, WEST_PLOTS[0], WEST_PLOTS[1], WEST_PLOTS[2], WEST_PLOTS[3], WEST_PLOTS[4], WEST_PLOTS[5], WEST_PLOTS[6], WEST_PLOTS[7], FORAGE_POINTS[0], FORAGE_POINTS[1], FORAGE_POINTS[2], RANCH_ENTRANCES.coop, RANCH_ENTRANCES.coop, GUARDIAN_POINTS[0], GUARDIAN_POINTS[1], GUARDIAN_POINTS[2], GUARDIAN_POINTS[3], Vector2(742, 398)]
-const HOUSE := Rect2(296, 132, 152, 72)
+const HOUSE := Rect2(296, 74, 152, 72)
 const BARN := Rect2(790, 428, 132, 68)
 # Fence rails leave 48-pixel gates at north and south.
 const FENCES := [
@@ -136,6 +136,7 @@ var hud_stats: Label
 var hud_route: Label
 var hud_vital_bars: Array[ProgressBar] = []
 var hud_vital_labels: Array[Label] = []
+var price_board: Control
 var guide_panel: Control
 var book: Control
 var challenge: Control
@@ -179,8 +180,8 @@ func _ready() -> void:
 		obstacles.append(Rect2(tree - Vector2(9, 10), Vector2(18, 16)))
 	camera = Camera2D.new()
 	camera.position = player
-	camera.limit_left = 0
-	camera.limit_top = -108
+	camera.limit_left = -265
+	camera.limit_top = -272
 	camera.limit_right = int(MAP.x)
 	camera.limit_bottom = int(MAP.y) + 138
 	add_child(camera)
@@ -289,12 +290,21 @@ func _physics_process(delta: float) -> void:
 			if not suggested.is_empty():
 				_notify("마을 소식 · 오늘 %s 어때요?  [J → 요리 수첩]" % GameState.Kitchen.RECIPES[suggested].label)
 				message_time = 12.0
-	camera.position = player
 	impact.advance(delta)
 	camera.offset = Vector2.ZERO if gentle else impact.shake()
 	camera.zoom = Vector2.ONE * zoom_target if gentle else camera.zoom.lerp(Vector2.ONE * zoom_target, minf(1.0, delta * 12.0))
+	camera.position = _camera_focus(player,camera.zoom.x)
 	_update_hud()
 	queue_redraw()
+
+func _camera_focus(at:Vector2,lens:float)->Vector2:
+	# At the widest setting, pan from the yard rather than cropping its
+	# western corners when the player stands on the walk in front of the house.
+	if not state.frontier or lens>=0.74:return at
+	var center:=Courtyard.BASE_YARD.get_center()+Vector2(0,25)
+	var distance:=(at-center).abs()
+	var weight:=(1.0-smoothstep(0.62,0.74,lens))*(1.0-smoothstep(155,500,distance.x))*(1.0-smoothstep(70,250,distance.y))
+	return at.lerp(center,weight)
 
 func _advance_clock(delta: float) -> void:
 	var serial: int = state.auto_sleep_serial
@@ -332,13 +342,17 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
+		return
+	if price_board.visible:
+		price_board.handle(event)
+		get_viewport().set_input_as_handled()
 		return
 	if guide_panel.visible and not book.visible:
 		guide_panel.handle(event)
@@ -351,6 +365,12 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if hotkey==KEY_F9 and state.frontier and not _modal_open():
+				get_viewport().set_input_as_handled()
+				move_velocity=Vector2.ZERO
+				walking=false
+				price_board.open_board()
+				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
 				get_viewport().set_input_as_handled()
 				if state._season_index()!=3:
@@ -734,7 +754,7 @@ func _ranch_marker(i:int)->Vector2:
 	return TARGET_POINTS[i]
 
 func _housing_body(id: String) -> Rect2:
-	if _yard_coop(id):return Rect2(267,246,62,30)
+	if _yard_coop(id):return Rect2(GameState.FarmBuildings.COURT-Vector2(31,54),Vector2(62,30))
 	var extended := state.housing_level(id)>1
 	if id == "cow":
 		return BARN if extended else Rect2(804,444,104,52)
@@ -745,7 +765,7 @@ func _housing_body(id: String) -> Rect2:
 func _housing_yard(id: String) -> Rect2:
 	# Leave a 22 px lane between the front rail and the courtyard fence.
 	# The doorway, navigation pin and interaction point remain at COURT.
-	if _yard_coop(id):return Rect2(258,277,80,44)
+	if _yard_coop(id):return Rect2(GameState.FarmBuildings.COURT-Vector2(40,23),Vector2(80,44))
 	if id == "cow": return Rect2(796,527,132,69)
 	var p: Vector2 = RANCH_ENTRANCES[id]
 	return Rect2(p-Vector2(96,20),Vector2(192,91))
@@ -768,7 +788,7 @@ func _house_for_target(target: int) -> String:
 
 func _is_blocked(at: Vector2) -> bool:
 	var feet := Rect2(at - Vector2(6, 5), Vector2(12, 7))
-	if at.x < 10.0 or at.y < 36.0 or at.x > MAP.x - 10.0 or at.y > MAP.y - 8.0:
+	if at.x < -255.0 or at.y < -154.0 or at.x > MAP.x - 10.0 or at.y > MAP.y - 8.0:
 		return true
 	if feet.intersects(_home_body()) or (state.housing_built("cow") and feet.intersects(_housing_body("cow"))):
 		return true
@@ -1483,8 +1503,9 @@ func _close_hearts(person:int)->void:
 func _waypoint() -> Vector2:
 	var yard := Courtyard.bounds(state.frontier)
 	var inside := yard.has_point(player)
-	if inside != yard.has_point(pin) and (absf(player.x-372)>18 or absf(player.y-349)>20):
-		return Courtyard.GATE
+	var gate := Courtyard.gate(state.frontier)
+	if inside != yard.has_point(pin) and (absf(player.x-gate.x)>18 or absf(player.y-gate.y)>20):
+		return gate
 	return pin
 
 func _set_pin(destination: Vector2, place: String) -> void:
@@ -1549,6 +1570,9 @@ func _make_guide(root: Control) -> void:
 	guide_panel = preload("res://scripts/first_year_guide.gd").new()
 	root.add_child(guide_panel)
 	guide_panel.setup(self)
+	price_board=preload("res://scripts/market_board.gd").new()
+	root.add_child(price_board)
+	price_board.setup(self)
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
 	var panel := Panel.new()
@@ -1601,11 +1625,11 @@ func _update_hud() -> void:
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
 	if state.frontier:hud_stats.text="%s원   %s ×%s   물 %d/%d"%[_quantity(state.coins),crop.label,_stock(crop.seed),state.fields.water,state.can_capacity()]
-	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F10 삼·장"
-	if state.frontier and state._season_index()==3 and state.life.active=="":hud_tip.text="F11  빙상장 · 스키장     F10  삼밭과 장독대"
+	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F9 시세"
+	if state.frontier and state._season_index()==3 and state.life.active=="":hud_tip.text="F9 시세   F10 삼·장   F11 겨울 운동"
 	if state.frontier and state.day<=GameState.DAYS_PER_YEAR and state.life.active=="":
-		hud_tip.text="F1 생활 수첩    G 지도    O 성장    E 살피기"
-	if state.day%5==0: hud_tip.text="오일장 · 동쪽 마을 좌판 +20%     G 지도"
+		hud_tip.text="F1 수첩   G 지도   F9 시세·소문   E 살피기"
+	if state.day%5==0: hud_tip.text="오일장 · 마을 좌판 +20%    F9 시세·소문"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
 		hud_tip.text = "T  할머니 전화  ·  음식 받기     G 지도"
@@ -1978,9 +2002,9 @@ func _draw_atmosphere() -> void:
 	var darkness := SeasonalLight.darkness(state.day, state.minute_of_day)
 	var twilight := SeasonalLight.twilight(state.day, state.minute_of_day)
 	if twilight > 0.0:
-		draw_rect(Rect2(0,-108,MAP.x,MAP.y+246), Color(1.0, 0.69, 0.30, twilight * 0.10))
+		draw_rect(Rect2(-265,-272,MAP.x+265,MAP.y+410), Color(1.0, 0.69, 0.30, twilight * 0.10))
 	if darkness > 0.0:
-		draw_rect(Rect2(0,-108,MAP.x,MAP.y+246), Color(0.13, 0.22, 0.42, darkness * 0.34))
+		draw_rect(Rect2(-265,-272,MAP.x+265,MAP.y+410), Color(0.13, 0.22, 0.42, darkness * 0.34))
 	if darkness > 0.12:
 		var bounds := _home_bounds()
 		var lights: Array = [[0.72],[0.26,0.71],[0.15,0.35,0.63,0.82]][state.home_level-1]
@@ -2007,8 +2031,8 @@ func _draw_land() -> void:
 			grass = "#b4cabf"
 			flower = "#f7f9df"
 	# Continue the hillside under the HUD so edge destinations remain in view.
-	_r(0, -108, MAP.x, MAP.y + 246, ground)
-	var meadow := Rect2(0,0,MAP.x,MAP.y)
+	_r(-265, -272, MAP.x + 265, MAP.y + 410, ground)
+	var meadow := Rect2(-265,-164,MAP.x+265,MAP.y+164)
 	var textured := _surface(0,meadow,_ground_tint(),148.0)
 	var snow := season == "Winter"
 	if textured:
@@ -2030,14 +2054,14 @@ func _draw_land() -> void:
 	for side in [-1, 1]:
 		if side == -1 and player.y > 290 or side == 1 and player.y < 345:
 			continue
-		var edge := 0 if side < 0 else int(MAP.y)
-		var hillside := Rect2(0,edge-108 if side < 0 else edge,MAP.x,108 if side < 0 else 138)
+		var edge := -164 if side < 0 else int(MAP.y)
+		var hillside := Rect2(-265,edge-108 if side < 0 else edge,MAP.x+265,108 if side < 0 else 138)
 		draw_rect(hillside,Color("#a7bec4" if snow else ("#947742" if autumn else "#426c53")))
 		if textured:
 			_surface(6,hillside,Color("#bdc4c4" if snow else ("#c6a47d" if autumn else "#9fae99")),104.0)
 			# Mountain border is scenery only. Keep travel entrances at existing map coordinates.
 			for row in range(1 if state.frontier else 2):
-				for x in range(-30+row*43,int(MAP.x)+40,110 if state.frontier else 82):
+				for x in range(-285+row*43,int(MAP.x)+40,110 if state.frontier else 82):
 					if absf(float(x)-player.x) > 780:
 						continue
 					var h := 54.0+float(posmod(x*7+row*21,30))
@@ -2047,7 +2071,7 @@ func _draw_land() -> void:
 			continue
 		for row in range(3):
 			var shade: String = (["#869ea7","#729394","#456d72"] if snow else (["#9f6732","#80533a","#674539"] if autumn else ["#457759","#365f53","#264e46"]))[row]
-			for x in range(-24, int(MAP.x)+25, 36):
+			for x in range(-280, int(MAP.x)+25, 36):
 				if absf(float(x)-player.x) > 780:
 					continue
 				var h := 26 + posmod(x * 7 + row * 17, 31)
@@ -2065,12 +2089,12 @@ func _draw_land() -> void:
 		for p in [Vector2(73,93),Vector2(200,76),Vector2(476,128),Vector2(668,104),Vector2(846,118),Vector2(910,227),Vector2(1355,112),Vector2(104,574),Vector2(245,591),Vector2(402,601),Vector2(615,541),Vector2(906,551),Vector2(1357,568)]:
 			_ground_wash(p,Vector2(25,15),4,_ground_tint(),0.77)
 			_object(7,Rect2(p-Vector2(16,22),Vector2(32,25)),Color("#e8e5d7"))
-		for p in [Vector2(21,107),Vector2(46,284),Vector2(144,184),Vector2(229,142),Vector2(476,183),Vector2(669,162),Vector2(821,217),Vector2(909,87),Vector2(1407,206),Vector2(334,544),Vector2(573,585),Vector2(836,567),Vector2(918,613),Vector2(1400,513)]:
+		for p in [Vector2(21,107),Vector2(46,284),Vector2(-136,204),Vector2(132,-46),Vector2(476,183),Vector2(669,162),Vector2(821,217),Vector2(909,87),Vector2(1407,206),Vector2(334,544),Vector2(573,585),Vector2(836,567),Vector2(918,613),Vector2(1400,513)]:
 			var shrub_color := Color("#d0d7d2") if snow else _ground_tint()
 			_object(12,Rect2(p-Vector2(18,25),Vector2(36,29)),shrub_color)
 	else:
-		for y in range(0, int(MAP.y), 16):
-			for x in range(0, int(MAP.x), 16):
+		for y in range(-164, int(MAP.y), 16):
+			for x in range(-265, int(MAP.x), 16):
 				var v := (x * 41 + y * 67 + (x * y) / 256) as int
 				if posmod(v, 11) < 3:
 					_r(x + 2, y + 9, 2, 3, grass)
@@ -2078,8 +2102,8 @@ func _draw_land() -> void:
 				if posmod(v, 37) == 0:
 					_r(x + 10, y + 3, 2, 2, flower)
 	# Paths with dark edging and a light worn center.
-	_path(Rect2(348,338,48,45),3.0)
-	_path(Rect2(0,375,MAP.x,46),2.0)
+	_path(Rect2(348,Courtyard.gate(state.frontier).y-11,48,45),3.0)
+	_path(Rect2(-265,375,MAP.x+265,46),2.0)
 	_path(Rect2(569,417,41,73),3.0)
 	_path(Rect2(569,473,198,31),2.0)
 	if not textured:
@@ -2612,23 +2636,70 @@ func _draw_forestry() -> void:
 
 func _draw_compost_bin() -> void:
 	var p := COMPOST
-	_at(p, -23, -13, 46, 30, "#718d57")
-	_at(p, -18, -9, 36, 23, "#9c7952")
+	_shadow(p+Vector2(0,7),54,15,0.31)
 	if not state.compost_built:
-		_at(p, -17, -9, 34, 2, "#d4b87c")
-		_at(p, -17, 11, 34, 2, "#d4b87c")
-		_at(p, -17, -9, 2, 23, "#d4b87c")
-		_at(p, 15, -9, 2, 23, "#d4b87c")
-		_at(p, -7, -1, 16, 4, "#7b573d")
-		_at(p, -3, -6, 5, 13, "#a07b52")
+		# Only a ribboned marker, loose leaves, timber and a borrowed spade.
+		# The interaction label appears on approach in _draw_station_labels.
+		_at(p,-19,-20,4,25,"#50372a")
+		_at(p,-18,-19,2,23,"#b9824c")
+		_at(p,-18,-19,2,2,"#f2c686")
+		_at(p,-19,-16,12,4,"#ac3d2d")
+		_at(p,-16,-16,8,2,"#ef6640")
+		_at(p,-9,-14,4,4,"#ce462f")
+		_at(p,-20,-16,4,3,"#f18c52")
+		_at(p,-12,-3,29,10,"#62422a")
+		_at(p,-7,-7,16,4,"#6d502e")
+		for leaf in [Vector2(-10,-2),Vector2(-5,-6),Vector2(1,-8),Vector2(6,-5),Vector2(11,-2),Vector2(4,1),Vector2(18,8),Vector2(-1,12)]:
+			_at(p+leaf,0,0,6,3,"#8b5222")
+			_at(p+leaf,0,-1,4,3,"#d48834")
+			_at(p+leaf,1,-1,3,1,"#ffcc60")
+		# The steel blade is sunk into the leaf pile.
+		_at(p,9,-6,11,12,"#403b33")
+		_at(p,10,-5,9,9,"#747776")
+		_at(p,11,-5,3,8,"#bec9bf")
+		_at(p,9,-1,2,6,"#694425")
+		_at(p,17,2,5,4,"#694425")
+		_at(p,13,-17,4,15,"#4f3629")
+		_at(p,14,-16,2,12,"#e8ad68")
+		_at(p,10,-24,10,3,"#533125")
+		_at(p,11,-23,8,1,"#ff9964")
+		_at(p,10,-21,3,5,"#ad452d")
+		_at(p,17,-21,3,5,"#ad452d")
+		_at(p,11,-17,8,2,"#873923")
+		for i in 3:
+			var plank := p+Vector2(-23+i*2,7-i*4)
+			_at(plank,0,0,26,5,"#54351f")
+			_at(plank,1,1,24,3,"#b07039")
+			_at(plank,1,1,21,1,"#efbb78")
+			_at(plank,21,1,2,2,"#f6d18f")
+			_at(plank,6,0,2,4,"#685138")
+			_at(plank,7,0,1,4,"#ded19c")
 		return
-	_at(p, -18, -20, 36, 29, "#674f38")
-	_at(p, -15, -17, 30, 20, "#a57948")
-	_at(p, -12, -15, 24, 13, "#57583b")
-	_at(p, -10, -13, 12, 4, "#798444")
-	_at(p, 4, -11, 6, 6, "#9d9a52")
-	_at(p, -12, -4, 24, 3, "#795838")
-	_at(p, -14, 3, 28, 3, "#cfaa6c")
+	# Those same boards form a slatted box once built.
+	_at(p,-20,-20,40,30,"#4d3426")
+	_at(p,-19,-19,38,3,"#c3874f")
+	_at(p,-18,-19,36,1,"#e0b773")
+	_at(p,-16,-13,32,12,"#574229")
+	_at(p,-11,-15,16,5,"#665031")
+	for leaf in [Vector2(-15,-10),Vector2(-11,-14),Vector2(-5,-9),Vector2(0,-14),Vector2(7,-11),Vector2(10,-6)]:
+		_at(p+leaf,0,0,6,3,"#6e793f")
+		_at(p+leaf,1,-1,4,2,"#b9b659")
+		_at(p+leaf,4,-2,2,1,"#dfb267")
+	for x in [-20,15]:
+		_at(p,x,-22,5,32,"#4b2e1e")
+		_at(p,x+1,-21,3,30,"#99613b")
+		_at(p,x+1,-21,3,3,"#edc088")
+	for y in [-5,0,5]:
+		_at(p,-19,y,38,4,"#a66738")
+		_at(p,-19,y,38,1,"#db9d60")
+		_at(p,-10,y+2,8,1,"#8a4830")
+		_at(p,8,y+2,5,1,"#7b452b")
+	for x in [-18,13]:
+		_at(p,x,-7,5,18,"#5a341f")
+		_at(p,x+1,-7,3,17,"#cd9253")
+		_at(p,x+1,-7,3,2,"#f2c88e")
+		_at(p,x+2,-3,1,2,"#574334")
+		_at(p,x+2,6,1,2,"#574334")
 
 func _draw_barn_station() -> void:
 	if not state.housing_built("cow"):return
@@ -2899,6 +2970,9 @@ func _draw_plot(p: Vector2, i: int) -> void:
 # Keep buried roots below the furrow. The book and harvested goods still
 # show the complete botanical illustration.
 func _ripe_plant(p: Vector2,id: String) -> bool:
+	if id=="onion":
+		preload("res://scripts/onion_art.gd").field(self,p,2)
+		return true
 	var index := MINHWA_CROP_IDS.find(id)
 	var buried := {"potato":0.79,"carrot":0.50,"moonroot":0.61}
 	if not buried.has(id):
@@ -2920,6 +2994,9 @@ func _ripe_plant(p: Vector2,id: String) -> bool:
 	return true
 
 func _draw_crop_sprite(p: Vector2, id: String, stage: int, tint: Color) -> void:
+	if id=="onion":
+		preload("res://scripts/onion_art.gd").field(self,p,stage)
+		return
 	var index := 14 if stage == 0 else (15 if stage == 1 else MINHWA_CROP_IDS.find(id))
 	var picture_width := 19.0 if stage < 2 else 25.0
 	if index >= 0 and _crop_picture(index,Rect2(p-Vector2(picture_width*0.5,19),Vector2(picture_width,24))):

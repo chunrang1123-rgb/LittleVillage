@@ -15,6 +15,11 @@ const FOREST := ["springbell","moonroot","shiitake","rainroot","sunfruit","amber
 const RETAIL := [0,145,150,155]
 var staff:Array[int]=[]
 var basket:Dictionary={}
+# A consignment is sold at the quote shown when it was submitted. The market
+# uses the saved farm seed + date, so we never have to trust money from disk.
+# A missing day denotes a pre-market consignment with the original fixed price.
+var _listed_day:=0
+const Rates=preload("res://scripts/market_rates.gd")
 
 func category(farm,id:String)->int:
 	if id in FOREST or id in TrailFood.BASIC or id in TrailFood.RARE: return 1
@@ -57,7 +62,7 @@ func _value(farm,lots:Dictionary,tier:int,check_bag:bool)->Dictionary:
 	elif lots.is_empty(): q.reason="가방에서 판매할 품목을 골라 주세요."
 	elif lots.size()>q.capacity: q.reason="진열대가 가득 찼어요."
 	if q.reason!="": return q
-	var prices:Dictionary=farm.sale_prices()
+	var prices:Dictionary=farm.sale_prices() if check_bag else farm.base_prices()
 	var special:=0
 	for id in lots:
 		if not id is String or category(farm,id)<0 or not prices.has(id):
@@ -70,9 +75,12 @@ func _value(farm,lots:Dictionary,tier:int,check_bag:bool)->Dictionary:
 		if check_bag and farm.item_count(id)<amount:
 			q.reason="가방에 물건이 부족해요."
 			return q
+		var unit:int=prices[id]
+		if not check_bag and _listed_day>0 and farm.frontier:
+			unit=Rates.quote(farm,id,_listed_day,unit).unit
 		q.count+=amount
-		q.base+=amount*prices[id]
-		if category(farm,id) in staff: special+=amount*prices[id]
+		q.base+=amount*unit
+		if category(farm,id) in staff: special+=amount*unit
 	q.gross=roundi((q.base*RETAIL[tier]+special*10)/100.0)
 	q.wages=roundi(q.base*0.10)
 	q.net=q.gross-q.wages
@@ -96,6 +104,7 @@ func list_goods(farm,lots:Dictionary)->Dictionary:
 		q.reason="가방 수량을 다시 확인해 주세요."
 		return q
 	basket=lots.duplicate()
+	_listed_day=farm.day if farm.frontier else 0
 	farm.coop._sites.store.timer=float(q.minutes)
 	farm.coop._sites.store.season=farm._season_index()
 	return q
@@ -103,11 +112,22 @@ func list_goods(farm,lots:Dictionary)->Dictionary:
 func receipt(farm)->Dictionary:
 	return _value(farm,basket,farm.coop.stage(4),false)
 
-func snapshot()->Dictionary:
-	return {"staff":staff.duplicate(),"basket":basket.duplicate()}
+func clear_basket()->void:
+	basket.clear()
+	_listed_day=0
 
-func restore(data:Variant,tier:int,timed:bool,items:Dictionary)->bool:
-	if not data is Dictionary or data.size()!=2 or not data.get("staff") is Array or not data.get("basket") is Dictionary: return false
+func snapshot()->Dictionary:
+	var result:={"staff":staff.duplicate(),"basket":basket.duplicate()}
+	if _listed_day>0:result["listed_day"]=_listed_day
+	return result
+
+func restore(data:Variant,tier:int,timed:bool,items:Dictionary,day:int,season:int,last_shift:int)->bool:
+	if not data is Dictionary or not data.get("staff") is Array or not data.get("basket") is Dictionary: return false
+	if data.size()!=(3 if data.has("listed_day") else 2):return false
+	if data.has("listed_day"):
+		if not timed or not _whole(data.listed_day,maxi(1,last_shift),day):return false
+		_listed_day=int(data.listed_day)
+		if ((_listed_day-1)%112)/28!=season:return false
 	if tier<=0 or data.staff.size()>tier or data.staff.is_empty(): return false
 	if timed==data.basket.is_empty() or data.basket.size()>2*tier: return false
 	for raw in data.staff:

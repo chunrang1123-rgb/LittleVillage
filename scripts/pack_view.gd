@@ -275,6 +275,9 @@ func _button(b: Rect2, text: String, on := false, disabled := false) -> void:
 	_text(text,b,12,DUST if disabled else (INK if on or over else CREAM))
 
 func _picture(id: String, b: Rect2) -> void:
+	if id in ["onion","onion_seed"]:
+		Book.Onion.icon(self,id,b)
+		return
 	if id in State.Expedition.DEEP_ITEMS:
 		Book.ore_icon(self,id,b)
 		return

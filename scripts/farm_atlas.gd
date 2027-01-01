@@ -1,9 +1,13 @@
 extends Control
-## Illustrated village guide. Coordinates use the farm's 1460 × 640 world.
+## Illustrated village guide. Project the original or expanded farm into one frame.
 ## It emits a waypoint only. Movement, collision, and the clock stay with the host.
 signal selected(destination: Vector2, label: String)
 signal cancelled
 
+const Yard = preload("res://scripts/courtyard.gd")
+const Plan = preload("res://scripts/field_plan.gd")
+const Buildings = preload("res://scripts/farm_buildings.gd")
+const Store = preload("res://scripts/save_store.gd")
 const MAP := Rect2(40, 62, 560, 218)
 const CONFIRM := Rect2(463, 291, 137, 40)
 const CANCEL := Rect2(507, 25, 93, 26)
@@ -28,6 +32,20 @@ const LANDMARKS := [
 	["산나물터", Vector2(72,235), Vector2(89,113), "봄이면 냉이 씨앗을 찾을 수 있어요."],
 	["솔내마을",Vector2(1428,398),Vector2(559,205),"동쪽 길목에서 E · 마을에 들어가면 M으로 식당 찾기"],
 	["서쪽 일터",Vector2(32,398),Vector2(82,190),"서쪽 길목에서 E · 일터에서 M으로 사업장 찾기"],
+]
+# The first 17 slots match the original travel guide. On a homestead, the
+# watering well and orchard take the places of the old courtyard shops.
+const HOME_LABELS := [
+	Vector2(252,109), Vector2(298,143), Vector2(201,195), Vector2(145,128),
+	Vector2(343,134), Vector2(371,107), Vector2(359,235), Vector2(457,146),
+	Vector2(262,258), Vector2(168,249), Vector2(415,236), Vector2(529,146),
+	Vector2(464,264), Vector2(546,264), Vector2(72,94), Vector2(541,219), Vector2(91,229)
+]
+const STONES := [
+	["청룡",Vector2(1400,350),Vector2(577,176)],
+	["백호",Vector2(-218,245),Vector2(63,194)],
+	["주작",Vector2(740,580),Vector2(325,261)],
+	["현무",Vector2(515,-115),Vector2(254,75)]
 ]
 var choice := 0
 var _player := Vector2.ZERO
@@ -55,11 +73,7 @@ func _ready() -> void:
 	_label(CONFIRM,"길 표시  [Enter]",14,INK,true)
 	_title = _label(Rect2(40,285,401,22),"",15,GOLD)
 	_hint = _label(Rect2(40,307,415,26),"",12,CREAM)
-	for entry in points:
-		var center: Vector2 = entry[2]
-		var width := 14 + 12 * len(entry[0])
-		var bounds := Rect2(center - Vector2(width/2.0,9), Vector2(width,18))
-		_names.append(_label(bounds,entry[0],11,CREAM,true))
+	_place_labels()
 	hide()
 
 func _label(bounds: Rect2, value: String, point_size: int, tint: Color, centered := false) -> Label:
@@ -76,27 +90,92 @@ func _label(bounds: Rect2, value: String, point_size: int, tint: Color, centered
 	add_child(l)
 	return l
 
-func open_map(player: Vector2,farm=null) -> void:
-	current=farm if farm!=null and farm.frontier else null
-	points=LANDMARKS.duplicate(true)
-	if current!=null:
-		points[2]=["우물",Vector2(230,257),Vector2(119,141),"우물이나 연못 가장자리에서 E로 물을 떠요."]
-		points[3]=["과수",Vector2(536,201),Vector2(257,123),"여름에는 복숭아, 가을에는 사과와 배를 따요."]
-		if current.buildings.in_yard(current):
-			points[7][1]=Vector2(298,300)
-			points[7][2]=Vector2(147,171)
-			points[7][3]="닭장 앞 E로 먹이를 주고 달걀을 모아요. V로 들어가요." if current.housing_built("coop") else "마당에 작은 닭장을 지어 보세요."
-		if current.fields.beds.size()>0:
-			points[9][1]=current.fields.beds[0]
-			points[9][0]="새 밭"
-		points[9][3]="첫 수확 후 F3으로 풀밭을 개간하고 묘목을 심어요."
-		points[15][3]="동쪽 마을의 마트와 철물점에서 사고팔 수 있어요."
+func _homestead_landmarks() -> void:
+	for i in HOME_LABELS.size():
+		points[i][2] = HOME_LABELS[i]
+	points[0][1] = Vector2(372,165)
+	points[2] = ["우물", Plan.WELL + Vector2(0,10), HOME_LABELS[2], "우물이나 연못 가장자리에서 E로 물을 떠요."]
+	# Target the walkable ground just in front of each trunk.
+	points[3] = ["과수", Plan.INITIAL[0] + Vector2(0,15), HOME_LABELS[3], "가을에는 이 나무에서 사과를 따요."]
+	if current.buildings.in_yard(current):
+		points[7] = ["닭장", Buildings.COURT, Vector2(138,181), "E로 먹이를 주고 달걀을 모아요. V로 들어가요."]
+	else:
+		points[7][3] = "바깥 닭장은 야생동물에 대비해 철망을 보강해 주세요."
+	if current.fields.beds.size() > 0:
+		points[9][0] = "새 밭"
+		points[9][1] = current.fields.beds[0]
+		points[9][2] = _project(points[9][1]) + Vector2(0,22)
+	points[9][3] = "첫 수확 후 F3으로 풀밭을 개간하고 묘목을 심어요."
+	points[14][1] = Vector2(-222,66)
+	points[15][3] = "동쪽 마을의 마트와 철물점에서 사고팔 수 있어요."
+	points.append(["복숭아", Plan.INITIAL[1] + Vector2(0,15), Vector2(203,124), "여름에는 이 나무에서 복숭아를 따요."])
+	points.append(["퇴비통", Vector2(-92,25), Vector2(144,101), "마당 북서쪽에서 가축의 분뇨로 퇴비를 만들어요."])
+	points.append(["냉이밭", Vector2(-215,153), Vector2(100,150), "봄에는 서쪽 울타리 밖에서 냉이 씨앗을 찾아보세요."])
+	if current.guardians.available(current.day):
+		for stone in STONES:
+			points.append([stone[0],stone[1],stone[2],"돌 앞에서 E를 눌러 사방신의 이야기를 들어 보세요."])
+
+func _place_labels() -> void:
+	# Reserve the player, every pin and the south gate before placing labels.
+	# A newly cleared field may be anywhere on the map, including by a sign.
+	var blocked: Array[Rect2] = []
+	if current != null:
+		for entry in points:
+			blocked.append(Rect2(_project(entry[1])-Vector2(8,8),Vector2(17,17)))
+		blocked.append(Rect2(_project(_player)-Vector2(7,7),Vector2(15,15)))
+		blocked.append(Rect2(_project(Yard.GATE)-Vector2(11,5),Vector2(22,12)))
+	while _names.size() < points.size():
+		_names.append(_label(Rect2(),"",11,CREAM,true))
 	for i in _names.size():
-		_names[i].text=points[i][0]
-		_names[i].position=points[i][2]-_names[i].size/2
+		_names[i].visible = i < points.size()
+		if i >= points.size():
+			continue
+		var entry: Array = points[i]
+		var extent := Vector2(14 + 12 * len(entry[0]),18)
+		var bounds := Rect2(entry[2]-extent/2,extent)
+		if current != null:
+			bounds = _free_label(bounds,blocked)
+			blocked.append(bounds.grow(3))
+			entry[2] = bounds.get_center()
+		_names[i].text = entry[0]
+		_names[i].position = bounds.position
+		_names[i].size = bounds.size
+
+func _free_label(desired: Rect2, blocked: Array[Rect2]) -> Rect2:
+	var best := INF
+	var result := desired
+	# Prefer the hand-positioned label. If a dynamic pin overlaps, find the
+	# nearest clear slot in increasing steps of roughly one caption height.
+	for radius in range(0,600,10):
+		if radius * radius >= best:
+			break
+		for dx in range(-radius,radius+1,10):
+			for dy in range(-radius,radius+1,10):
+				if maxi(absi(dx),absi(dy)) != radius:
+					continue
+				var candidate := Rect2(desired.position + Vector2(dx,dy),desired.size)
+				var distance := dx*dx + dy*dy
+				if distance >= best or not MAP.encloses(candidate):
+					continue
+				var clear := true
+				for other in blocked:
+					if candidate.intersects(other):
+						clear = false
+						break
+				if clear:
+					result = candidate
+					best = distance
+	return result
+
+func open_map(player: Vector2,farm=null) -> void:
 	if visible:
 		return
-	_player = player.clamp(Vector2.ZERO,Vector2(1460,640))
+	current = farm if farm != null and farm.frontier else null
+	points = LANDMARKS.duplicate(true)
+	_player = player.clamp(Store.FRONTIER_MIN if current != null else Vector2.ZERO,Store.FRONTIER_MAX)
+	if current != null:
+		_homestead_landmarks()
+	_place_labels()
 	_previous = get_viewport().gui_get_focus_owner()
 	show()
 	grab_focus()
@@ -117,8 +196,10 @@ func close_map() -> void:
 func _select(index: int) -> void:
 	choice = posmod(index, points.size())
 	_title.text = points[choice][0]
+	if current != null:
+		_title.text += "   ·   울타리 안  (안전)" if Yard.BASE_YARD.has_point(points[choice][1]) else "   ·   울타리 밖"
 	_hint.text = points[choice][3]
-	for i in range(_names.size()):
+	for i in range(points.size()):
 		_names[i].add_theme_color_override("font_color", INK if i == choice else CREAM)
 	queue_redraw()
 
@@ -170,7 +251,7 @@ func _input(event: InputEvent) -> void:
 		else:
 			var best := 15.0
 			var index := -1
-			for i in range(_names.size()):
+			for i in range(points.size()):
 				if _names[i].get_rect().has_point(point):
 					index = i
 					break
@@ -184,7 +265,8 @@ func _input(event: InputEvent) -> void:
 					_confirm()
 
 func _project(point: Vector2) -> Vector2:
-	return (MAP.position + point / Vector2(1460,640) * MAP.size).round()
+	var origin := Store.FRONTIER_MIN if current != null else Vector2.ZERO
+	return (MAP.position + (point-origin) / (Store.FRONTIER_MAX-origin) * MAP.size).round()
 
 func _block(x: int, y: int, w: int, h: int, ink: String) -> void:
 	draw_rect(Rect2(x,y,w,h),Color(ink))
@@ -228,6 +310,32 @@ func _draw() -> void:
 		_pine(51+i*19,82+posmod(i*21,17))
 	for i in range(18):
 		_pine(353 + posmod(i*37,34), 105+posmod(i*17,47))
+	if current == null:
+		_draw_legacy()
+	else:
+		_draw_homestead()
+	for i in range(points.size()):
+		var pos := _project(points[i][1])
+		var label_at: Vector2 = points[i][2]
+		var focused := choice == i
+		var tint := GOLD if focused else CREAM
+		draw_line(pos,label_at,INK,2.0)
+		draw_rect(Rect2(pos-Vector2(4,4),Vector2(9,9)),INK)
+		draw_rect(Rect2(pos-Vector2(2,2),Vector2(5,5)),tint)
+		if focused:
+			draw_rect(Rect2(pos-Vector2(7,7),Vector2(15,15)),GOLD,false,2.0)
+	for i in range(points.size()):
+		draw_rect(_names[i].get_rect(), GOLD if i == choice else INK)
+	# A scarlet diamond distinguishes the moving player from square waypoints.
+	for center in [Vector2(183,38),_project(_player)]:
+		var point: Vector2 = center
+		for j in range(-6,7):
+			var r := 6-absi(j)
+			_block(int(point.x)-r,int(point.y)+j,2*r+1,1,"#fff1cd")
+			if r > 1:
+				_block(int(point.x)-r+2,int(point.y)+j,2*r-3,1,"#c54735")
+
+func _draw_legacy() -> void:
 	# Trails run where the player actually walks.
 	_block(40,189,560,17,"#b7a16d")
 	_block(40,191,560,13,"#efce8e")
@@ -248,7 +356,7 @@ func _draw() -> void:
 	_block(317,184,17,12,"#916c4b")
 	_block(320,186,11,7,"#bb925d")
 	for row in range(2):
-		for col in range(4 if current==null else 0):
+		for col in range(4):
 			_block(61+18*col,209+16*row,15,13,"#855e43")
 			_block(63+18*col,211+16*row,11,9,"#bf8c56")
 		for col in range(2):
@@ -261,12 +369,6 @@ func _draw() -> void:
 	# Each building + yard is represented as one shared farm facility.
 	# World positions here match the selectable entrance markers.
 	for entry in [[Vector2(1020,292),true], [Vector2(1260,292),false], [Vector2(1057,491),true], [Vector2(1287,491),false]]:
-		if current!=null:
-			var id:String={1020:"coop",1260:"grazing",1057:"rabbit",1287:"pig"}[int(entry[0].x)]
-			if not current.housing_built(id):continue
-			if id=="coop" and current.buildings.in_yard(current):
-				_roof(154,144,true)
-				continue
 		var entrance := _project(entry[0])
 		var x := int(entrance.x)
 		var y := int(entrance.y)
@@ -275,35 +377,80 @@ func _draw() -> void:
 		_roof(x,y-14,entry[1])
 		_block(x-2,y-6,5,12,"#ebd29a")
 	_roof(183,123,false)
-	if current==null or current.housing_built("cow"):_roof(372,239,true)
-	if current==null:
-		_roof(267,220,true)
-		_roof(297,220,true)
-	else:
-		for b in current.fields.beds:draw_rect(Rect2(_project(b)-Vector2(6,5),Vector2(12,10)),Color("855e43"))
-		for p in current.fields.wild:draw_circle(_project(p),4,Color("396855"))
-		for t in current.fields.trees:draw_circle(_project(t.at),4,Color("ffbd75"))
+	_roof(372,239,true)
+	_roof(267,220,true)
+	_roof(297,220,true)
 	for i in range(5):
 		_block(329-i*3,114+i*4,15+i*6,5,"#536966")
 	_block(329,123,13,10,"#283a43")
 	_block(327,122,17,3,"#b48350")
-	for i in range(_names.size()):
-		var pos := _project(points[i][1])
-		var label_at: Vector2 = points[i][2]
-		var current := choice == i
-		var tint := GOLD if current else CREAM
-		draw_line(pos,label_at,INK,2.0)
-		draw_rect(Rect2(pos-Vector2(4,4),Vector2(9,9)),INK)
-		draw_rect(Rect2(pos-Vector2(2,2),Vector2(5,5)),tint)
-		if current:
-			draw_rect(Rect2(pos-Vector2(7,7),Vector2(15,15)),GOLD,false,2.0)
-	for i in range(_names.size()):
-		draw_rect(_names[i].get_rect(), GOLD if i == choice else INK)
-	# A scarlet diamond distinguishes the moving player from square waypoints.
-	for center in [Vector2(183,38),_project(_player)]:
-		var point: Vector2 = center
-		for j in range(-6,7):
-			var r := 6-absi(j)
-			_block(int(point.x)-r,int(point.y)+j,2*r+1,1,"#fff1cd")
-			if r > 1:
-				_block(int(point.x)-r+2,int(point.y)+j,2*r-3,1,"#c54735")
+
+func _region(area: Rect2, tint: String) -> void:
+	var start := _project(area.position)
+	draw_rect(Rect2(start,_project(area.end)-start), Color(tint))
+
+func _draw_homestead() -> void:
+	# Roads and boundaries use the same world-space survey as collision.
+	_region(Rect2(Store.FRONTIER_MIN.x,378,Store.FRONTIER_MAX.x-Store.FRONTIER_MIN.x,46),"#ebc88c")
+	for x in [740,900,1020,1260]:
+		_region(Rect2(x-11,128 if x == 900 else 292,22,270 if x == 900 else 106),"#ebc88c")
+	for pair in [[32,607],[425,466],[740,620],[866,564],[1057,491],[1287,491]]:
+		_region(Rect2(pair[0]-11,398,22,pair[1]-398),"#ebc88c")
+	for exit_at in [Vector2(900,50),Vector2(740,620),Vector2(32,607)]:
+		var pos := _project(exit_at)
+		var vertical := -1 if exit_at.y < 100 else 1
+		for i in 5:
+			_block(int(pos.x)-i,int(pos.y)+(2-i)*vertical,2*i+1,2,"#325547")
+	_region(Plan.POND,"#5497a8")
+	_region(Plan.POND.grow(-9),"#6ab5bf")
+	for i in 10:
+		var wave := _project(Plan.POND.position+Vector2(12+posmod(i*23,133),13+posmod(i*41,95)))
+		_block(int(wave.x),int(wave.y),7,1,"#c5e6dd")
+	var mine := _project(points[4][1])
+	for i in 5:
+		_block(int(mine.x)-8-i*3,int(mine.y)-22+i*4,16+i*6,5,"#536966")
+	_block(int(mine.x)-7,int(mine.y)-12,14,11,"#283a43")
+	_block(int(mine.x)-9,int(mine.y)-13,18,3,"#b48350")
+	var yard := Yard.BASE_YARD
+	_region(yard,"#ebd098")
+	_region(yard.grow(-14),"#d9cd88")
+	_region(Rect2(353,165,38,233),"#f6e2b8")
+	_region(Rect2(-84,275,453,24),"#ead396")
+	_region(Rect2(215,149,28,147),"#ead396")
+	for rail in Yard.rails(yard):
+		_region(rail,"#825537")
+		_region(Rect2(rail.position, Vector2(rail.size.x,4) if rail.size.x>rail.size.y else Vector2(4,rail.size.y)),"#c49159")
+	for sign in [-1,1]:
+		var peg := _project(Yard.GATE + Vector2(sign*(Yard.GATE_HALF+5),0))
+		_block(int(peg.x)-2,int(peg.y)-6,5,9,"#673f2a")
+		_block(int(peg.x)-2,int(peg.y)-6,5,3,"#ffe3a5")
+	var home := _project(points[0][1])
+	_roof(int(home.x),int(home.y)-6,false)
+	for dx in [0,48]:
+		for dy in [0,48]:
+			var plot := _project(points[1][1]+Vector2(dx,dy))
+			_block(int(plot.x)-7,int(plot.y)-5,14,11,"#835e41")
+			_block(int(plot.x)-4,int(plot.y)-3,8,6,"#94c359")
+	var compost := _project(points[18][1])
+	_block(int(compost.x)-8,int(compost.y)-10,16,9,"#895937")
+	_block(int(compost.x)-8,int(compost.y)-9,16,2,"#ca9663")
+	draw_circle(_project(Plan.WELL),8,Color("#73594c"))
+	draw_circle(_project(Plan.WELL),6,Color("#77bbcc"))
+	for b in current.fields.beds:
+		draw_rect(Rect2(_project(b)-Vector2(6,5),Vector2(12,10)),Color("#855e43"))
+	for p in current.fields.wild:
+		draw_circle(_project(p),4,Color("#396855"))
+	for t in current.fields.trees:
+		var fruit := _project(t.at) - Vector2(0,6)
+		draw_circle(fruit,6,Color("#50804a"))
+		draw_circle(fruit,3,Color("#ef7461") if t.fruit == 0 else Color("#ffbf87"))
+	for x in [425,510]:
+		var forest := _project(Vector2(x,466))
+		_pine(int(forest.x),int(forest.y))
+	for id in ["coop","cow","grazing","rabbit","pig"]:
+		var pin: int = {"coop":7,"cow":10,"grazing":11,"rabbit":12,"pig":13}[id]
+		var at := _project(points[pin][1])
+		if current.housing_built(id):
+			_roof(int(at.x),int(at.y)-10,id!="grazing")
+		else:
+			draw_rect(Rect2(at-Vector2(21,13),Vector2(42,20)),Color("#879650"),false,2.0)

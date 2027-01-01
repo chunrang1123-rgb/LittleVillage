@@ -88,10 +88,20 @@ func market(r)->void:
 		await r.press(KEY_ESCAPE,7)
 	a.close_region()
 
+# The henhouse now sits beyond the vegetable beds. Use the open strip
+# south of the plots and walk through the centre of the run's front rails.
+func to_yard_coop(r)->void:
+	var door:Vector2=r.world._ranch_entrance("coop")
+	await _walk(r,Vector2(r.world.SLEEP.x,334))
+	await _walk(r,Vector2(157,333))
+	await _walk(r,Vector2(door.x,334))
+	await _walk(r,door)
+
 func water(r)->void:
 	if r.world.player.x<335:
-		await _walk(r,Vector2(298,334))
-		await _walk(r,Vector2(180,334))
+		await _walk(r,Vector2(r.world._ranch_entrance("coop").x,334))
+		await _walk(r,Vector2(58,338))
+		await _walk(r,Vector2(180,330))
 		await _walk(r,Vector2(180,260))
 	else:
 		await _walk(r,Vector2(339,229))
@@ -116,9 +126,7 @@ func play(r)->void:
 	await r.press(KEY_ENTER,18)
 	r.verify(w.pin_name=="닭장","닭장 길 안내")
 	caption(r,"마당의 닭 한 마리  ·  아침 사료 주기")
-	await _walk(r,Vector2(372,334))
-	await _walk(r,Vector2(298,334))
-	await _walk(r,Vector2(298,302))
+	await to_yard_coop(r)
 	await r.press(KEY_E,29)
 	r.verify(w.ranch_view.visible,"마당 닭장")
 	await r.press(KEY_ENTER,29)
@@ -135,12 +143,12 @@ func play(r)->void:
 	caption(r,"봄비 내리는 날  ·  대문 밖 나무밭")
 	await r.wait_frames(20)
 	r.verify(farm.weather_name()=="Rain" and farm.crop_care.plots[0].last==2,"봄비로 물을 먹은 텃밭")
-	await _walk(r,Vector2(372,380))
+	await _walk(r,w.Courtyard.GATE+Vector2(0,24))
 	await _walk(r,Vector2(405,470))
 	await r.press(KEY_8,5)
 	await r.press(KEY_R,19)
 	r.verify(farm.tree_states[0]==farm.TreeState.GROWING,"묘목 심기")
-	await _walk(r,Vector2(372,379))
+	await _walk(r,w.Courtyard.GATE+Vector2(0,24))
 	await _walk(r,w.START_POSITION)
 	r.next_day()
 	caption(r,"셋째 날 아침  ·  다시 물 주기")
@@ -156,7 +164,7 @@ func play(r)->void:
 	await _round(r,KEY_4,[3,1,0,2])
 	r.verify(farm.carrots>=4 and farm.fields.expanded,"수확한 당근 "+str(farm.carrots))
 	await _walk(r,Vector2(372,309))
-	await _walk(r,Vector2(372,384))
+	await _walk(r,w.Courtyard.GATE+Vector2(0,24))
 	await _walk(r,Vector2(407,469))
 	if farm.harvest_ready(8):
 		await r.press(KEY_7,5)

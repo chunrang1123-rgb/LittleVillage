@@ -246,7 +246,12 @@ func _goods_icon(id: String, rect: Rect2) -> void:
 		Trade.fruit(self,id,rect)
 		return
 	if id in ["truffle","shiitake"] and Art.sprite(self,"market_life",2,rect): return
+	if id=="onion":
+		Book.Onion.icon(self,id,rect)
+		return
 	if Book.CROP_ART.has(id) and Art.sprite(self,"crops",Book.CROP_ART.find(id),rect): return
+	if id in Art.OFFSHORE and Art.sprite(self,"bluebay",Art.OFFSHORE.find(id),rect):return
+	if id in Art.CATCHES and Art.sprite(self,"catches",Art.CATCHES.find(id),rect):return
 	if Book.FISH_ART.has(id) and Art.sprite(self,"fishes",Book.FISH_ART.find(id),rect): return
 	if Art.sprite(self,"supplies",GOODS.get(id,10),rect): return
 	Art.sprite(self,"market_life",3,rect)

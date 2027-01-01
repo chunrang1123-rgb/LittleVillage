@@ -45,13 +45,13 @@ func trial(strategy:int,last:int):
 		var stock:int=f.item_count("carrot")-want
 		if stock>0:
 			market("carrot",stock,true)
-			normal+=stock*300
+			normal+=stock*f.sale_prices()["carrot"]
 			tx+=1
 		for spec in Game.SPECIAL_CROPS:
 			var z:int=f.item_count(spec)
 			if z:
 				market(spec,z,true)
-				rare+=Game.SPECIAL_CROPS[spec]*z
+				rare+=f.sale_prices()[spec]*z
 				tx+=1
 		if d<last and f.crop_states[0]==0:
 			if f.item_count("carrot_seed")<4:

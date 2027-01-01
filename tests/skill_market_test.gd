@@ -151,11 +151,11 @@ func test_market() -> void:
 	expected.merge({"fish_mackerel":135, "fish_rockfish":165, "fish_flounder":265, "fish_black_porgy":380})
 	expected.merge({"fish_red_bream": 310, "fish_yellowtail": 485, "fish_knifejaw": 375, "fish_blue_spot": 595, "fish_moonfin": 790, "fish_star": 1550})
 	for id in GameState.TrailFood.ITEMS: expected[id]=GameState.TrailFood.ITEMS[id][1]
-	expected.merge({"tomato":420, "cucumber":300, "pepper":420, "lettuce":180, "zucchini":300})
+	expected.merge({"tomato":420, "cucumber":300, "pepper":420, "lettuce":180, "zucchini":300, "onion":420})
 	expected.merge({"silver":390,"gold_ore":490,"jade":600,"obsidian":740})
 	expected.merge({"fire_agate":880,"lava_opal":1080,"ember_ruby":1320,"inferno_gem":1640,"sun_core":2000})
 	expected.merge({"snow_agate":880,"ice_opal":1080,"frost_sapphire":1320,"glacier_gem":1640,"moon_core":2000})
-	check(s.sale_prices() == expected and expected.size() == 81, "all 81 sale goods and prices")
+	check(s.sale_prices() == expected and expected.size() == 82, "all 82 sale goods and prices")
 	var detached := s.sale_prices()
 	detached["wood"] = 1
 	check(s.sale_prices()["wood"] == 100, "catalog detached")

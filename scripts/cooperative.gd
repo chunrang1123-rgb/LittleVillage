@@ -115,7 +115,7 @@ func _offer(farm,index:int) -> Dictionary:
 	var amount:int=QUANTITY[maxi(1,stage)]*(2 if site.id=="forest" else 1)
 	# The free daily patch is a supplement to a sown field.
 	if land and stage==3:amount=4
-	var unit:int=farm.CROPS[item].price if farm.CROPS.has(item) else farm.sale_prices()[item]
+	var unit:int=farm.sale_prices()[item]
 	var duration:int=0 if land else MINUTES[maxi(1,stage)]
 	var payout:=0 if land else roundi(amount*unit*PRICE_PERCENT[maxi(1,stage)]/100.0)
 	var stamina:int=farm.life.cost(site.field,site.stamina,farm.progress) if shift else 0
@@ -248,7 +248,7 @@ func act(farm,index:int) -> String:
 		job.timer=-1.0
 		job.season=-1
 		if row.id=="store" and not shop.basket.is_empty():
-			shop.basket.clear()
+			shop.clear_basket()
 			return "직원 급여를 제외한 판매금 +%d원"%row.payout
 		return "%s 판매 · +%d원" % [SITES[index].product,row.payout]
 	if row.id=="store": return "직원을 채용하고 진열대에 판매할 물건을 올려 주세요."
@@ -302,7 +302,7 @@ func restore(data:Variant,day:int,crops:Dictionary={}) -> bool:
 			if (raw.batches==0)!=(raw.harvest==0): return false
 			if raw.harvest>0 and raw.harvest<raw.last+raw.batches-1: return false
 		elif raw.harvest!=0: return false
-		if has_shop and not new_shop.restore(raw.shop,stage,timer>=0,crops): return false
+		if has_shop and not new_shop.restore(raw.shop,stage,timer>=0,crops,day,int(raw.season),int(raw.last)): return false
 		if has_field and not new_field.restore(raw.field,day,stage): return false
 		result[site.id]={"stage":stage,"shifts":int(raw.shifts),"last":int(raw.last),
 			"batches":int(raw.batches),"harvest":int(raw.harvest),"timer":float(timer),"season":int(raw.season)}

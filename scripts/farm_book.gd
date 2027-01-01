@@ -13,6 +13,7 @@ const GameState = preload("res://scripts/game_state.gd")
 const HomesteadProgress = preload("res://scripts/homestead_progress.gd")
 const HomesteadYear = preload("res://scripts/homestead_year.gd")
 const Art = preload("res://scripts/minhwa_art.gd")
+const Onion=preload("res://scripts/onion_art.gd")
 const CROP_ART := ["potato","corn","buckwheat","carrot","springbell","honeybean","ember_pumpkin","frostleaf","moonroot","tomato","cucumber","pepper","lettuce","zucchini"]
 const ANIMAL_ART := {7:0,12:1,13:2,14:3,15:4,16:5,17:6,18:7,32:8,33:9}
 const FISH_ART := ["fish_minnow","fish_pale_chub","fish_dark_chub","fish_shiner","fish_gudgeon","fish_mountain_trout"]
@@ -397,12 +398,13 @@ static func ore_icon(canvas: CanvasItem, id: String, box: Rect2) -> void:
 		preload("res://scripts/depth_art.gd").vein(canvas, symbol, box, 0.0)
 
 func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
-	if id in GameState.Expedition.DEEP_ITEMS:
+	if id in GameState.Expedition.DEEP_ITEMS or id in ["onion","onion_seed"]:
 		var picture := TextureRect.new()
 		picture.custom_minimum_size = Vector2(side, side)
 		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		picture.draw.connect(ore_icon.bind(picture, id, Rect2(0, 0, side, side)))
+		var paint:=Onion.icon if id in ["onion","onion_seed"] else ore_icon
+		picture.draw.connect(paint.bind(picture, id, Rect2(0, 0, side, side)))
 		if faded: picture.modulate = Color(0.86,0.84,0.76,0.44)
 		return picture
 	if id in GameState.Kitchen.MARKET_ART: return _thumbnail("jangteo",GameState.Kitchen.MARKET_ART[id],side,faded)
@@ -1008,7 +1010,7 @@ func _confirm_quit() -> void:
 func _market() -> void:
 	if _state.frontier:
 		_section("동쪽 마을  ·  오늘의 시세")
-		_paragraph("마을 입구의 동네 마트 앞에서 E를 누른 뒤 Tab으로 판매를 골라요. 오일장 좌판에서는 농산물을 20~29% 비싸게 팔 수 있어요.")
+		_paragraph("농장에서 F9로 소문과 시세를 확인해요. 마트에서 E → Tab을 눌러요. B로 오늘 입찰가를 보고 N으로 내일 새벽 경매에 맡겨요. 오일장 좌판은 농수산물에 20~29%를 더 쳐 줘요.")
 		var forecast:Dictionary=_state.sale_prices()
 		for id in forecast:
 			if _state.item_count(id)>0:

@@ -1,15 +1,25 @@
 extends RefCounted
 ## South-facing mountain home. Boundary art, pathfinding and the gate share a footprint.
 const Art = preload("res://scripts/minhwa_art.gd")
-const YARD := Rect2(168,119,408,230)
+const YARD := Rect2(168,34,408,315)
 # Older scenarios use the original yard. The larger farm stops short of
 # the wild western plots and reserves a walkable path along the pond.
-const BASE_YARD := Rect2(152,98,456,251)
-const GATE := Vector2(372,349)
+const BASE_YARD := Rect2(-170,-69,780,440)
+const ORCHARD := [Vector2(164,149),Vector2(239,154)]
+const GATE := Vector2(372,371)
+const LEGACY_GATE := Vector2(372,349)
 const GATE_HALF := 24.0
 const FIXTURES := [
 	Rect2(208,226,45,17),Rect2(268,194,40,15),
 	Rect2(197,305,55,13), Rect2(208,167,20,13), Rect2(527,171,18,14)
+]
+# Props and their solid footprints are kept away from planting lanes.
+const HOME_OBJECTS := [
+	[5,230,243,58,55], [4,510,136,52,40], [6,-82,167,67,44],
+	[14,531,201,74,46]
+]
+const HOME_FIXTURES := [
+	Rect2(208,226,45,17), Rect2(490,121,40,15), Rect2(-110,154,55,13)
 ]
 const TREES := [
 	Vector2(124,137), Vector2(74,214),Vector2(137,315),Vector2(608,220),
@@ -20,6 +30,9 @@ const OBJECTS := [
 	[9,218,180,124,116], [9,536,185,120,114],
 	[14,480,202,74,46]
 ]
+
+static func gate(frontier: bool) -> Vector2:
+	return GATE if frontier else LEGACY_GATE
 
 static func bounds(frontier: bool) -> Rect2:
 	return BASE_YARD if frontier else YARD
@@ -39,8 +52,11 @@ static func rails(yard: Rect2) -> Array[Rect2]:
 
 static func add_solids(obstacles: Array[Rect2], frontier:=false) -> void:
 	obstacles.append_array(rails(bounds(frontier)))
-	obstacles.append_array(FIXTURES)
-	if not frontier:
+	if frontier:
+		obstacles.append_array(HOME_FIXTURES)
+		for tree in ORCHARD: obstacles.append(Rect2(tree-Vector2(10,13),Vector2(20,13)))
+	else:
+		obstacles.append_array(FIXTURES)
 		for p in TREES: obstacles.append(Rect2(p-Vector2(9,8),Vector2(18,13)))
 
 # Shorter boards at the chicken run use the same timber and spacing as the
@@ -94,13 +110,46 @@ static func _green(c,x:int,y:int,w:int,winter:bool) -> void:
 	else:
 		_pic(c,13,Vector2(x,y),w,w*0.75)
 
-static func ground(c) -> void:
-	var winter: bool = c.state.season_name()=="Winter"
+# Keep the main yard swept and leave turf in the expansion plots. Overlap
+# small, feathered patches of the path texture to soften bends in the trail.
+static func _trail(c, points:PackedVector2Array, winter:bool) -> void:
+	var tint := Color("#c1c9d0") if winter else Color("#fff4da")
+	for i in range(1,points.size()):
+		var a := points[i-1]
+		var b := points[i]
+		var n := ceili(a.distance_to(b)/20.0)
+		for j in n:
+			var at := a.lerp(b,float(j)/n)
+			c._ground_wash(at,Vector2(40,29),1,tint,0.52 if winter else 0.91)
+
+static func _farm_ground(c, winter:bool) -> void:
+	var soil := Color("#bec7ce") if winter else Color("#ffefd4")
+	var opacity := 0.57 if winter else 0.98
+	# The porch, pump and vegetable beds share an open, well-trodden court.
+	for center in [Vector2(355,148),Vector2(310,234),Vector2(447,217),Vector2(383,288)]:
+		c._ground_wash(center,Vector2(157,103),1,soil,opacity)
+	c._ground_wash(Vector2(364,227),Vector2(148,115),5,soil,opacity)
+	c._ground_wash(Vector2(492,272),Vector2(111,86),4,soil,opacity)
+	c._ground_wash(Vector2(523,151),Vector2(77,68),1,soil,opacity)
+	c._ground_wash(Vector2(229,242),Vector2(89,58),5,soil,opacity)
+	c._ground_wash(Vector2(-92,20),Vector2(77,65),4,soil,opacity)
+	if c._yard_coop("coop"):
+		c._ground_wash(Vector2(-85,270),Vector2(78,81),1,soil,opacity)
+	# The long path skirts the southern edge of the open planting area.
+	_trail(c,PackedVector2Array([Vector2(363,302),Vector2(273,316),Vector2(155,337),Vector2(61,339),Vector2(-28,330),Vector2(-85,324),Vector2(-85,301)]),winter)
+	_trail(c,PackedVector2Array([Vector2(-40,330),Vector2(-19,281),Vector2(-26,215),Vector2(-52,156),Vector2(-46,105),Vector2(-83,62),Vector2(-92,29)]),winter)
+	_trail(c,PackedVector2Array([Vector2(372,170),Vector2(372,371)]),winter)
+	_trail(c,PackedVector2Array([Vector2(294,256),Vector2(236,267),Vector2(190,243),Vector2(182,204),Vector2(202,162)]),winter)
+	if not winter:
+		for tree in ORCHARD:
+			c._ground_wash(tree,Vector2(75,45),7,Color("#c9ddba"),0.84)
+	# Small clusters of hollyhocks and daisies beside posts, away from crops.
+	for p in [Vector2(-143,78),Vector2(-128,82),Vector2(-152,337),Vector2(129,154),Vector2(425,-41),Vector2(579,179),Vector2(568,321),Vector2(281,353)]:
+		_green(c,int(p.x),int(p.y),29,winter)
+
+static func _legacy_ground(c, winter:bool) -> void:
 	var soil := Color("#ffeacd") if not winter else Color("#c9ced1")
-	# A swept earthen yard has grassy margins and pale gravel worn into the centre.
-	var yard := bounds(c.state.frontier)
-	var fence_line := rails(yard)
-	var swept := yard.grow(-3)
+	var swept := YARD.grow(-3)
 	c._surface(1,swept,soil,126.0)
 	c._ground_wash(Vector2(366,255),Vector2(188,92),5,Color("#fff8df"),0.91)
 	c._ground_wash(Vector2(289,254),Vector2(108,87),5,Color("#ffecd1"),0.67)
@@ -109,30 +158,36 @@ static func ground(c) -> void:
 		c._ground_wash(p,Vector2(47,35),0,Color("#cfddac"),0.97)
 	if winter:
 		c.draw_rect(swept,Color(0.9,0.94,1.0,0.65))
-	for i in range(7):
-		var y := 217+20*i
-		var x := 372+(-3 if i%2==1 else 3)
-		c._shadow(Vector2(x,y),28,7,0.12)
-		c.draw_colored_polygon(PackedVector2Array([Vector2(x-15,y-3),Vector2(x-11,y-9),Vector2(x+8,y-10),Vector2(x+15,y-6),Vector2(x+12,y+1),Vector2(x-10,y+2)]),Color("#938576" if not winter else "#758394"))
-		c.draw_colored_polygon(PackedVector2Array([Vector2(x-15,y-4),Vector2(x-11,y-10),Vector2(x+8,y-11),Vector2(x+15,y-7),Vector2(x+11,y-2),Vector2(x-10,y)]),Color(["#cebfa5","#d9cbb7","#cabbac"][i%3] if not winter else "#c2cfda"))
-		c._r(x-9,y-9,9,1,"#eee5d5")
-		c._r(x+4,y-6,4,1,"#b5ac9e")
-	for i in 3:
-		fence(c,fence_line[i],winter)
-	# Small patches of groundcover leave the routes between work areas open.
 	for p in [Vector2(183,279),Vector2(265,136),Vector2(559,220),Vector2(547,320)]:
 		_green(c,int(p.x),int(p.y),27,winter)
+
+static func ground(c) -> void:
+	var winter: bool = c.state.season_name()=="Winter"
+	var yard := bounds(c.state.frontier)
+	var fence_line := rails(yard)
+	if c.state.frontier:
+		_farm_ground(c,winter)
+	else:
+		_legacy_ground(c,winter)
+	# Stone slabs lead directly to the opening, even after a house upgrade.
+	var gap := (yard.end.y-180.0)/3.0
+	var tint := Color("#d3e3f0") if winter else Color.WHITE
+	for i in 3:
+		var slab := Rect2(GATE.x-19,161+gap*i,38,gap-7)
+		Art.sprite(c,"courtyard",15,slab,tint,false,i==1)
+	for i in 3:
+		fence(c,fence_line[i],winter)
 	if c.state.snowman_stage>0:
 		Art.sprite(c,"snow_friends",7+c.state.snowman_stage,Rect2(387,219,43,55))
 
 static func queue_entities(items:Array[Dictionary],sparse:=false) -> void:
-	for i in range(OBJECTS.size()):
-		if sparse and i in [3,4]:continue
-		items.append({"y":OBJECTS[i][2],"yard":i,"player":false})
+	var objects := HOME_OBJECTS if sparse else OBJECTS
+	for i in range(objects.size()):
+		items.append({"y":objects[i][2],"yard":i,"player":false})
 	if not sparse:
 		for i in range(TREES.size()):
 			items.append({"y":TREES[i].y,"grove":i,"player":false})
-	items.append({"y":GATE.y,"yard":-1,"player":false})
+	items.append({"y":gate(sparse).y,"yard":-1,"player":false})
 
 static func prop(c, item:Dictionary) -> void:
 	var season: String = c.state.season_name()
@@ -152,16 +207,17 @@ static func prop(c, item:Dictionary) -> void:
 		var fence_line := rails(bounds(c.state.frontier))
 		for j in [3,4]:
 			fence(c,fence_line[j],winter)
-		var crossing := Rect2(GATE-Vector2(46,51),Vector2(92,58))
-		c._shadow(GATE,90,9)
+		var entry := gate(c.state.frontier)
+		var crossing := Rect2(entry-Vector2(46,51),Vector2(92,58))
+		c._shadow(entry,90,9)
 		var tint := Color("#dee6ed") if winter else Color.WHITE
 		if crossing.has_point(c.player):
 			tint.a=0.38
 		elif c.state.frontier and not c.state.companion.kind.is_empty() and crossing.has_point(c.pet_at):
 			tint.a=0.52
-		_pic(c,2,GATE+Vector2(0,7),93,56,tint,false)
+		_pic(c,2,entry+Vector2(0,7),93,56,tint,false)
 		return
-	var data: Array = OBJECTS[i]
+	var data: Array = HOME_OBJECTS[i] if c.state.frontier else OBJECTS[i]
 	var sprite: int = data[0]
 	var p := Vector2(data[1],data[2])
 	if sprite==14 and c.state.home_level==3: return

@@ -19,10 +19,13 @@ func destination(c)->Vector2:
 func hint(c)->String:
 	var msg:String=MODES[mode]
 	if mode==4 and moving<0:msg="옮길 빈 밭 선택"
-	elif mode>0 and mode<4:msg+=" · 묘목 %d"%c.state.item_count("fruit_sapling")
+	elif mode>0 and mode<4:msg+=" 묘목 %d · 울타리 밖에 심기"%c.state.item_count("fruit_sapling")
 	return "%s    F3 전환   Enter/클릭 확정   Esc 닫기"%msg
 
 func apply(c,p:Vector2,kind:int)->void:
+	if Plan.safe(c.player)!=Plan.safe(p):
+		c._notify("울타리 너머예요. 남쪽 대문을 지나 가까이 가세요.")
+		return
 	var f=c.state
 	var before:Dictionary=f.fields.snapshot()
 	var text:=""
@@ -161,10 +164,16 @@ func overlay(c)->void:
 			var p:Vector2=f.snap(c.player)+Vector2(x*48,y*48)
 			if p.distance_to(c.player)>128:continue
 			var ok:bool=(f.error(p,mode)=="") if mode<4 else ((f.beds.has(p) and c.state.crop_states[4+f.beds.find(p)]==0) if moving<0 else f.allowed(p) and not f.occupied(p,44))
+			var beyond:=Plan.safe(p)!=Plan.safe(c.player)
+			if beyond:ok=false
 			var col:=Color("b6ffaf") if ok else Color("ffad96")
 			var box:=Rect2(p-Vector2(21,21),Vector2(42,42))
 			c.draw_rect(box,Color(col,0.34 if p==target else 0.09))
 			c.draw_rect(box,Color(col,0.99 if p==target else 0.34),2 if p==target else 1)
 			if p==target:
 				Art.sprite(c,"orchard",10 if mode in [0,4] else mode-1,Rect2(p-Vector2(18,35),Vector2(36,36)),Color.WHITE if ok else Color("f89990aa"))
-				c._station_label(p-Vector2(0,49),MODES[mode] if ok else "자리 확인","#"+col.to_html(),0.0)
+				var label:="자리 확인"
+				if beyond:label="남쪽 대문으로"
+				elif ok:label=MODES[mode]+(" · 안전한 마당" if Plan.safe(p) else " · 울타리 밖")
+				elif mode in [1,2,3] and Plan.safe(p):label="울타리 밖에 심기"
+				c._station_label(p-Vector2(0,49),label,"#"+col.to_html(),0.0)

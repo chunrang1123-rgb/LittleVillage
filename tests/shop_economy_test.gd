@@ -17,6 +17,7 @@ func _initialize()->void:
 	grow_and_settle()
 	integrity()
 	old_store()
+	season_lock()
 	print("SHOP ECONOMY ",checks," checks, ",failures," failures")
 	quit(int(failures>0))
 
@@ -218,3 +219,38 @@ func old_store()->void:
 		var before:=b.snapshot()
 		b.coop.act(b,STORE)
 		check(not b.coop.shop.list_goods(b,{"potato":1}).ok and before==b.snapshot(),"all further sales require hiring and stock selection")
+
+# A basket can stay uncollected through the end of the season and a reload.
+func season_lock()->void:
+	var f:=owner()
+	f.start_farm()
+	f.day=140
+	f.fields.seed=17031
+	f.coop.shop.hire(f,0)
+	f.add_item("onion",3)
+	f.add_item("apple",1)
+	var unit:int=f.sale_prices().onion
+	var apple:int=f.sale_prices().apple
+	var basket:={"onion":1,"apple":1}
+	var q:Dictionary=f.coop.shop.list_goods(f,basket)
+	check(q.ok and q.base==unit+apple,"spring onion and fruit quote")
+	f=saved(f)
+	check(f.coop.shop.receipt(f).net==q.net,"live sales retain offer after reload")
+	f.sleep_until_morning()
+	check(f.sale_prices().onion!=unit and row(f).ready,"market moved by summer")
+	check(row(f).payout==q.net and f.coop.shop.receipt(f).base==q.base,"summer counter honors spring offer")
+	f=saved(f)
+	var original:=f.snapshot()
+	check(row(f).payout==q.net,"uncollected summer sale retained after reload")
+	for invalid in [null,0,-2,true,1.5,112,141,142]:
+		var bad:=original.duplicate(true)
+		bad.coop.store.shop.listed_day=invalid
+		check(not f.restore(bad) and f.snapshot()==original,"reject impossible sale date "+str(invalid))
+	var old:=original.duplicate(true)
+	old.coop.store.shop.erase("listed_day")
+	var inherited:=Farm.new()
+	check(inherited.restore(old) and inherited.coop.shop.receipt(inherited).base==420+340,"pre-market basket uses fixed base")
+	var cash:=f.coins
+	f.coop.act(f,STORE)
+	check(f.coins==cash+q.net and not f.coop.shop.snapshot().has("listed_day"),"collection clears price lock")
+	check(f.coop.shop.list_goods(f,{"onion":2}).base==f.sale_prices().onion*2,"fresh consignment uses summer quote")

@@ -35,7 +35,18 @@ func start(c)->void:
 	selling=false
 	index=0
 	_reset()
-	_note="필요한 씨앗을 골라요. 철물점은 동쪽에 있어요." if c._shop=="seeds" else "재료를 가져오면 농기구를 더 저렴하게 개량해 드려요."
+	if c._shop=="seeds":
+		# Let buyers hear the news before they commit money to a seed.
+		var f=c._farm
+		var annual:Dictionary=State.Rates.news(f,f.day,true)
+		var local:Dictionary=State.Rates.news(f,f.day,false)
+		var note:Dictionary=annual if f.day==annual.onset or (f.day<annual.onset and f.day%2==1) else local
+		if note.phase=="소문":
+			_note="미경의 귀띔   ·   %s에서 %s 주문을 늘릴 거래요. %d일 뒤에 정해져요."%[note.source,note.name,note.onset-f.day]
+		else:
+			_note="미경의 소식   ·   %s  %s   /   %s   ·   농장에서 F9로 시세 확인"%[note.source,note.name,note.phase]
+	else:
+		_note="재료를 가져오면 농기구를 더 저렴하게 개량해 드려요."
 
 func _reset()->void:
 	_pending.clear()
@@ -105,7 +116,13 @@ func _quantity(c,amount:int)->void:
 	_note=""
 	count=clampi(amount,1,_limit(c._farm,list[index]))
 
-func _settle(c)->void:
+func _bid_open()->bool:
+	return _pending.size()==9 and _pending[8]=="bid"
+
+func _next_open()->bool:
+	return _pending.size()==9 and _pending[8]=="dawn"
+
+func _settle(c,request:="")->void:
 	var f=c._farm
 	var list:=stock(c)
 	if list.is_empty() or index>=list.size() or not c.serves(f,["seeds","feed"]):
@@ -117,8 +134,36 @@ func _settle(c)->void:
 		_reset()
 		_note="수량이 바뀌었어요. 다시 확인해 주세요."
 		return
-	var cost:=_price(f,id)*count
-	var quote:=[id,count,cost,selling,c._shop,f.coins,f.tool_grade,f.day]
+	var auction:=request=="bid" or (request=="" and _bid_open())
+	var dawn:=request=="dawn" or (request=="" and _next_open())
+	if not request.is_empty() and (not selling or c._shop!="seeds"):return
+	var bids:Array[int]=[]
+	var unit:=_price(f,id)
+	if auction:
+		if not selling or c._shop!="seeds":return
+		bids=State.Rates.bids(f,id)
+		if bids.is_empty():
+			_pending.clear()
+			_note="농작물, 과일, 수산물만 입찰을 받아요."
+			return
+		unit=bids.max()
+	var cost:=unit*count
+	var quote:=[id,count,cost,selling,c._shop,f.coins,f.tool_grade,f.day,"dawn" if dawn else ("bid" if auction else "direct")]
+	if dawn:
+		var why:String=f.auction.reason(f,id,count)
+		if not why.is_empty():
+			_reset()
+			_note=why
+			return
+		if request=="dawn" or _pending!=quote:
+			_pending=quote
+			var interval:=State.DawnAuction.bounds(f,id,count)
+			_note="오늘 마트 %d원    |    내일 경매 총액 %d~%d원    ·    확정 후 취소 불가"%[cost,interval.x,interval.y]
+			return
+	if request=="bid" or (auction and _pending!=quote):
+		_pending=quote
+		_note="%s %d원    %s %d원    %s %d원    |    최고가 %d원 × %d개"%[State.Rates.BUYERS[0],bids[0],State.Rates.BUYERS[1],bids[1],State.Rates.BUYERS[2],bids[2],unit,count]
+		return
 	if _pending!=quote:
 		_pending=quote
 		_note="%s %d개를 %d원에 %s"%[_label(id),count,cost,"팔까요?" if selling else "살까요?"]
@@ -126,7 +171,11 @@ func _settle(c)->void:
 	var before:int=f.coins
 	var qty:=count
 	var response:=""
-	if selling:
+	if dawn:
+		response=f.auction.submit(f,c,id,count,_pending[7])
+	elif auction:
+		response=f.auction_goods(id,count,c,f.day,unit)
+	elif selling:
 		response=f.trade_in(c,id,count) if id in f.buyback_prices() else f.sell_goods({id:count},c)
 	elif id.ends_with("_seed"):
 		var crop:=id.trim_suffix("_seed")
@@ -142,6 +191,7 @@ func _settle(c)->void:
 	if before==f.coins:_note=response
 	else:
 		_note="%s × %d   ·   %s%d원"%[_label(id),qty,"+" if selling else "−",cost]
+		if auction:_note+="   ·   "+str(State.Rates.BUYERS[bids.find(unit)])+" 낙찰"
 		if not selling and id.ends_with("_seed"):_note+="   ·   파종할 씨앗으로 골랐어요."
 		if id in ["upgrade","new_grade"]:_note+="   ·   물조리개 %d칸"%f.can_capacity()
 		if id=="irrigator" and selling:_note+="   ·   자동 수확 해제"
@@ -168,6 +218,8 @@ func input(c,event:InputEvent)->void:
 		if not event.pressed or event.echo:return
 		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
 		match k:
+			KEY_B:_settle(c,"bid")
+			KEY_N:_settle(c,"dawn")
 			KEY_P:
 				if c._shop=="seeds" and not c._farm.paddy.ship_label().is_empty():
 					_pending.clear()
@@ -217,6 +269,7 @@ func _art(c,id:String,b:Rect2)->void:
 	var key:=id.trim_suffix("_seed")
 	if key in State.Expedition.DEEP_ITEMS:Book.ore_icon(c,key,b)
 	elif key in State.FRUIT_PRICES:fruit(c,key,b)
+	elif key=="onion":Book.Onion.icon(c,id,b)
 	elif key in State.CROPS:Art.sprite(c,"crops",Book.CROP_ART.find(key),b)
 	elif key in State.SPECIAL_CROPS:Art.sprite(c,"crops",3,b)
 	elif key in State.TrailFood.ITEMS:Art.sprite(c,"wildfoods",State.TrailFood.frame(key),b)
@@ -240,9 +293,16 @@ func _info(f,id:String)->String:
 	if id=="feed":return "동물에게 먹일 사료예요."
 	if id.ends_with("_seed"):
 		var key:=id.trim_suffix("_seed")
-		return ("%d일 뒤 첫 수확   ·   "%State.CROPS[key].grow_days)+("지금 파종 가능" if f.can_plant(key) else "다른 계절에 파종")
+		var risk:String=State.Rates.TIERS[State.Rates.tier(f,key)]
+		return ("%d일 후 수확 · %s · "%[State.CROPS[key].grow_days,risk])+("파종 가능" if f.can_plant(key) else "다른 계절")
 	if id=="new_grade":return "재료비 포함   ·   물조리개 %d칸"%(12 if f.tool_grade==1 else 24)
 	if id=="upgrade":return "목재 2  ·  철 2   ·   물조리개 12칸" if f.tool_grade==1 else "목재 4  ·  철 4  ·  구리 3   ·   24칸"
+	if selling and State.Rates.group(f,id)>=0:
+		var normal:int=f.sale_prices()[id]
+		if _bid_open():return "마트 %d원  ·  최고 입찰가 %d원"%[normal,_pending[2]/count]
+		var prev:int=State.Rates.quote(f,id,f.day-1,f.base_prices()[id]).unit
+		var delta:="전일비 %+d원"%(normal-prev) if f.day>1 else "첫 거래일"
+		return delta+(" · 좌판 %d원"%f.stall_prices()[id] if f.day%5==0 else " · B 입찰 비교")
 	if f.stall_prices().has(id):return "오늘 좌판에서 개당 %d원"%f.stall_prices()[id]
 	return "팔 만큼만 골라 주세요."
 
@@ -287,10 +347,15 @@ func draw(c)->void:
 		c._t(str(count),Vector2(422,206),78,14,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 		_button(c,PLUS,"+")
 		_button(c,MAXIMUM,"최대")
-		c._t(("받을 돈    " if selling else "낼 돈    ")+"%d원"%(count*_price(f,id)),Vector2(377,234),212,13,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-		_button(c,ACCEPT,"Enter   거래 확정" if not _pending.is_empty() else "Enter   "+("판매" if selling else "구입"),true)
+		var total:=("받을 돈    " if selling else "낼 돈    ")+"%d원"%(_pending[2] if _bid_open() else count*_price(f,id))
+		if _next_open():total="내일 새벽   ·   %d개 위탁"%count
+		c._t(total,Vector2(377,234),212,13,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+		_button(c,ACCEPT,"Enter   위탁 확정" if _next_open() else "Enter   최고가에 판매" if _bid_open() else "Enter   거래 확정" if not _pending.is_empty() else "Enter   "+("판매" if selling else "구입"),true)
 	c._t(_note,Vector2(46,305),548,13,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	var help:="Tab  구입·판매    ↑ ↓  품목    ← →  수량    End  최대    Enter  선택·확정"
 	if c._shop=="seeds" and not f.paddy.ship_label().is_empty():
 		help="P  쌀 출하  "+f.paddy.ship_label()+"    ·    Tab 거래 전환   Enter 선택·확정"
+	if selling and not list.is_empty() and State.Rates.group(f,list[index])>=0:
+		help="세 곳의 오늘 입찰가   ·   Enter  낙찰 확정    Esc  거절" if _bid_open() else "↑↓ 품목   ←→ 수량   Enter 판매   B 즉시 입찰   N 새벽 경매   Esc 닫기"
+		if _next_open():help="시세가 떨어져도 최고 입찰가에 팔려요.   Enter  출하 확정    Esc  취소"
 	c._t(help,Vector2(45,330),550,12,MINT,HORIZONTAL_ALIGNMENT_CENTER)

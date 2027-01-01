@@ -2,6 +2,10 @@ extends RefCounted
 ## Persistent, presentation-independent game state for the first farm prototype.
 ## Mutations belong here, not in the map, so a future network authority can own them.
 
+const Rates = preload("res://scripts/market_rates.gd")
+var _rates := Rates.new()
+const DawnAuction=preload("res://scripts/dawn_auction.gd")
+var auction:=DawnAuction.new()
 var frontier:=false
 const FieldPlan=preload("res://scripts/field_plan.gd")
 var fields:=FieldPlan.new()
@@ -222,6 +226,7 @@ const CROPS := {
 	"pepper": {"label":"풋고추", "seed":"pepper_seed", "seed_price":280, "grow_days":4, "grow_seconds":576.0, "regrow_days":4, "harvests":4, "yield":1, "price":420, "source":"shop", "seasons":["Summer","Autumn"], "color":"#6BAB41"},
 	"lettuce": {"label":"상추", "seed":"lettuce_seed", "seed_price":115, "grow_days":2, "grow_seconds":288.0, "regrow_days":2, "harvests":4, "yield":1, "price":180, "source":"shop", "seasons":["Spring","Autumn"], "color":"#92CD57"},
 	"zucchini": {"label":"애호박", "seed":"zucchini_seed", "seed_price":260, "grow_days":3, "grow_seconds":432.0, "regrow_days":2, "harvests":3, "yield":1, "price":300, "source":"shop", "seasons":["Summer","Autumn"], "color":"#B9CF59"},
+	"onion": {"label":"양파", "seed":"onion_seed", "seed_price":145, "grow_days":4, "grow_seconds":576.0, "yield":1, "price":420, "source":"shop", "seasons":["Spring","Summer"], "color":"#EFAB48"},
 }
 
 # Old saves stored remaining real-time seconds using these prototype maxima.
@@ -335,6 +340,7 @@ func grade_cost(with_materials:bool)->int:
 		for id in plan.needs:cost+=ceili(prices[id]*1.25)*int(plan.needs[id])
 	return cost
 
+var game_day: int = 0 # Last day of the market yut cast.
 var mushroom_day := 0
 var auto_reap := false
 const Belt = preload("res://scripts/toolbelt.gd")
@@ -1071,6 +1077,18 @@ func fertilize_plot(index: int) -> String:
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
+	return _rates.catalog(self)
+
+# The village counter takes sealed bids from three buyers. Reopening the
+# counter never changes offers. Settlement rechecks the visit and amount.
+func auction_goods(id:String,qty:int,counter,expected_day:int,expected_unit:int)->String:
+	if not _at_counter(counter,["seeds"]):return "마을 마트에서만 위탁할 수 있어요."
+	var offers:=Rates.bids(self,id)
+	if offers.is_empty() or day!=expected_day or offers.max()!=expected_unit:
+		return "입찰가를 다시 확인해 주세요."
+	return _sell_at({id:qty},{id:expected_unit})
+
+func base_prices() -> Dictionary:
 	var prices := {"shiitake":420, CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
 	prices.merge(Expedition.VALUES)
 	if frontier:prices.merge(FRUIT_PRICES)
@@ -1093,7 +1111,9 @@ func stall_prices() -> Dictionary:
 	var base := sale_prices()
 	var prices := {}
 	var eligible := CROPS.keys()+SPECIAL_CROPS.keys()+[MILK_ID,"shiitake"]
-	if frontier:eligible.append_array(FRUIT_PRICES.keys())
+	if frontier:
+		eligible.append_array(FRUIT_PRICES.keys())
+		eligible.append_array(StreamFishing.FISH.keys())
 	for spec in LIVESTOCK.values(): eligible.append(spec.product)
 	var mountain_items:=mountain_goods()
 	eligible.append_array(TrailFood.BASIC)
@@ -1435,6 +1455,7 @@ func _complete_sleep(forced: bool) -> bool:
 	_advance_production(remaining / PRODUCTION_GAME_MINUTES_PER_UNIT)
 	day += 1
 	if frontier:
+		auction.settle(self)
 		buildings.night(self)
 		fields.spawn(day)
 	snowman_stage = 0
@@ -1698,6 +1719,7 @@ func snapshot() -> Dictionary:
 	if _hillside_day==day: data["hillside_picked"]=true
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
+	if game_day>0: data["game_day"]=game_day
 	if mushroom_day>0: data["mushroom_day"]=mushroom_day
 	var data_paddy:=paddy.snapshot()
 	if not data_paddy.is_empty():data["paddy"]=data_paddy
@@ -1720,6 +1742,7 @@ func snapshot() -> Dictionary:
 	if frontier:
 		data["farm_buildings"]=buildings.snapshot()
 		data["homestead"]=fields.snapshot()
+		if auction.placed:data["auction"]=auction.snapshot()
 	if not _housing.is_empty():
 		data["ranch_housing"] = _housing.snapshot()
 	# Existing v10 saves predate the new species. A cycle ledger is required
@@ -1766,6 +1789,10 @@ func restore(data: Dictionary) -> bool:
 	var current_schema := _whole_in_range(data.get("schema_version"), CALENDAR_SCHEMA_VERSION, SCHEMA_VERSION)
 	if not _whole_in_range(data["day"], 1, MAX_DAY if current_schema else LEGACY_MAX_DAY):
 		return false
+	if data.has("game_day"):
+		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION): return false
+		if not _whole_in_range(data.game_day,1,int(data.day)): return false
+		if int(data.game_day)!=1 and int(data.game_day)%5!=0: return false
 	if typeof(data.get("hillside_picked",false))!=TYPE_BOOL: return false
 	if data.has("hillside_picked") or data.has("tool_grade") or data.has("auto_reap") or data.has("mushroom_day"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION): return false
@@ -2184,12 +2211,16 @@ func restore(data: Dictionary) -> bool:
 	var next_fields:=FieldPlan.new()
 	if data.has("homestead")!=new_ranch:return false
 	if new_ranch and not next_fields.restore(data.homestead,int(data.day),[6,12,24][int(data.get("tool_grade",1))-1],next_tilled,next_states):return false
+	var next_auction:=DawnAuction.new()
+	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
+	auction=next_auction
 	fields=next_fields
 	frontier=new_ranch
 	buildings=next_buildings
 	_hillside_day = int(data.day) if data.get("hillside_picked",false) else 0
 	tool_grade = int(data.get("tool_grade",1))
 	auto_reap = data.get("auto_reap",false)
+	game_day = int(data.get("game_day",0))
 	mushroom_day = int(data.get("mushroom_day",0))
 	snowman_stage = next_snowman
 	home_level = next_home_level

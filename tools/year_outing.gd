@@ -77,7 +77,7 @@ func homestead(r)->void:
 
 	# Enter through the small run's south opening. The bird is at the
 	# left nest. No barn, upgrade or extra animal is assumed.
-	r.place(Vector2(298,340))
+	r.place(Vector2(f.FarmBuildings.COURT.x,339))
 	await r.wait_frames(6)
 	await path._walk(r,f.FarmBuildings.COURT)
 	await r.press(KEY_V,14)
@@ -101,7 +101,7 @@ func homestead(r)->void:
 
 	# The second planting site uses one sapling. Its own wood and the
 	# chicken's manure cover the autumn compost cycle.
-	r.place(Vector2(372,377))
+	r.place(r.world.Courtyard.GATE+Vector2(0,21))
 	await r.wait_frames(6)
 	await path._walk(r,Vector2(490,470))
 	if summer:
@@ -113,7 +113,13 @@ func homestead(r)->void:
 		await r.press(KEY_7,5)
 		await r.press(KEY_R,18)
 		r.verify(f.item_count("wood")>=wood+2,"가을 목재 수확")
-		await path._walk(r,Vector2(350,470))
+		# Cut to the path beside the woodpile, then follow it to the bin.
+		var bin:Vector2=r.world.COMPOST
+		r.place(Vector2(-27,160))
+		await r.wait_frames(9)
+		await path._walk(r,Vector2(bin.x,70))
+		await path._walk(r,bin)
+		r.verify(r.world._target()==10,"북서쪽 퇴비통")
 		await r.press(KEY_1,4)
 		if not f.compost_built:await r.press(KEY_E,19)
 		r.verify(f.compost_built,"나무를 잘라 퇴비통 만들기")

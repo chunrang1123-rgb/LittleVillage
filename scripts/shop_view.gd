@@ -296,6 +296,7 @@ func _draw_staff()->void:
 static func goods_icon(c,id:String,bounds:Rect2)->void:
 	if id in Trade.State.FRUIT_PRICES: Trade.fruit(c,id,bounds)
 	elif id in ["shiitake","truffle"]: Art.sprite(c,"market_life",2,bounds)
+	elif id=="onion": Book.Onion.icon(c,id,bounds)
 	elif Book.CROP_ART.has(id): Art.sprite(c,"crops",Book.CROP_ART.find(id),bounds)
 	elif CARROTS.has(id): Art.sprite(c,"crops",3,bounds,Color(CARROTS[id]))
 	else: Art.sprite(c,"supplies",Stall.GOODS.get(id,10),bounds)
@@ -348,12 +349,12 @@ func _draw_quote()->void:
 	for i in range(n,2*_staff.size()):
 		_box(Rect2(387+i*35,131,29,21),PAPER,RIM,3)
 	if _staff.is_empty(): _text("직원을 채용하면 진열할 수 있어요.",388,148,208,11,RUST)
-	_line("기본가 합계",_won(_quote.base),172,MUTED)
+	_line("시세 합계" if _farm.frontier else "기본가 합계",_won(_quote.base),172,MUTED)
 	_line("예상 매출",_won(_quote.gross),191)
 	_line("알바비",_won(-_quote.wages),210,RUST)
 	draw_line(Vector2(386,219),Vector2(594,219),RIM)
 	_line("실수령액",_won(_quote.net),237,GREEN,14)
-	_line("기본가 대비",("+" if _quote.net>_quote.base else "")+_won(_quote.net-_quote.base),256,RUST,11)
+	_line("시세 대비" if _farm.frontier else "기본가 대비",("+" if _quote.net>_quote.base else "")+_won(_quote.net-_quote.base),256,RUST,11)
 	_button(SEND,"Enter   판매 시작  ·  %d분" % _quote.minutes,GREEN,_quote.ok)
 
 func _draw()->void:
@@ -377,7 +378,7 @@ func _draw()->void:
 	var keys:=""
 	if staffing:
 		_draw_staff()
-		hint="직원 한 명당 2개 진열  ·  판매 시 기본가의 10%를 알바비로 지급해요."
+		hint="직원 한 명당 2개 진열  ·  판매 시작 시점의 단가에서 10%를 급여로 지급해요."
 		keys="방향키  지원자 선택     Enter  채용 또는 해제     Tab  상품 진열"
 	else:
 		_draw_goods()
@@ -389,6 +390,7 @@ func _draw()->void:
 		else:
 			var row:Dictionary=_goods[selected]
 			hint="%s  ·  %s" % [row.label,(_shop.PEOPLE[row.category].name+"의 전문 품목  +10%") if row.bonus else (_shop.PEOPLE[row.category].name+" 채용 시 +10%")]
+			if _farm.frontier: hint+="  ·  판매 시작 시 단가 확정"
 	draw_line(Vector2(34,309),Vector2(606,309),RIM)
 	_text(_notice if not _notice.is_empty() else hint,34,324,572,12,GREEN if _notice!="" else MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 	_text(keys,34,341,572,11,INK,HORIZONTAL_ALIGNMENT_CENTER)

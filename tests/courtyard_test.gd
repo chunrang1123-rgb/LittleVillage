@@ -3,9 +3,9 @@ extends SceneTree
 ## walking, running, or riding. No test-only walls are added to the scene.
 const Scene = preload("res://scenes/main.tscn")
 const Art = preload("res://scripts/minhwa_art.gd")
-const YARD := Rect2(168,119,408,230)
-const ENTRY := Vector2(372,264)
-const GATE := Vector2(372,349)
+const YARD := Rect2(168,34,408,315)
+const PREVIOUS_FARM := Rect2(152,98,456,251)
+const ENTRY := Vector2(372,242)
 const WELL := Vector2(230,242)
 const ROAD := Vector2(372,393)
 var checks := 0
@@ -66,22 +66,35 @@ func _check_new_farm() -> void:
 	w.state.start_farm()
 	w._refresh_land()
 	var yard: Rect2 = w.Courtyard.BASE_YARD
-	check(yard.encloses(YARD) and yard.get_area() > YARD.get_area()*1.2,"larger fenced yard for a new farm")
+	var ratio := yard.get_area()/PREVIOUS_FARM.get_area()
+	check(yard.encloses(PREVIOUS_FARM) and ratio>2.95 and ratio<3.05,"protected area is about three times the previous farm")
+	check(yard.grow(-90).encloses(w.HOUSE),"full-size farmhouse has an open buffer to the fence")
+	check(w.Courtyard.gate(true)==Vector2(w.SLEEP.x,yard.end.y),"front gate lines up with the doorstep")
 	check(w.PLOTS.size()==4 and w.state.fields.trees.size()==2,"starter vegetable patch and two fruit trees")
 	check(yard.encloses(w._housing_body("coop")) and yard.encloses(w._housing_yard("coop")),"small coop and its run are inside")
 	# Approach either edge of the south opening at walking or riding speed.
 	var door: Vector2 = w.GameState.FarmBuildings.COURT
+	var gate: Vector2 = w.Courtyard.gate(true)
+	check(door.distance_to(Vector2(yard.position.x,yard.end.y))<125,"coop occupies the southwest corner")
+	var compost: Vector2 = w._ranch_marker(10)
+	check(yard.has_point(compost) and compost.distance_to(yard.position)<130,"compost occupies the northwest corner")
+	var at := Vector2(gate.x,333)
+	for waypoint in [Vector2(-21,333),Vector2(-21,70),Vector2(compost.x,70),compost]:
+		at = w._move_with_collision(at,waypoint-at)
+		check(at.distance_to(waypoint)<0.01,"walk from gate to compost via %s"%waypoint)
+	check(w._target_at(at)==10,"compost usable from the northwestern work area")
 	for y in [327,333,340]:
 		var corner := Vector2(door.x,y)
-		var start := Vector2(GATE.x,y)
+		var start := Vector2(gate.x,y)
 		var turn: Vector2 = w._move_with_collision(start,corner-start)
-		check(turn.is_equal_approx(corner),"open lane between the pen and courtyard %d"%y)
+		check(turn.distance_to(corner)<0.01,"open lane between the pen and courtyard %d"%y)
 		var end: Vector2 = w._move_with_collision(turn,door-corner)
 		check(end.is_equal_approx(door) and w._target_at(end)==12,"enter chicken run %d"%y)
 		var back: Vector2 = w._move_with_collision(end,corner-door)
-		check(w._move_with_collision(back,start-corner).is_equal_approx(start),"leave chicken run %d"%y)
+		check(w._move_with_collision(back,start-corner).distance_to(start)<0.01,"leave chicken run %d"%y)
 	var marks: Array[Dictionary] = []
 	w.Courtyard.queue_entities(marks,true)
+	check(marks.any(func(item): return item.yard==-1 and item.y==gate.y),"south gate queued at actual crossing")
 	check(marks.all(func(item): return not item.has("grove")),"no decorative grove around home")
 	for p in w.GameState.FieldPlan.GREEN:
 		check(not yard.grow(75).has_point(p),"no outer trees crowd the home")
@@ -90,11 +103,23 @@ func _check_new_farm() -> void:
 		check(yard.has_point(p) and not w._is_blocked(p) and w._target_at(p)==i,"reachable starter bed %d"%i)
 	for i in w.state.fields.trees.size():
 		var p: Vector2 = w.state.fields.trees[i].at
-		check(yard.has_point(p) and w._target_at(p+Vector2(0,15))==41+i,"fruit tree %d"%i)
+		var approach := p+Vector2(0,15)
+		check(yard.grow(-50).has_point(p) and w._is_blocked(p),"protected fruit tree with solid trunk %d"%i)
+		check(not w._is_blocked(approach) and w._target_at(approach)==41+i,"fruit harvest from open ground %d"%i)
 	var walk := Vector2(632,392)
 	check(w._move_with_collision(walk,Vector2.UP*196).is_equal_approx(walk+Vector2.UP*196),"passage between fence and pond")
 	check(w._target_at(Vector2(230,257))==39,"draw water inside the yard")
 	check(w._target_at(w.SEEDS)!=4 and w._target_at(w.SELL)!=5,"village trade only")
+	# New spawn points usually sit beyond arm's reach. Put one piece of
+	# firewood just outside to make this a real line-of-reach check.
+	var timber := Vector2(yard.position.x-18,190)
+	var target:int = 51+w.state.fields.wild.size()
+	w.state.fields.wild.append(timber)
+	var inside := timber+Vector2(32,0)
+	var outside := timber+Vector2(-32,0)
+	check(inside.distance_to(timber)<w.REACH and not w._is_blocked(inside) and not w._is_blocked(outside),"both sides of test tree accessible")
+	check(w._target_at(inside)!=target and w._target_at(outside)==target,"must leave the yard before cutting wood")
+	w.state.fields.wild.pop_back()
 	_check_walls(yard)
 	_check_passage()
 	# Verify the north stone after it becomes interactive.
@@ -102,11 +127,12 @@ func _check_new_farm() -> void:
 	_check_reach_across_wall(yard)
 
 func _check_passage() -> void:
+	var gate: Vector2 = w.Courtyard.gate(w.state.frontier)
 	var outside: Vector2 = w._move_with_collision(ENTRY,ROAD-ENTRY)
 	var inside: Vector2 = w._move_with_collision(outside,ENTRY-ROAD)
 	check(outside.is_equal_approx(ROAD) and inside.is_equal_approx(ENTRY),"straight path to the road and back through the gate")
 	for dx in [-14,14]:
-		var start := GATE + Vector2(dx,-28)
+		var start := gate + Vector2(dx,-28)
 		var end: Vector2 = w._move_with_collision(start,Vector2.DOWN*66)
 		check(end.is_equal_approx(start + Vector2.DOWN*66),"walkable gate lane %d" % dx)
 	w.player = w._move_with_collision(inside,w.SLEEP-inside)
@@ -132,7 +158,7 @@ func _check_walls(yard:=YARD) -> void:
 			if normal==Vector2.RIGHT: edge.x=yard.end.x
 			if normal==Vector2.DOWN:
 				edge.y=yard.end.y
-				if absf(edge.x-GATE.x) < 24: continue
+				if absf(edge.x-w.Courtyard.gate(w.state.frontier).x) < 24: continue
 			var start: Vector2 = edge - normal*27
 			if w._is_blocked(start): continue
 			checked += 1
@@ -153,19 +179,19 @@ func _check_services() -> void:
 
 func _through_gate(a: Vector2, b: Vector2) -> bool:
 	if a.y==b.y: return false
-	var q := (GATE.y-a.y)/(b.y-a.y)
-	return q>=0.0 and q<=1.0 and absf(lerpf(a.x,b.x,q)-GATE.x)<24.0
+	var gate: Vector2 = w.Courtyard.gate(w.state.frontier)
+	var q := (gate.y-a.y)/(b.y-a.y)
+	return q>=0.0 and q<=1.0 and absf(lerpf(a.x,b.x,q)-gate.x)<24.0
 
 func _check_reach_across_wall(yard:=YARD) -> void:
 	# For every station near a courtyard wall, exhaust the integer positions
 	# on the opposite side within the interaction radius. A clear line through
 	# the gate is allowed. A reachable ordinary work action through a fence is not.
-	check(w._target_at(Vector2(180,267))!=30, "cannot forage outside the west wall from the kitchen yard")
 	var r := int(ceil(w.REACH))
 	for i in range(w.TARGET_POINTS.size()):
-		var p: Vector2 = w.TARGET_POINTS[i]
+		var p: Vector2 = w._ranch_marker(i)
 		if not yard.grow(r).has_point(p) or yard.grow(-r).has_point(p): continue
-		if w.TARGET_POINTS.find(p)!=i: continue
+		if w._target_at(p)!=i: continue
 		var leak := Vector2.INF
 		for x in range(int(p.x)-r,int(p.x)+r+1):
 			for y in range(int(p.y)-r,int(p.y)+r+1):

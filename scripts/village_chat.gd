@@ -76,6 +76,10 @@ func open(c,who:Dictionary,text:String)->void:
 		"Rain": daily=["비 오는 날","비가 그치면 뭘 하실 거예요?","울타리에 걸린 꽃잎부터 털어야지요. 물을 잔뜩 먹고 가지가 다 휘었더라고요."]
 		"Snow": daily=["첫 발자국","저 돌담에 작은 발자국이 보이네요.","새벽마다 다녀가는 고양이예요. 눈이 와야 어느 집 담을 넘는지 알 수 있지요."]
 	replies=[TOPICS.get(who.id,daily),daily if TOPICS.has(who.id) and who.id!="village" else SQUARE]
+	if c._farm.frontier and who.id in ["seeds","farmer","market","cook"]:
+		var annual:bool=who.id in ["seeds","farmer"]
+		var report:Dictionary=c._farm.Rates.news(c._farm,c._farm.day,annual)
+		replies[1]=["올해 급식" if annual else "장터 소문","올해는 급식에 뭘 많이 쓴대요?" if annual else "요즘 장터에 무슨 소식 있어요?",report.text]
 	if lead>=0:replies[1]=["이웃 소식",NEWS[lead][1],NEWS[lead][2]]
 	if who.id=="village" and c.avatar.distance_to(c.Square.CENTER)<135:replies[1]=daily
 	if who.pos!=c.avatar:c.facing=c.avatar.direction_to(who.pos)

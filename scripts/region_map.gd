@@ -45,6 +45,7 @@ var diving:=preload("res://scripts/diving_view.gd").new()
 var dining:=preload("res://scripts/dining_view.gd").new()
 var estate:=preload("res://scripts/estate_view.gd").new()
 var guide:=preload("res://scripts/wayfinder.gd").new()
+var market_play:=preload("res://scripts/market_play.gd").new()
 var kitchen_day:=preload("res://scripts/market_day.gd").new()
 var voyage:=preload("res://scripts/sea_voyage.gd").new()
 var riverbed:=preload("res://scripts/boulder_creek.gd").new()
@@ -362,7 +363,7 @@ func _init() -> void:
 	add_child(road_sounds)
 	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,market_play,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -375,7 +376,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return chat.turn>0 or wildlife.page>=0 or fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return chat.turn>0 or wildlife.page>=0 or fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or market_play.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -486,7 +487,7 @@ func close_region() -> void:
 	wildlife.reset()
 	riverbed.stop()
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day,market_play,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]: modal.close_view()
 	sound.reset()
 	road_sounds.reset()
 	pause_seat.reset()
@@ -688,6 +689,9 @@ func _notification(what: int) -> void:
 		_away=false
 		road_sounds.listen(listening and not suspended)
 
+func at_market() -> bool:
+	return _active and visible and id == "village" and _shop in ["","market"] and _near(SHOPS[3][1])
+
 func _visit_kitchen()->void:
 	if not _active or suspended or id!="village" or _shop not in ["","market"]: return
 	if not _near(SHOPS[3][1]):
@@ -858,6 +862,14 @@ func _input(event: InputEvent) -> void:
 			if pause_seat.sitting:
 				pause_seat.get_up(self)
 				if key==KEY_ESCAPE:return
+		if key == KEY_Y and at_market():
+			if market_play.open_view():
+				_shop = ""
+				suspended = true
+			else:
+				message = "윷놀이는 첫날과 오일장 오전 8시부터 오후 6시 전까지 열려요."
+			queue_redraw()
+			return
 		if key==KEY_Y and _shop.is_empty():
 			message=_farm.wildgrass.cut(self)
 			queue_redraw()
@@ -1485,8 +1497,8 @@ func _outdoor_hint() -> String:
 		for shop in SHOPS:
 			if _near(shop[1]):
 				if shop[2]=="market" and market_day():
-					return "E  오일장 장보기   ·   F  우리 집 좌판 열기   ·   장날 덤 20%"+("   ·   B  장터 한마당" if _farm.market_class_open() else "")+("   ·   T  옥분" if _nearest().get("id","")=="market" else "")
-				if shop[2]=="market" and _farm.market_class_open(): return "B  첫날 마중   ·   장터 부엌과 풍물마당   ·   오후 6시까지"
+					return "E  장보기  ·  F  내 좌판  ·  장날 덤 20%"+("  ·  B  한마당  ·  Y  윷놀이" if _farm.market_class_open() else "")+("   ·   T  옥분" if _nearest().get("id","")=="market" else "")
+				if shop[2]=="market" and _farm.market_class_open(): return "B  첫날 마중   ·   Y  윷놀이   ·   오후 6시까지"
 				var nearby:=_resident_hint()
 				if _farm.frontier and shop[2] in ["seeds","feed"]:return "E  "+("동네 마트 · 씨앗과 묘목 구입, 수확물 판매" if shop[2]=="seeds" else "철물점 · 사료와 도구 구입, 농기구 개량")+"    F  가게 일손 돕기"
 				return "E  %s" % shop[0]+("    T 대화 · "+nearby if nearby!="" else "")
@@ -2333,7 +2345,7 @@ func _town_labels() -> void:
 		for i in range(3):
 			var shop:Array=SHOPS[i]
 			_tag(Vector2(shop[1].x,BLOCKERS.village[i].end.y-49),["마트 · 씨앗과 판매","철물점 · 도구와 사료"][i] if _farm.frontier and i<2 else shop[0],64,_near(shop[1]))
-		_tag(Vector2(1669,341),"B 장터 한마당" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
+		_tag(Vector2(1669,341),"B 한마당  Y 윷" if _farm.market_class_open() else "오일장 · 열림" if market_day() else "오일장 · 휴장",84,_near(SHOPS[3][1]))
 	# Draw at screen resolution so the dots stay distinct at 50% zoom.
 	draw_set_transform(Vector2.ZERO)
 	for row in _npc_cues():
@@ -2411,4 +2423,4 @@ func _draw_shop() -> void:
 		_t("%d   %s" % [i+1,rows[i]] if sold else "이 가게에서는 판매하지 않습니다.",Vector2(132,147+40*i),376,12,CREAM if sold else Color("#a4b0a2"))
 	_t(message,Vector2(120,253),400,10,GOLD)
 	_box(Rect2(120,258,400,27),"#335449","#8ba17b")
-	_t("Esc / E  상점 닫기",Vector2(120,276),400,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+	_t("Y  윷놀이    ·    Esc / E  상점 닫기" if _shop=="market" and _farm.market_class_open() else "Esc / E  상점 닫기",Vector2(120,276),400,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)

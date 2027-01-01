@@ -1,5 +1,5 @@
 extends SceneTree
-## Fourteen distinct crops, twelve plots, legacy migration and profession bonuses.
+## Fifteen distinct crops, twelve plots, legacy migration and profession bonuses.
 const GameState = preload("res://scripts/game_state.gd")
 const SaveStore = preload("res://scripts/save_store.gd")
 var failures := 0
@@ -10,7 +10,7 @@ func _initialize() -> void:
 	test_professions()
 	test_schema()
 	if failures == 0:
-		print("CROP CATALOG TEST PASS: 14 crops, 12 target-mapped plots, season/restrictions, production/market, mastery, v5-to-v6 migration and atomic invalid-save rejection.")
+		print("CROP CATALOG TEST PASS: 15 crops, 12 target-mapped plots, season/restrictions, production/market, mastery, v5-to-v6 migration and atomic invalid-save rejection.")
 	else:
 		printerr("CROP CATALOG TEST FAIL: ", failures)
 	quit(0 if failures == 0 else 1)
@@ -22,7 +22,7 @@ func check(condition: bool, label: String) -> void:
 
 func test_catalog() -> void:
 	var seasons_day := {"Spring":1, "Summer":29, "Autumn":57, "Winter":85}
-	check(GameState.CROPS.size() == 14 and GameState.PLOT_COUNT == 12, "catalog and field size")
+	check(GameState.CROPS.size() == 15 and GameState.PLOT_COUNT == 12, "catalog and field size")
 	for raw_id in GameState.CROPS:
 		var id: String = raw_id
 		var spec: Dictionary = GameState.CROPS[id]
