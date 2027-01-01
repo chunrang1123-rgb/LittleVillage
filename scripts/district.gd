@@ -1,4 +1,5 @@
 extends RefCounted
+const Roadside=preload("res://scripts/roadside_farms.gd")
 ## Authoritative coordinates are the ground contacts. Draw positions, visitors,
 ## interaction reach and map markers all use these same anchors.
 const House=preload("res://scripts/hanok_facades.gd")
@@ -481,6 +482,7 @@ func landscape(c,view:Rect2,rows:Array) -> void:
 			c.draw_rect(Rect2(p,Vector2(4,1)),Color("#48352346"))
 		elif j%5==0: c._object(13,p,Vector2(12,10))
 		elif not is_snow and j%3==0: c._object(12,p,Vector2(13+j%9,12+j%5))
+	Roadside.draw(c,view)
 	if town:
 		c.Alley.soil(c,view)
 		c.precinct_ground()

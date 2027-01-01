@@ -1,4 +1,12 @@
 extends Control
+const RidgeLife=preload("res://scripts/ridge_life.gd")
+const Resort=preload("res://scripts/resort_life.gd")
+const Shopping=preload("res://scripts/shopping_street.gd")
+const FIELD_SIGN:=Vector2(460,158)
+const SideStreet=preload("res://scripts/side_street.gd")
+var resort:=Resort.new()
+var enterprise_view:=preload("res://scripts/crop_enterprise_view.gd").new()
+var street_room:=preload("res://scripts/side_room.gd").new()
 ## Small, walkable rural districts. Each edge's trail marker is a deliberate
 ## transition point. Farm resources and the simulation clock remain with the host.
 signal sam_requested
@@ -366,7 +374,7 @@ func _init() -> void:
 	add_child(road_sounds)
 	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,market_play,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,market_play,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,enterprise_view,street_room,rooms,outing_game,story_view,fish_album]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -379,7 +387,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return chat.turn>0 or wildlife.page>=0 or fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or market_play.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return chat.turn>0 or wildlife.page>=0 or fish_album.visible or story_view.visible or enterprise_view.visible or street_room.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or market_play.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -491,7 +499,7 @@ func close_region() -> void:
 	wildlife.reset()
 	riverbed.stop()
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales,kitchen_day,market_play,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day,market_play,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,enterprise_view,street_room,rooms,outing_game,story_view,fish_album]: modal.close_view()
 	sound.reset()
 	road_sounds.reset()
 	pause_seat.reset()
@@ -514,6 +522,7 @@ func _change(destination: String, origin: String) -> void:
 	passing_notice.clear()
 	chat.reset(self)
 	id = destination
+	resort=Resort.new()
 	traffic.reset(_farm if id=="village" else null)
 	voyage.clear()
 	wild.reset(id,_farm.day)
@@ -602,10 +611,11 @@ func blocked(p: Vector2) -> bool:
 	if not District.limits(id).grow(-6.0).has_point(p) or District.blocked(id,p):
 		return true
 	if id=="village":
-		if Square.blocked(p):return true
+		if Square.blocked(p) or Shopping.blocked(p):return true
 		if Rect2(3725,2000,79,60).has_point(p) or Precinct.blocked(p):return true
 		for prop in VILLAGE_PROPS:
 			if prop.grow(5.0).has_point(p): return true
+	if id=="creek" and Resort.blocked(p): return true
 	for obstacle in BLOCKERS.get(id, []):
 		if obstacle.grow(5.0).has_point(p):
 			return true
@@ -921,6 +931,9 @@ func _input(event: InputEvent) -> void:
 				suspended=true
 				winter_requested.emit(id!="village")
 			return
+		if id=="westfield" and key==KEY_F10 and _shop.is_empty():
+			_enterprise()
+			return
 		if _upland and key==KEY_F10 and _farm.frontier and _shop.is_empty():
 			if sam_requested.get_connections().size():
 				suspended=true
@@ -1061,12 +1074,40 @@ func _clear_shore_line() -> void:
 	if id=="coast" and message.begins_with(Shore.GREETING) and not _near_fisher():
 		message = ""
 
+func _enterprise()->void:
+	guide.cancel_pin()
+	_keys.clear()
+	walking=false
+	suspended=true
+	if not enterprise_view.open_view(_farm):suspended=false
+	queue_redraw()
+
 func interact() -> void:
 	if not _active or suspended or wild.active or not _shop.is_empty():
 		return
 	if voyage.mode!="": return
 	if pause_seat.sitting:pause_seat.get_up(self)
+	if id=="westfield" and _near(FIELD_SIGN):
+		_enterprise()
+		return
+	if id=="creek" and resort.interact(self):return
 	if id=="village":
+		var storefront:=Shopping.near(avatar)
+		if storefront>=0:
+			if not SideStreet.open(_farm,storefront):
+				message=SideStreet.hours(_farm,storefront)+"  ·  "+SideStreet.shutter(_farm,storefront)
+				_last_dialogue=message
+				_speech_left=5.0
+			else:
+				guide.cancel_pin()
+				_keys.clear()
+				walking=false
+				transport.kind="walk"
+				_farm.rider.dismount()
+				suspended=true
+				street_room.open_view(_farm,storefront,listening)
+			queue_redraw()
+			return
 		if Alley.at_water(avatar):
 			chat.close(self)
 			message=Alley.water(_farm)
@@ -1168,6 +1209,7 @@ func interact() -> void:
 		message=_farm.trail.harvest(self)
 		queue_redraw()
 		return
+	if _upland and _nearest().is_empty() and RidgeLife.visit(self):return
 	_talk(_nearest())
 
 func listen(enabled:bool) -> void:
@@ -1196,6 +1238,7 @@ func residents() -> Array:
 		_visitors.append_array(CivicWalks.people(_farm))
 		_visitors.append_array(Alley.people(_farm))
 		_visitors.append_array(HillVisitors.people(_farm))
+		_visitors.append_array(SideStreet.people(_farm))
 		_visitors.append_array(hearts.people(_farm))
 	elif NPC.has(id):
 		var person:=RegionalWork.person(id,_farm,NPC[id][1],NPC_ART[id].x)
@@ -1457,6 +1500,13 @@ func purchase(type: String) -> bool:
 	return true
 
 func hint() -> String:
+	if id=="westfield" and _near(FIELD_SIGN):
+		return "E  산자락 농장 살피기    ·    토지와 시설    ·    재배와 출하    ·    F10"
+	if id=="creek" and resort.hint(self)!="":return resort.hint(self)
+	if id=="village" and not pause_seat.sitting:
+		var storefront:=Shopping.near(avatar)
+		if storefront>=0:
+			return "E  "+Shopping.NAMES[storefront]+"  ·  "+SideStreet.hours(_farm,storefront)+("   ·   T 이웃과 대화" if not _nearest().is_empty() else "")
 	if pause_seat.sitting:
 		return "B  10분 더 쉬기   ·   방향키로 일어서기   ·   "+pause_seat.detail(self)
 	if id=="village":
@@ -1563,13 +1613,14 @@ func _outdoor_hint() -> String:
 				return District.SCHOOLS[i]+"   ·   F2 인연 수첩에서 선생님의 오늘 일정을 확인하세요."
 	var near_person:=_resident_hint()
 	if near_person!="": return "E  대화 · "+near_person
+	if _upland and RidgeLife.hint(self)!="":return RidgeLife.hint(self)
 	if _upland and bank()!="":return "F5  물가에서 낚시    ·    F8  낚시 수첩    ·    휠 시야    ·    Esc 귀가"
 	if _upland and (wildlife.target>=0 or wildlife.guide>=0):return "산길 산책    ·    Shift  달리기    ·    휠 시야    ·    Esc 귀가"
 	if wild.available(self): return "%s  ·  K 무기 교체  ·  %s 곁에서 Space 공격 (선택)  ·  Esc 귀가"%[_farm.Arms.NAMES[_farm.weapon],wild.TITLE[wild.index]]
 	if _upland: return "동쪽 길 · E 채집  ·  K 무기 교체  ·  휠 시야  ·  Esc 귀가"
 	if id=="village" and _farm.day>=113:return "M 지도 · F4 청년회 · F2 인연 · E 대화 / 장보기 · Q 배우기 · Esc 귀가"
 	if id=="village": return "M 지도   ·   F2 인연 수첩   ·   E 대화 / 장보기   ·   Q 배우기   ·   O 생활 기술   ·   Esc 귀가"
-	if id=="westfield": return "M 일터 지도   ·   E 일손 돕기 / 인수   ·   O 생활 기술   ·   Esc 귀가"
+	if id=="westfield": return "F10 내 농장   ·   M 일터 지도   ·   E 일손 돕기 / 인수   ·   O 생활 기술   ·   Esc 귀가"
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
 
 func _r(bounds: Rect2, color: String) -> void:
@@ -2087,6 +2138,7 @@ func _draw() -> void:
 			Square.front(self,canvas)
 			Alley.Gardens.front(self,canvas)
 			CourtyardLife.draw(self,canvas)
+			Shopping.draw(self,canvas)
 			District.Ridge.mark(self,canvas)
 	else:
 		if _upland:
@@ -2101,8 +2153,10 @@ func _draw() -> void:
 	# border must not cross over the water of the adjacent section.
 	if id=="meadow":
 		for b in BLOCKERS[id]: _water_bank(b)
+	if _upland:RidgeLife.paint(self,view)
 	var obstacle_index := 0
 	for b in BLOCKERS[id]:
+		if _upland:break
 		if id in ["coast","creek","reservoir","meadow"] and not (id=="reservoir" and b.position.y>250):
 			if id!="coast" or obstacle_index==0:
 				_water(b,id=="coast",id!="meadow")
@@ -2112,7 +2166,7 @@ func _draw() -> void:
 			if not Art.sprite(self,"village_life",obstacle_index,Rect2(b.get_center().x-57,b.end.y-h+3,114,h)):
 				_house(b,[2,10,3,0][obstacle_index])
 		elif id in ["westfield","plain"]:
-			_field(b)
+			District.Roadside.field(self,b,obstacle_index)
 		elif id=="backmountain":
 			_brush(4,b.grow(2.0),6.0,b.position.x*0.03,_season_tint(4),105.0)
 			for entry in _grove(b,false):
@@ -2134,6 +2188,7 @@ func _draw() -> void:
 			_r(Rect2(x,187,5,49),"#664f3c")
 			for y in [187,204,222,236]:
 				_r(Rect2(x-1,y-1,7,6),"#b4936a")
+		resort.draw(self)
 	if id=="reservoir":
 		_box(Rect2(144,237,448,12),"#aaa695","#635f60")
 		for x in range(148,591,13):
@@ -2236,6 +2291,7 @@ func _draw() -> void:
 	scene_transform(-origin)
 	if _extended:
 		scenery.lights(self,darkness,jobs)
+		if id=="village":Shopping.lights(self,canvas,darkness)
 	if id=="village" and _farm.day>=113:CouncilStreet.office(self)
 	_town_labels()
 	if _extended or _upland:
@@ -2252,7 +2308,7 @@ func _draw() -> void:
 		_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
 		_t(TITLES[id],Vector2(22,28),128,17)
 		if _extended:
-			_t("M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
+			_t("F10 내 농장  ·  M 지도",Vector2(111,27),102,9,GOLD)
 		elif id in ["backmountain","range"] and not wild.active:
 			_t("B 수첩   J 설화   F10 삼밭",Vector2(125,28),111,10,GOLD)
 		elif id in diving.AREAS:
@@ -2313,7 +2369,7 @@ func _draw() -> void:
 	if id=="village" and guide.goal=="" and _speech_left<=0 and transport.service(self)!="" and (_job_site()>=0 or _porch_site()>=0) and (message=="" or message.ends_with("에 도착했습니다.")):
 		note="L 꾸러미 주문  ·  주먹밥, 씨앗, 사료를 집으로 배달해 드려요."
 	if id=="village" and _speech_left<=0 and not pause_seat.sitting:
-		if guide.strolling:note="산책  ·  "+guide.goal+"   J 다음 풍경   Shift 달리기   방향키 / X 중지"
+		if guide.strolling:note="산책  ·  "+guide.goal+("   도착 후 E로 입장" if guide.goal in Shopping.NAMES else "   J 다음 풍경")+"   Shift 달리기   방향키 / X 중지"
 		elif guide.goal=="" and (avatar.y < -1404 or avatar.x<370) and not park.playing:
 			var local:Dictionary=_nearest()
 			if not local.is_empty() and str(local.id).begins_with("hill_"):
@@ -2336,6 +2392,9 @@ func _draw() -> void:
 	if _upland and not wild.active and _speech_left<=0 and (message=="" or message.ends_with("에 도착했습니다.") or wildlife.guide>=0):
 		var tip:String=wildlife.hint(self)
 		if tip!="":note=tip
+	if id=="village" and _speech_left<=0 and guide.goal=="" and not park.playing and (message=="" or message.ends_with("에 도착했습니다.")):
+		if Shopping.SHOP_AREA.has_point(avatar) or Shopping.SCHOOL_AREA.has_point(avatar):
+			note="M → L 시내 지도    ·    1~9 골목 선택    ·    Space 걸어가기    ·    T 인사"
 	if pause_seat.sitting:note=message
 	if clue_line!="" and _speech_left>0 and _conversing!="":
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")

@@ -18,15 +18,38 @@ const ACCENTS := {
 	"officer": "455e97", "elder": "825672", "customer": "b66048"
 }
 
+# Keep the identity separate from the shared cut of hair and clothing.
+# Each lane resident has a personal palette, accessory and speaking rhythm.
+# Values are base silhouette, coat, hair, detail, syllables per second.
+const LOOKS:={
+	"lane_0":["farmer","739241","523223","bread",8.8],
+	"lane_1":["grandma","a36a8f","c4b6ae","sunhat",7.4],
+	"lane_2":["doctor","41659a","24273a","trek",10.3],
+	"lane_3":["customer","a84231","4b332a","kerchief",8.6],
+	"lane_4":["seeds","cc643e","774437","braid",10.5],
+	"lane_5":["smith","374067","2e2028","zip",7.1],
+	"lane_6":["food","b34243","65332f","ribbon",10.8],
+	"lane_7":["child","365fc9","271d2e","cycle",11.3],
+	"lane_8":["barista","e58c7b","693721","peach",8.3],
+	"lane_9":["child","4482b2","35202a","knapsack",9.6],
+	"lane_10":["customer","9e4366","52222d","piano",9.1],
+	"lane_11":["teacher","2c5a71","2d242e","scarf",7.9],
+	"lane_12":["doctor","349489","25232e","pace",10.7],
+	"lane_13":["child","597ac3","54372a","visor",11.0],
+	"firefighter":["officer","d65429","302631","rescue",8.4],
+}
+const MOODS:=["warm","surprise","think","happy","concern","grin","resolved"]
+
 static func paint(c: CanvasItem, id: String, rect: Rect2, t: float, speaking: bool, left: bool, mood: String = "warm") -> void:
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		return
-	if not id in ACCENTS:
+	if not id in ACCENTS and not LOOKS.has(id):
 		id = "customer"
-	if not mood in ["surprise", "think", "happy"]:
+	if not mood in MOODS:
 		mood = "warm"
 	var blink := fposmod(t + float(id.hash() % 231) * 0.01, 3.89) < 0.125
-	var syllable: int = [0, 1, 2, 1, 0, 1, 0, 2][int(absf(t) * 9.5) % 8] if speaking else 0
+	var pace:float=LOOKS[id][4] if LOOKS.has(id) else 9.5
+	var syllable: int = [0, 1, 2, 1, 0, 1, 0, 2][int(absf(t) * pace) % 8] if speaking else 0
 	var key := "%s/%s/%d/%d" % [id, mood, int(blink), syllable]
 	if not c.has_meta(&"folk_frames"):
 		c.set_meta(&"folk_frames", {})
@@ -47,6 +70,7 @@ var skin := Color("#ffcca0")
 var shadow := Color("#d87e59")
 var cloth: Color
 var old := false
+var detail:=""
 
 func _box(x: int, y: int, w: int, h: int, col: Color) -> void:
 	img.fill_rect(Rect2i(x, y, w, h).intersection(Rect2i(0, 0, W, H)), col)
@@ -92,13 +116,22 @@ func _flower(x: int, y: int, col: Color) -> void:
 	_box(x, y, 1, 1, GOLD)
 
 func _portrait(id: String, blink: bool, mouth: int, mood: String) -> void:
-	cloth = Color(ACCENTS[id])
+	if LOOKS.has(id):
+		var look:Array=LOOKS[id]
+		cloth=Color(look[1])
+		hair=Color(look[2])
+		h_light=hair.lerp(Color("#f7bf75"),0.31)
+		h_dark=hair.darkened(0.39)
+		detail=look[3]
+		id=look[0]
+	else:
+		cloth=Color(ACCENTS[id])
 	old = id in ["village", "grandma", "market", "elder"]
-	if old:
+	if old and detail=="":
 		hair = Color("#c4b3a1") if id != "market" else Color("#8e7a77")
 		h_light = Color("#fff1d8") if id != "market" else Color("#c7ada1")
 		h_dark = Color("#715361") if id != "market" else Color("#523946")
-	elif id in ["smith", "player", "officer", "doctor", "mail"]:
+	elif detail=="" and id in ["smith", "player", "officer", "doctor", "mail"]:
 		hair = Color("#352731")
 		h_light = Color("#714543")
 		h_dark = Color("#291d2c")
@@ -144,7 +177,11 @@ func _portrait(id: String, blink: bool, mouth: int, mood: String) -> void:
 		_box(16, 37, 1, 1, IVORY)
 	_hair(id)
 	_face(id, blink, mouth, mood)
-	_headwear(id)
+	if detail!="rescue":_headwear(id)
+	_personal_detail()
+	if mood=="concern":
+		_line([44,33,45,35,45,36,44,36,44,35], Color("#76b5cd"))
+		_box(44,35,1,1,IVORY)
 	# Single pixel contour at the transparent edge, including hair wisps.
 	var src := img.duplicate()
 	for y in range(H):
@@ -162,6 +199,7 @@ func _clothes(id: String) -> void:
 		"market": base = Color("#e98780")
 		"grandma": base = Color("#90ac89")
 		"food", "doctor", "nurse", "seeds", "barista": base = LINEN
+	if detail!="":base=cloth.lightened(0.28) if id in ["farmer","seeds","barista"] else cloth
 	var seam := base.darkened(0.33)
 	_shape([4, 60, 6, 53, 12, 48, 23, 43, 34, 43, 44, 48, 49, 54, 51, 60], seam)
 	_shape([6, 60, 9, 52, 19, 47, 24, 46, 34, 45, 43, 49, 47, 54, 49, 60], base)
@@ -277,7 +315,7 @@ func _hair(id: String) -> void:
 func _eye(x: int, y: int, blink: bool, mood: String, lash: bool, small: bool) -> void:
 	var happy := mood == "happy"
 	var wonder := mood == "surprise"
-	var ponder := mood == "think"
+	var ponder := mood in ["think","concern"]
 	if blink:
 		_line([x - 3, y, x - 1, y + 1, x + 2, y + 1, x + 3, y], INK)
 	elif happy:
@@ -286,7 +324,7 @@ func _eye(x: int, y: int, blink: bool, mood: String, lash: bool, small: bool) ->
 	else:
 		var h := (3 if small else 4) + (1 if wonder else 0) - (1 if ponder else 0)
 		_oval(x, y, 3, h, IVORY)
-		var px := x + (0 if ponder else 1)
+		var px := x + (-1 if mood=="concern" else 0 if ponder else 1)
 		_oval(px, y, 2, h, INK)
 		_box(px - 1, y, 3, h, Color("#834133"))
 		_box(px - 1, y + h - 1, 2, 1, Color("#d38346"))
@@ -299,6 +337,12 @@ func _eye(x: int, y: int, blink: bool, mood: String, lash: bool, small: bool) ->
 		_box(px + 1, y + 1, 1, 1, IVORY)
 	var by := y - (8 if wonder else 6)
 	var lift := 1 if ponder and x < 34 else 0
+	if mood=="concern":
+		_line([x-3,by+2,x-1,by+1,x+2,by-1] if x<34 else [x-3,by-1,x,by+1,x+2,by+2],h_dark,2)
+		return
+	if mood=="resolved":
+		_line([x-3,by,x+2,by+2] if x<34 else [x-3,by+2,x+2,by],h_dark,2)
+		return
 	_line([x - 3, by + 1, x, by - lift, x + 2, by + lift], h_dark if not old else h_light, 2 if small else 1)
 	if old:
 		_line([x - 3, by + 2, x, by + 1, x + 2, by + 1], shadow)
@@ -306,7 +350,7 @@ func _eye(x: int, y: int, blink: bool, mood: String, lash: bool, small: bool) ->
 func _face(id: String, blink: bool, mouth: int, mood: String) -> void:
 	var mature := old or id in ["farmer", "smith", "officer", "doctor"]
 	var lash := id in ["barista", "food", "seeds", "teacher", "nurse", "cook", "customer"]
-	var rosy := skin.lerp(CHEEK, 0.72 if mood == "happy" else 0.5)
+	var rosy := skin.lerp(CHEEK, 0.72 if mood in ["happy","grin"] else 0.42)
 	_oval(25, 35, 4, 2, rosy)
 	_oval(44, 35, 2, 2, rosy)
 	for x in [23, 26, 43]:
@@ -326,12 +370,24 @@ func _face(id: String, blink: bool, mouth: int, mood: String) -> void:
 	if mood == "surprise":
 		_oval(35, 39, 2, 2 + mini(mouth, 1), INK)
 		_box(34, 40, 2, 1, CHEEK)
-	elif mouth or mood == "happy":
-		var h := maxi(mouth, 1)
-		var span := 4 if mood == "happy" else 3
-		_oval(34, 38 + h - 1, span, h + 1, INK)
-		_box(35 - span, 38 + h, 2 * span - 1, h, Color("#f27267"))
-		_box(35 - span, 37, 2 * span - 1, 1, IVORY)
+	elif mood=="concern":
+		if mouth>0:_oval(35,39,2,mouth,INK)
+		else:_line([31,40,33,38,36,38,38,40],INK)
+	elif mood=="resolved" and not mouth:
+		_line([32,39,36,39,38,38],INK,2)
+	elif mouth or mood in ["happy","grin"]:
+		if mood=="grin":
+			_line([29,37,31,39,34,40,38,39,40,37],INK,1)
+			if mouth:
+				_oval(34,39,4,mouth+1,INK)
+				_box(31,38,7,1,IVORY)
+				_box(32,39+mouth,5,1,Color("#ec7567"))
+		else:
+			var h := maxi(mouth, 1)
+			var span := 4 if mood == "happy" else 3
+			_oval(34, 38 + h - 1, span, h + 1, INK)
+			_box(35 - span, 38 + h, 2 * span - 1, h, Color("#f27267"))
+			_box(35 - span, 37, 2 * span - 1, 1, IVORY)
 	elif mood == "think":
 		_line([32, 39, 35, 38, 37, 39], INK)
 	else:
@@ -386,3 +442,93 @@ func _headwear(id: String) -> void:
 	elif id == "nurse":
 		_line([8, 22, 12, 15, 19, 11, 25, 10], cloth, 3)
 		_flower(12, 18, LINEN)
+
+func _band(tone:Color)->void:
+	_shape([7,22,11,16,21,11,34,9,43,11,46,16,37,13,27,14,16,18,9,25],tone,INK)
+	_line([10,19,16,15,26,12,36,11,42,12],tone.lightened(0.38))
+
+func _strap(x:int,tone:Color)->void:
+	_line([x,48,x+3,53,x+4,59],INK,5)
+	_line([x+1,48,x+4,53,x+5,59],tone,3)
+	_line([x+3,54,x+6,53],LINEN,2)
+
+func _personal_detail()->void:
+	match detail:
+		"bread":
+			# An ear of grain tucked into the delivery man's hat band.
+			_line([14,13,12,9,9,6],INK,2)
+			_line([14,13,12,9,9,6],LINEN)
+			for x in [10,12,14]:_box(x-2,x-4,3,2,GOLD)
+		"sunhat":
+			_shape([3,19,9,11,15,6,29,3,40,7,47,14,53,17,54,21,47,18,35,15,17,18,6,24],Color("#e7aa79"),INK)
+			_line([6,18,18,13,34,11,44,14],cloth,3)
+			_line([5,21,16,16,32,13,45,15,52,19],LINEN,2)
+			_flower(12,16,Color("#ef6580"))
+			_flower(17,13,IVORY)
+		"trek":
+			_strap(12,Color("#dc772c"))
+			_shape([17,44,30,50,40,45,35,54,30,58,22,52],Color("#eb802e"),INK)
+			_line([21,48,30,52,36,49],GOLD)
+		"kerchief":
+			_shape([6,20,10,12,21,5,35,5,44,10,27,11,15,18,10,24,4,31],Color("#edc473"),INK)
+			_line([7,24,11,15,19,10,28,8,38,8],LINEN,2)
+			_flower(10,18,cloth)
+			for i in [11,16,21,40,45]:_line([i,51,i+2,58],Color("#fdbd81"))
+		"braid":
+			for i in range(3):
+				_oval(9+i%2,38+i*4,3,3,h_dark)
+				_oval(9+i%2,37+i*4,2,2,hair)
+				_box(7+i%2,37+i*4,2,1,h_light)
+			_flower(10,48,Color("#fd6540"))
+			_box(27,55,7,4,LINEN)
+		"zip":
+			_line([12,47,18,45,28,52,32,55,42,46],Color("#94819a"),3)
+			_line([32,54,32,59],LINEN)
+			_box(32,54,3,3,Color("#b2c7c8"))
+			_box(37,55,5,2,Color("#c9c9d7"))
+		"ribbon":
+			_shape([6,15,13,17,19,12,20,20,14,20,9,23,5,22],Color("#ed4965"),INK)
+			_oval(13,18,2,2,GOLD)
+			_strap(14,Color("#694345"))
+		"cycle","rescue":
+			var cap:=Color("#ed8d22") if detail=="rescue" else Color("#4da8cd")
+			_shape([7,22,6,16,10,9,20,4,34,3,43,7,47,14,48,17,33,13,23,15,12,22],cap,INK)
+			_line([7,19,15,13,26,10,37,10,46,14],LINEN,2)
+			_line([14,20,21,16,32,14,42,15,49,18],cap.darkened(0.4),2)
+			if detail=="cycle":
+				for x in [15,23,31]:_line([x,9,x+4,6],INK,2)
+				_line([13,22,13,29,16,38,25,44,31,45],INK,2)
+			else:
+				_shape([28,7,37,7,36,13,33,16,29,13],GOLD,INK)
+				_box(31,9,4,4,Color("#bf4228"))
+				_line([11,52,23,57],GOLD,3)
+		"peach":
+			_band(Color("#ed8c9b"))
+			_flower(13,17,LINEN)
+			_flower(17,14,GOLD)
+			_box(24,56,12,4,LINEN)
+		"knapsack":
+			_strap(13,Color("#348779"))
+			_line([40,48,39,54,39,60],INK,4)
+			_line([41,48,40,54,40,60],Color("#50ab75"),2)
+			for x in [23,26,41]:_box(x,35,1,1,shadow)
+		"piano":
+			_oval(11,15,6,6,INK)
+			_oval(11,15,5,5,cloth)
+			_line([10,16,10,12,14,11,14,15],LINEN)
+			_box(8,16,3,2,LINEN)
+			_box(12,15,3,2,LINEN)
+			_strap(13,Color("#cc8858"))
+		"scarf":
+			_shape([14,44,24,48,35,49,42,44,43,51,34,56,26,55,20,60,16,58,22,52],Color("#be6349"),INK)
+			_line([19,47,28,51,36,51,41,48],GOLD)
+		"pace":
+			_band(cloth)
+			_line([11,20,8,26,9,34,12,36],INK,3)
+			_oval(13,33,4,5,INK)
+			_oval(13,32,3,4,Color("#5b6790"))
+			_line([11,32,13,30,14,32],LINEN)
+		"visor":
+			_band(Color("#e4ac35"))
+			_shape([16,18,27,14,38,12,48,15,53,18,49,19,41,17,31,16,21,19],Color("#ffe390"),INK)
+			_flower(15,17,LINEN)

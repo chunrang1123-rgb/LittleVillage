@@ -5,9 +5,23 @@ const Face=preload("res://scripts/folk_portrait.gd")
 const INK:=Color("243d39")
 const GOLD:=Color("ffdd95")
 const PAPER:=Color("fff4d9")
-const ALIAS:={"courier":"mail","constable":"officer","firefighter":"officer","cook_5":"barista","spring_0":"grandma","spring_1":"farmer","stroll_0":"grandma","hill_0":"grandma"}
+const ALIAS:={"courier":"mail","constable":"officer","cook_5":"barista","spring_0":"grandma","spring_1":"farmer","stroll_0":"grandma","hill_0":"grandma"}
 const GUEST:=[ "farmer","elder","farmer","officer","market","elder","customer","customer","customer","market","farmer","customer","grandma","smith","customer","farmer","teacher" ]
 const TOPICS:={
+	"lane_0":["첫차 손님","아침마다 빵판을 몇 장이나 비우세요?","두 장이요. 첫차 기사님이 꼭 모퉁이 빵만 골라 가요. 거기가 제일 바삭하대요."],
+	"lane_1":["장바구니","바구니 옆주머니에 든 건 뭐예요?","이거? 애가 어릴 때 쓰던 숟가락. 이젠 다 컸는데도 장에 올 땐 꼭 챙기게 돼."],
+	"lane_2":["등산화","신발끈 색이 양쪽이 다르네요?","첫 산행 때 한쪽이 끊어져서 대장님이 주셨어요. 이걸 매야 힘이 나요."],
+	"lane_3":["돈가스 한 접시","소스는 부어 드세요, 찍어 드세요?","반만 부어 달라고 해요. 바삭한 쪽을 먹는 동안 나머지 반은 딱 알맞게 젖거든요."],
+	"lane_4":["저녁 냄새","가게 문을 열기 전엔 뭘 하세요?","골목부터 쓸어요. 옆집 할머니가 창문을 열고 오늘 저녁거리를 물어보시죠."],
+	"lane_5":["막차 자리","버스에 늘 앉는 자리가 있어요?","왼쪽 맨 뒤요. 다리 위에서 딱 한 번 우리 집 불빛이 보여요."],
+	"lane_6":["짝꿍","먼저 학교에 가도 되지 않아?","같이 가야 돼요. 어제부터 담장에 고양이가 몇 마리 있나 세고 있거든요."],
+	"lane_7":["자전거부","동네에서 제일 좋아하는 길은 어디야?","학교 앞 언덕이요. 올라갈 땐 힘들어도 고개를 넘으면 논이 바다처럼 보여요!"],
+	"lane_8":["빈 식판","급식에서 가장 먼저 동나는 반찬이 뭐예요?","감자채볶음이요. 끝이 바삭한 것만 골라 주다가 저까지 줄을 서게 됐다니까요."],
+	"lane_9":["빵집 약속","소보로가 다 팔렸으면 어떡해?","동생이랑 가위바위보해서 이긴 사람이 다른 빵을 골라요. 어제는 제가 이겼어요!"],
+	"lane_10":["연습곡","요즘은 어떤 곡을 치고 있어?","제가 만든 곡이에요. 왼손으로 버스 소리를 내고 오른손으로 새 소리를 내요!"],
+	"lane_11":["피아노 소리","창밖에서도 누가 치는지 아세요?","마지막 한 마디만 두 번 들리면 우리 애예요. 끝내기가 아까운 모양이에요."],
+	"lane_12":["달리기 모임","오늘은 몇 바퀴를 뛰세요?","우리 모임은 맨 뒤 사람이 정해요. 그분이 한 바퀴 더 하자면 다 같이 뛰죠!"],
+	"lane_13":["반으로 나누기","누가 빵을 반으로 자르는데?","제가 잘라요. 근데 아빠가 먼저 고르니까 오늘은 진짜 똑같이 잘라야 해요."] ,
 	"village":["마을 이야기","처음 이사 오셨을 때도 이 길이 있었어요?","그땐 논둑이었지. 이삿짐을 지고 오던 날, 신발 한 짝이 진흙에 쏙 빠졌다니까."],
 	"seeds":["오늘의 채소","저 오이는 왜 따로 빼 두셨어요?","허리가 휘어서요. 얇게 썰어 찬물에 띄우면 반듯한 놈보다 향이 더 진해요."],
 	"smith":["축사 소식","아까부터 저쪽에서 뭐가 우는 것 같은데요?","우리 집 송아지요. 내 장화 소리만 들리면 밥때인 줄 안다니까요."],
@@ -84,9 +98,25 @@ var topic:=0
 var replies:=[]
 var onset:=0.0
 
+# Match unlisted passersby to the illustration they actually wear on the street.
+const STREET_CAST:={
+	"neighbors":["child","elder","mail","farmer","lane_2","grandma","smith","lane_0","farmer","lane_3","seeds","lane_5","food","market","lane_13","grandma"],
+	"yeon_folk":["customer","lane_8","lane_11","doctor","smith","cook","lane_6","lane_7"],
+	"characters":["player","player","player","village","player","player","player","lane_8","player","player","player","elder","player","player","player","farmer"],
+	"staff_public":["teacher","mail","farmer","firefighter","officer","nurse"]
+}
+
+static func portrait_id(who:Dictionary)->String:
+	var key:String=ALIAS.get(who.id,who.id)
+	if Face.LOOKS.has(key) or Face.ACCENTS.has(key):return key
+	var frames:Array=STREET_CAST.get(who.get("sheet",""),[])
+	var frame:int=who.get("frame",-1)
+	if frame>=0 and frame<frames.size():return frames[frame]
+	return "customer"
+
 func open(c,who:Dictionary,text:String)->void:
 	name_tag=who.name
-	face=ALIAS.get(who.id,who.id)
+	face=portrait_id(who)
 	words=text
 	lead=c._farm._season_index() if who.id=="spring_1" else -1
 	turn=0
@@ -151,12 +181,31 @@ func input(c,key:int)->bool:
 	else:close(c)
 	return consume
 
+# A listener reacts to the last thought, not only to punctuation.
+# Short remarks stay still. Longer remarks allow a change of expression.
+const GREETING_MOODS:=["grin","happy","surprise","think","warm","think","think","grin","happy","think","resolved","warm","grin","think"]
+const REPLY_MOODS:=["grin","warm","resolved","happy","grin","warm","resolved","grin","happy","grin","happy","warm","resolved","grin"]
+
+static func feeling(key:String,line:String,stage:int,choice:int)->String:
+	if stage==1:return "think"
+	for word in ["아프","걱정","잃어","무너","몸살","잠겼","기다려요"]:
+		if line.contains(word):return "concern"
+	if key.begins_with("lane_") and Face.LOOKS.has(key) and (stage==0 or choice==0):
+		var i:=key.trim_prefix("lane_").to_int()
+		return GREETING_MOODS[i] if stage==0 else REPLY_MOODS[i]
+	if "!" in line:return "happy" if stage==2 else "surprise"
+	if "?" in line:return "think"
+	if "어릴" in line or "옛날" in line:return "warm"
+	if "오늘은" in line and key in ["farmer","officer","firefighter","smith"]:return "resolved"
+	if stage==2:return "grin"
+	return "warm"
+
 func draw(c)->void:
 	if name_tag=="" or c.suspended:return
 	_box(c,Rect2(17,297,606,56),Color("172e2cf2"),Color("a68657"),10)
 	var line:String=words if not turn else replies[topic][turn]
 	var player:=turn==1
-	var mood:="think" if player else "happy" if turn==2 else "surprise" if "!" in line else "warm"
+	var mood:=feeling(face,line,turn,topic)
 	panel(c,face,name_tag,line,c._clock,player,mood,218,c._clock-onset)
 	if turn==0:
 		_text(c,"한마디 더",32,339,80,12,GOLD)
@@ -207,7 +256,12 @@ static func portrait(c,key:String,x:int,y:int,active:bool,left:bool,mood:String,
 	_box(c,r.grow(1),Color("392936"),Color("4b3934"),13)
 	_box(c,r,Color("f6deaa") if active else Color("bdc7ac"),GOLD if active else Color("a2ac90"),12)
 	_box(c,r.grow(-3),Color("fff3d8") if active else Color("dddcc0"),Color("c6ad7a"),10)
-	Face.paint(c,key,r.grow(-4),t,active and speaking,left,mood)
+	var frame:=r.grow(-4)
+	if active and speaking:
+		var pace:float=Face.LOOKS[key][4] if Face.LOOKS.has(key) else 9.5
+		var bounce:=2.0 if mood in ["grin","surprise","happy"] else 1.0
+		frame.position.y-=roundf(bounce*maxf(0,sin(t*pace)))
+	Face.paint(c,key,frame,t,active and speaking,left,mood)
 	if not active:_box(c,r,Color("23353228"),Color.TRANSPARENT,12)
 
 static func panel(c,key:String,speaker:String,text:String,t:float,player:bool,mood:String,y:int,age:float,guest:=false)->void:
@@ -230,8 +284,11 @@ static func panel(c,key:String,speaker:String,text:String,t:float,player:bool,mo
 		c.draw_string(c._font,Vector2(130,base),line,HORIZONTAL_ALIGNMENT_LEFT,382,sz,PAPER)
 		base+=dy
 	var speaking:=age<minf(4.3,text.length()*0.095)
-	portrait(c,"player",20,y-5,player,false,mood if player else "happy" if mood=="happy" else "warm",t,speaking)
-	portrait(c,key,524,y-5,not player,true,mood,t,speaking)
+	var response:="think" if mood in ["concern","surprise"] else "happy" if mood in ["happy","grin"] else "warm"
+	var opening:=(mood in ["happy","grin","surprise","resolved"]) and age<0.45 and text.length()>13
+	var expression:="warm" if opening else mood
+	portrait(c,"player",20,y-5,player,false,expression if player else response if age>=0.65 else "warm",t,speaking)
+	portrait(c,key,524,y-5,not player,true,"warm" if player else expression,t,speaking)
 
 # A second question is optional. Returning to the room never begins a shift.
 const INSIDE:=[

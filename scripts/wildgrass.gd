@@ -143,6 +143,7 @@ func _cell(c,tile:Vector2i)->Array:
 	var n:=posmod(tile.x*1931+tile.y*7013+tile.x*tile.y*71,15971)
 	var p:=Vector2(tile.x*119+21+(n*29)%75,tile.y*81+16+(n*59)%47)
 	if c.id=="village" and p.y>1870:return []
+	if c.id in ["village","westfield"] and c.District.Roadside.cultivated(c.id,p):return []
 	if not clear_for_planting(c,p):return []
 	var kind:int=[FOX,HERB,SHRUB,HERB,SILVER,CLOVER,FOX,HERB,SHRUB][n%9]
 	if c.id in ["backmountain","range"] and n%3==0:kind=SILVER

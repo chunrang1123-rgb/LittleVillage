@@ -92,7 +92,9 @@ func restore(f,data:Variant,day:int)->bool:
 		next.append(int(count))
 	if (total==0)!=(data.last==0) or (total>0 and (data.chosen==0 or data.last<OPEN-1+total)):return false
 	if data.chosen>0 and data.chosen<OPEN+prior*CHANGE:return false
-	if data.last>=data.chosen and data.last>0 and next[IDS.find(data.focus)]==0:return false
+	# On the day of a switch the old specialty may already have earned the
+	# single daily credit. Only a later credit must belong to the new focus.
+	if data.last>data.chosen and data.last>0 and next[IDS.find(data.focus)]==0:return false
 	focus=data.focus
 	chosen=int(data.chosen)
 	last=int(data.last)

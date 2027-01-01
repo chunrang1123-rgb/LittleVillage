@@ -47,6 +47,12 @@ func exercise(i:int)->void:
 	check(p.choose(f,other) and p.grade()==1 and p.rank_for(job)==0,"주특기 변경")
 	f.train_class(other,2)
 	check(p.days[i^1]==0,"변경일 중복 방지")
+	var resumed:=Game.new()
+	check(resumed.restore(JSON.parse_string(JSON.stringify(f.snapshot()))) and resumed.pathways.days==p.days,"주특기를 바꾼 당일의 저장을 불러오기")
+	var damaged:=f.snapshot()
+	damaged.pathways.last+=1
+	damaged.day+=1
+	check(not resumed.restore(damaged),"변경 다음 날 무기록 숙련 거절")
 	f.day+=28
 	check(p.choose(f,job) and p.grade()==3,"다시 선택해도 숙련 보존")
 	var saved:=f.snapshot()

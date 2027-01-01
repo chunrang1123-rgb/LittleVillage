@@ -47,6 +47,12 @@ const ROUTES := {
 }
 # x, y, radius of the worn footprint, then grove (0), outcrop (1) or tall tree (2).
 # The canopy may extend beyond the solid ground contact and fades above the player.
+# Each of these footprints is drawn by the ridge artist as a structure or
+# rocky summit, keeping the old edge collisions and planting plots intact.
+const BUILT_FOOTPRINTS := {
+	"backmountain":[Vector2i(320,602),Vector2i(482,605),Vector2i(519,824),Vector2i(1230,790)],
+	"range":[Vector2i(1565,109),Vector2i(1752,118),Vector2i(1812,197)]
+}
 const ISLANDS := {
 	"backmountain":[
 		[660,117,43,26,0],[770,125,36,26,0],[909,113,52,29,0],[1089,81,31,12,1],
@@ -298,6 +304,12 @@ func paint(area, view: Rect2) -> void:
 	for line in ([[16,746,420,746,478,811,531,765,585],[15,886,423,867,495,873,562,888,593]] if forest else [[17,1470,630,1420,663,1381,723,1381,770],[15,1638,580,1673,659,1705,706,1704,769]]):
 		area.scenery._ribbon(area,line,line[0]+6,1,Color(road_color,0.43))
 		area.scenery._ribbon(area,line,line[0],1 if forest else 5,Color(road_color,0.9))
+	if forest:
+		# Pilgrims leave the foragers' path after the lone pine. Thin footpaths
+		# are visual only so established woodland gardens remain valid.
+		for path in [[19,304,355,337,408,326,485,363,528,404,584,404,665,439,736,485,766,519,796],[14,1269,697,1316,743,1309,801,1254,830,1193,823]]:
+			area.scenery._ribbon(area,path,path[0]+9,4,Color("#f9dcac62"))
+			area.scenery._ribbon(area,path,path[0],1,Color("#f9deb5db") if not snow else Color("#d6dcdddd"))
 	_ground_cover(area,view,forest,snow)
 	_waterway(area,view,forest)
 	area.riverbed.riffles(area,self,forest,snow)
@@ -311,6 +323,7 @@ func paint(area, view: Rect2) -> void:
 	var fringe := view.grow(110)
 	for i in ISLANDS[area.id].size():
 		var island: Array = ISLANDS[area.id][i]
+		if Vector2i(island[0],island[1]) in BUILT_FOOTPRINTS[area.id]: continue
 		if fringe.has_point(Vector2(island[0],island[1])):
 			_island(area,island,i,season)
 	_landmarks(area,view,forest)

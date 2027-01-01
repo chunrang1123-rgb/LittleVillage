@@ -1,6 +1,10 @@
 extends Control
 ## Preview a route without moving. Only an explicit walk request follows it on foot.
 const Hills=preload("res://scripts/hill_stamps.gd")
+const Shops=preload("res://scripts/shopping_street.gd")
+const Lane=preload("res://scripts/side_street.gd")
+const LANE_TAB:=Rect2(89,22,81,28)
+var lane:=false
 const WALK_TAB:=Rect2(461,22,68,28)
 const START_BUTTON:=Rect2(401,312,206,27)
 const D=preload("res://scripts/district.gd")
@@ -45,6 +49,7 @@ func _ready()->void:
 
 func reset()->void:
 	hide()
+	lane=false
 	walk_map=false
 	strolling=false
 	civic=false
@@ -63,6 +68,7 @@ func open_view(area)->void:
 	if area.id=="village":
 		for site in Hills.SIZE:
 			if Hills.title(site)==goal:_page(false,false,true)
+		if goal in Shops.NAMES:_page(false,false,false,true)
 	show()
 
 func open_walk(area)->void:
@@ -77,7 +83,8 @@ func _outing_names()->Array:
 	names.append_array(D.VENUES.slice(6))
 	return names
 
-func _page(public_map:bool,outdoor_map:=false,walk:=false)->void:
+func _page(public_map:bool,outdoor_map:=false,walk:=false,shops:=false)->void:
+	lane=shops and _area.id=="village"
 	walk_map=walk and _area.id=="village"
 	outing=outdoor_map and _area.id=="village"
 	civic=public_map and _area.id=="village" and not outing
@@ -91,7 +98,7 @@ func _page(public_map:bool,outdoor_map:=false,walk:=false)->void:
 			if (ledger.masks[Hills.VISIT_ORDER[i]]&(1<<_area._farm._season_index()))==0:
 				selected=i
 				break
-	if civic or outing or walk_map: _prepare()
+	if civic or outing or walk_map or lane: _prepare()
 	queue_redraw()
 
 func _walk_tip()->String:
@@ -104,6 +111,10 @@ func _walk_tip()->String:
 
 func _entries()->void:
 	entries=[]
+	if lane:
+		for i in Shops.NAMES.size():
+			entries.append([Shops.NAMES[i],Shops.DOORS[i],Lane.short_hours(_area._farm,i)])
+		return
 	if walk_map:
 		var f=_area._farm
 		for i in Hills.VISIT_ORDER:
@@ -184,6 +195,7 @@ func _prepare()->void:
 	for prop in _area.VILLAGE_PROPS+_area.BLOCKERS.village:
 		_scan(prop.grow(9),false)
 	_scan(D.PUMP.grow(16),false)
+	for i in Shops.DOORS.size():_scan(Shops.footprint(i).grow(8),true)
 	_scan(_area.Square.BOUNDS,false)
 	_scan(Rect2(3725,2000,79,60),false)
 	_scan(Park.PARK.grow(24),true)
@@ -300,7 +312,7 @@ func _guide(walk:=false)->void:
 	goal=entries[selected][0]
 	target=entries[selected][1]
 	follow()
-	if walk and walk_map and not route.is_empty():
+	if walk and (walk_map or lane) and not route.is_empty():
 		strolling=true
 		_stuck=0
 		_area.transport.kind="walk"
@@ -339,12 +351,14 @@ func _input(e:InputEvent)->void:
 			KEY_H:
 				if _area.id=="village":_page(false,false,not walk_map)
 			KEY_SPACE:
-				if walk_map:_guide(true)
+				if walk_map or lane:_guide(true)
+			KEY_L:
+				if _area.id=="village":_page(false,false,false,not lane)
 			KEY_P:
 				if _area.id=="village": _page(false,not outing)
 			KEY_0,KEY_KP_0:
 				if _area.id=="village":
-					if civic or outing or walk_map: _page(false)
+					if civic or outing or walk_map or lane: _page(false)
 					for i in entries.size():
 						if entries[i][1]==_area.SHOPS[3][1]: selected=i
 			KEY_UP,KEY_W: selected=posmod(selected-1,entries.size())
@@ -360,16 +374,17 @@ func _input(e:InputEvent)->void:
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
 		if EXIT.has_point(p): close_view();return
 		if _area.id=="village" and WALK_TAB.has_point(p):_page(false,false,true);return
-		if walk_map and START_BUTTON.has_point(p):_guide(true);return
+		if _area.id=="village" and LANE_TAB.has_point(p):_page(false,false,false,true);return
+		if (walk_map or lane) and START_BUTTON.has_point(p):_guide(true);return
 		if _area.id=="village" and (STREETS.has_point(p) or SERVICES.has_point(p) or OUTINGS.has_point(p)):
 			if OUTINGS.has_point(p) and not outing: _page(false,true)
 			elif SERVICES.has_point(p) and not civic: _page(true)
-			elif STREETS.has_point(p) and (civic or outing or walk_map): _page(false)
+			elif STREETS.has_point(p) and (civic or outing or walk_map or lane): _page(false)
 			return
 		for i in entries.size():
 			if _button(i).has_point(p) or _project(entries[i][1]).distance_to(p)<8:
 				selected=i
-				if walk_map:queue_redraw()
+				if walk_map or lane:queue_redraw()
 				else:_guide()
 				return
 
@@ -378,7 +393,11 @@ func _button(i:int)->Rect2:
 	if entries.size()>13: return Rect2(403,65+i*17,202,16)
 	return Rect2(403,65+i*20,202,19)
 
+const DOWNTOWN:=Rect2(906,446,1733,1103)
+
 func _project(p:Vector2)->Vector2:
+	if lane:
+		return FRAME.position+Vector2(6,8)+(p.clamp(DOWNTOWN.position,DOWNTOWN.end)-DOWNTOWN.position)/DOWNTOWN.size*(FRAME.size-Vector2(12,16))
 	return FRAME.position+Vector2(7,10)+(p-_bounds.position)/_bounds.size*(FRAME.size-Vector2(14,20))
 
 func _label(txt:String,p:Vector2,w:int,sz:int,tint:Color,align:=HORIZONTAL_ALIGNMENT_LEFT)->void:
@@ -388,6 +407,25 @@ func _tab(box:Rect2,title:String,active:bool)->void:
 	draw_rect(box,PAPER if active else TEAL)
 	if active: draw_rect(Rect2(box.position,Vector2(box.size.x,3)),GOLD)
 	_label(title,box.position+Vector2(0,19),int(box.size.x),12,INK if active else PAPER,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _lane_map()->void:
+	# A small district inset keeps the five neighbouring shop pins separate.
+	var walk:=Color("f9e9bc")
+	for line in [[Vector2(995,739),Vector2(1754,739),Vector2(1887,530)],[Vector2(1742,709),Vector2(2040,1012),Vector2(2038,1485)],[Vector2(1860,1334),Vector2(2038,1428),Vector2(2310,1425)],[Vector2(2038,1240),Vector2(2540,1240)]]:
+		var path:=PackedVector2Array()
+		for v in line:path.append(_project(v))
+		draw_polyline(path,Color("928567"),11,true)
+		draw_polyline(path,walk,8,true)
+	for i in Shops.DOORS.size():
+		var p:=_project(Shops.DOORS[i])
+		var w:float=Shops.WIDTH[i]*.17
+		draw_rect(Rect2(p.x-w/2,p.y-20,w,17),PAPER)
+		draw_rect(Rect2(p.x-w/2-1,p.y-21,w+2,6),TEAL if i>=5 else RUST)
+	_label("시장 앞",Vector2(80,148),110,12,INK)
+	_label("학교 앞",Vector2(305,184),84,12,INK)
+	_label("학원 골목",Vector2(169,282),95,11,INK)
+	_label("중앙시장 정류장",_project(Vector2(1936,555)),120,11,INK)
+	if not DOWNTOWN.has_point(_pos):_label("●  내 위치는 지도 밖",Vector2(43,177),130,11,TEAL)
 
 func _preview()->void:
 	# The map preview never touches the active walking route until confirmed.
@@ -423,9 +461,10 @@ func _draw()->void:
 	draw_rect(Rect2(18,12,604,336),PAPER)
 	draw_rect(Rect2(18,12,604,47),INK)
 	var town:bool=_area.id=="village"
-	_label("솔내마을 지도" if town else "서쪽 일터 지도",Vector2(35,42),135,17,GOLD)
+	_label("솔내" if town else "서쪽 일터 지도",Vector2(35,42),135,17,GOLD)
 	if town:
-		_tab(STREETS,"골목과 장터",not civic and not outing and not walk_map)
+		_tab(LANE_TAB,"L  시내",lane)
+		_tab(STREETS,"골목과 장터",not civic and not outing and not walk_map and not lane)
 		_tab(SERVICES,"Tab  공공시설",civic)
 		_tab(OUTINGS,"P  나들이",outing)
 		_tab(WALK_TAB,"H 마실길",walk_map)
@@ -435,31 +474,34 @@ func _draw()->void:
 	for j in range(86):
 		var v:=Vector2(fposmod(j*43.71,343)+42,fposmod(j*j*19.73,210)+80)
 		draw_circle(v,3+j%4,Color("#97ad754d"))
-	for road in (D.TOWN_ROADS if town else D.FIELD_ROADS):
-		var line:=PackedVector2Array()
-		for j in range(1,road.size(),2):
-			line.append(_project(Vector2(road[j],road[j+1])))
-		var paved:bool=town and D.TOWN_ROADS.find(road) in _area.streets.WIDTH
-		draw_polyline(line,Color("#666e6b") if paved else Color("#f8e7b6"),float(road[0])*(.115 if paved else .15),true)
-	if town:
-		var line:=PackedVector2Array()
-		for j in range(int(D.TOWN.position.y),int(D.TOWN.end.y)+1,10): line.append(_project(Vector2(D.river(j),j)))
-		draw_polyline(line,Color("#598e97"),16,true)
-		for j in D.BRIDGES:
-			var mid:=_project(Vector2(D.river(j),j))
-			draw_rect(Rect2(mid-Vector2(12,4),Vector2(24,8)),Color("#9c6035"))
-	for house in (D.VILLAS if town else D.FARMS):
-		var p:=_project(Vector2(house[1],house[2]))
-		draw_rect(Rect2(p-Vector2(9,6),Vector2(18,10)),Color("#8b6f53"))
-		draw_rect(Rect2(p-Vector2(11,9),Vector2(22,7)),Color("#546a61"))
-	if town:
-		for p in D.ARTS+[D.GAS]+D.HillArt.FEET:
-			var center:=_project(p)
-			draw_rect(Rect2(center-Vector2(10,6),Vector2(20,9)),Color("b68e61"))
-			draw_rect(Rect2(center-Vector2(11,10),Vector2(22,5)),Color("73473a"))
-		var park_origin:=_project(Park.PARK.position)
-		draw_rect(Rect2(park_origin,_project(Park.PARK.end)-park_origin),Color("608a685e"))
-	if civic or outing or walk_map: _preview()
+	if lane:
+		_lane_map()
+	else:
+		for road in (D.TOWN_ROADS if town else D.FIELD_ROADS):
+			var line:=PackedVector2Array()
+			for j in range(1,road.size(),2):
+				line.append(_project(Vector2(road[j],road[j+1])))
+			var paved:bool=town and D.TOWN_ROADS.find(road) in _area.streets.WIDTH
+			draw_polyline(line,Color("#666e6b") if paved else Color("#f8e7b6"),float(road[0])*(.115 if paved else .15),true)
+		if town:
+			var line:=PackedVector2Array()
+			for j in range(int(D.TOWN.position.y),int(D.TOWN.end.y)+1,10): line.append(_project(Vector2(D.river(j),j)))
+			draw_polyline(line,Color("#598e97"),16,true)
+			for j in D.BRIDGES:
+				var mid:=_project(Vector2(D.river(j),j))
+				draw_rect(Rect2(mid-Vector2(12,4),Vector2(24,8)),Color("#9c6035"))
+		for house in (D.VILLAS if town else D.FARMS):
+			var p:=_project(Vector2(house[1],house[2]))
+			draw_rect(Rect2(p-Vector2(9,6),Vector2(18,10)),Color("#8b6f53"))
+			draw_rect(Rect2(p-Vector2(11,9),Vector2(22,7)),Color("#546a61"))
+		if town:
+			for p in D.ARTS+[D.GAS]+D.HillArt.FEET:
+				var center:=_project(p)
+				draw_rect(Rect2(center-Vector2(10,6),Vector2(20,9)),Color("b68e61"))
+				draw_rect(Rect2(center-Vector2(11,10),Vector2(22,5)),Color("73473a"))
+			var park_origin:=_project(Park.PARK.position)
+			draw_rect(Rect2(park_origin,_project(Park.PARK.end)-park_origin),Color("608a685e"))
+	if civic or outing or walk_map or lane: _preview()
 	var me:=_project(_pos)
 	var overlaps:=false
 	for i in entries.size():
@@ -491,6 +533,12 @@ func _draw()->void:
 		_label(score+"    ·    내 위치",Vector2(36,316),356,11,TEAL)
 		draw_circle(Vector2(36+_area._font.get_string_size(score+"   ",0,-1,11).x,312),3.8,Color("078d98"))
 		_label(_walk_tip(),Vector2(36,335),360,11,INK)
+		draw_rect(START_BUTTON,TEAL)
+		_label("Space   "+entries[selected][0]+" 출발",Vector2(402,331),203,12,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	elif lane:
+		_label(Lane.hours(_area._farm,selected),Vector2(405,273),200,12,TEAL)
+		_label(Lane.ACT[selected],Vector2(405,293),200,11,RUST)
+		_label("1~9 선택    Enter 길 안내    Space 걸어가기    E 도착 후 입장",Vector2(34,331),360,12,INK)
 		draw_rect(START_BUTTON,TEAL)
 		_label("Space   "+entries[selected][0]+" 출발",Vector2(402,331),203,12,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	else:_label(help_line,Vector2(34,331),575,12,INK)

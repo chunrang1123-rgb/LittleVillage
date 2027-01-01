@@ -46,10 +46,29 @@ static func draw(c,lot:int,p:Vector2,w:float,h:float,season:int,minute:int)->voi
 	var tint:=Color.WHITE
 	if c.avatar.y<p.y-28 and absf(c.avatar.x-p.x)<w*0.5 and c.avatar.y>p.y-h-16:
 		tint.a=0.47
-	c._ellipse_shadow(p,w+5,16)
-	c.draw_texture_rect(cache[key],Rect2(p-Vector2(w/2,h),Vector2(w,h)),false,tint)
+	# Project around the door sill. A house keeps its orientation when the
+	# camera pans. Mirror the chimney anchor and eave together, never labels.
+	var slope:float=[.033,-.057,.014,-.025,.064,-.04,.049][lot%7]
+	var reverse:=lot in [4,7,11,15,19,21]
+	var offset:=float((lot*11)%9-4)
+	var direction:=-1.0 if reverse else 1.0
+	var pivot:=p+Vector2(offset,0)
+	var daylight:=clampf((770-minute)/385.0,-1,1)
+	var deep:bool=c._farm.weather_name()=="Clear" and minute>=395 and minute<1080
+	if deep:
+		var v:=Vector2(daylight*h*.36,6+absf(daylight)*7)
+		var side:=Vector2(.4*w,0)
+		c.draw_colored_polygon(PackedVector2Array([pivot-side,pivot+side,pivot+side+v,pivot-side+v]),Color(.15,.19,.24,.19*tint.a))
+	c._ellipse_shadow(pivot,w+5,16)
+	if c.has_method("scene_transform"):
+		var z:float=c._zoom
+		c.draw_set_transform_matrix(Transform2D(Vector2(z*direction,z*direction*slope),Vector2(0,z),c.PLAY.position+(pivot-c.view.position)*z))
+		c.draw_texture_rect(cache[key],Rect2(-w/2,-h,w,h),false,tint)
+		c.scene_transform(c.PLAY.position-c.view.position)
+	else:c.draw_texture_rect(cache[key],Rect2(p-Vector2(w/2,h),Vector2(w,h)),false,tint)
 	if STACK.has(lot) and (season==3 or (minute>=360 and minute<550) or (minute>=990 and minute<1210)):
-		var mouth:=p+Vector2((float(STACK[lot])/W-0.5)*w,-h*0.96)
+		var dx:float=(float(STACK[lot])/W-0.5)*w*direction
+		var mouth:=pivot+Vector2(dx,-h*.96+slope*dx)
 		Air._smoke(c,mouth,c._clock+lot,0.65*tint.a,c._farm.weather_name()=="Wind")
 
 var image:=Image.create(W,H,false,Image.FORMAT_RGBA8)

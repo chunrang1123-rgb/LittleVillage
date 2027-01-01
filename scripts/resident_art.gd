@@ -23,14 +23,22 @@ static func pose(person: Dictionary, t: float, talking: bool) -> Dictionary:
 	var direction: Vector2 = person.facing
 	var side := -1.0 if direction.x<0.0 else 1.0
 	var stride := sin(phase) if walking else 0.0
-	var wave := sin(t*float(SPEED.get(act,2.6))+int(person.frame)*1.93)
-	var breath := sin(t*2.1+int(person.frame)*1.34)
+	# Individual cadence and rest pose survive re-entry and save/load.
+	var seed_id:=posmod(String(person.get("id","")).hash(),127)
+	var pace:=.86+.024*(seed_id%13)
+	var wave := sin(t*float(SPEED.get(act,2.6))*pace+int(person.frame)*1.93+seed_id*.76)
+	var breath := sin(t*2.1*pace+int(person.frame)*1.34+seed_id)
 	var seated := not walking and act in SEATED
 	var working := not walking and not talking and act in STOOP
 	var dip := (wave+1.0)*0.5 if working else 0.0
 	var lean := 0.045 if walking else 0.012*breath
 	if working: lean += 0.04+0.13*dip
 	if talking or act in ["talk","wave"]: lean += 0.027*wave
+	if talking:
+		lean+=maxf(0,sin(t*3.3+seed_id))*.068
+	elif walking:
+		lean+=.009*(seed_id%6-2)
+	else:lean+=.007*(seed_id%5-2)
 	var lift := 1.15*absf(stride) if walking else breath*0.26-1.6*dip
 	var umbrella: bool = not person.get("covered",false) and act not in ["shelter","warm","sit","lunch","cook"]
 	return {"side":side,"lean":lean,"lift":lift,"stride":stride,"wave":wave,"seated":seated,
@@ -88,6 +96,7 @@ static func _body(c: CanvasItem, person: Dictionary, pose_data: Dictionary, p: V
 	var knee: float = KNEES[frame] if original else 0.87
 	if runner: knee = [0.75,0.75,0.85,0.71][frame-12]
 	var scale := minf(40.0/src.size.y,37.0/src.size.x)
+	if not runner:scale*=pose_data.get("build",1.0)
 	var w := src.size.x*scale
 	var h := src.size.y*scale
 	var boots := h*(1.0-knee)
@@ -114,7 +123,14 @@ static func _body(c: CanvasItem, person: Dictionary, pose_data: Dictionary, p: V
 	var torso := Rect2(src.position,src.size*Vector2(1.0,knee))
 	var height := h*knee+lift*0.58
 	_pose_xform(c,joint,pose_data.lean*side,mirror)
-	c.draw_texture_rect_region(tex,Rect2(-w*hip,-height,w,height),torso,tint,false,true)
+	if pose_data.has("cloth") and not runner:
+		# Keep the head free of cloth colour, including the whole brim of a hat.
+		var seam:float=.62 if sheet=="neighbors" else .58
+		var hem:=Rect2(torso.position+Vector2(0,torso.size.y*seam),Vector2(torso.size.x,torso.size.y*(1-seam)))
+		var cut:=int(round(height*seam))
+		c.draw_texture_rect_region(tex,Rect2(-w*hip,-height,w,cut),Rect2(torso.position,Vector2(torso.size.x,torso.size.y*seam)),tint,false,true)
+		c.draw_texture_rect_region(tex,Rect2(-w*hip,cut-height,w,height-cut),hem,tint*pose_data.cloth,false,true)
+	else:c.draw_texture_rect_region(tex,Rect2(-w*hip,-height,w,height),torso,tint,false,true)
 	if runner and frame==12:
 		# The postbag extends below the waist. Keep its rounded base on the hip.
 		var corner := Rect2(src.position+src.size*Vector2(0,knee),src.size*Vector2(0.29,0.1))
@@ -246,6 +262,13 @@ static func draw(c: CanvasItem, person: Dictionary, t: float, weather: String, s
 	var alpha := clampf(person.get("opacity",1.0),0.0,1.0)
 	if alpha<=0.0: return
 	var data := pose(person,t,talking)
+	var style:=posmod(String(person.id).hash(),71)
+	var kid:bool=person.get("sheet","")=="yeon_folk" and person.frame in [6,7]
+	data.build=(.84 if kid else .95)+.016*(style%7)
+	var tones:=[Color("ffa997"),Color("92cbee"),Color("edc9ff"),Color("a5e5bb"),Color("ffdb88"),Color("fffdf4")]
+	if person.get("sheet","") in ["neighbors","yeon_folk"] and person.frame!=0:
+		data.cloth=tones[(style+["Spring","Summer","Autumn","Winter"].find(season))%tones.size()]
+
 	# Turn toward a visitor; idle neighbours look across the street instead of lining up.
 	if talking and c.get("avatar")!=null:
 		data.side=signf(c.avatar.x-person.pos.x) if absf(c.avatar.x-person.pos.x)>1 else data.side
@@ -268,6 +291,24 @@ static func draw(c: CanvasItem, person: Dictionary, t: float, weather: String, s
 		_pose_xform(c,Vector2.ZERO)
 		return
 	_pose_xform(c,p,0,mirror)
+	var hem:float=-data.build*17-data.lift*.7
+	if kid:
+		var bag:Color=SHADE[style%4]
+		var j:=Vector2(-6,hem+sin(phase)*.65)
+		c.draw_rect(Rect2(j,Vector2(6,9)),INK)
+		c.draw_rect(Rect2(j+Vector2(1,1),Vector2(4,7)),bag)
+		c.draw_rect(Rect2(j+Vector2(1,4),Vector2(4,1)),PALE)
+		if not talking and activity=="talk" and not person.walking:
+			var q:=Vector2(9,hem-10-sin(t*4)*2)
+			c.draw_circle(q,1.8,INK)
+			c.draw_line(q+Vector2(1,0),q+Vector2(1,-6),INK,1)
+			c.draw_line(q+Vector2(1,-6),q+Vector2(4,-4),INK,1)
+	if season=="Winter" and not data.seated and person.get("sheet","") in ["neighbors","yeon_folk"]:
+		var scarf:Color=SHADE[(style+2)%4]
+		var knot:=Vector2(-3,hem-.7)
+		c.draw_rect(Rect2(-5,hem-1,11,3),scarf)
+		c.draw_line(knot,knot+Vector2(-2.4+sin(t*3+style),7),scarf,3)
+		c.draw_rect(Rect2(knot+Vector2(-3,5),Vector2(3,1)),PALE)
 	if data.walking and weather in ["Rain","Snow"]:
 		var progress := fposmod(phase,PI)/PI
 		var ripple := Color(0.96,0.99,1,0.68*(1.0-progress))

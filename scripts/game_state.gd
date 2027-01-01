@@ -64,6 +64,8 @@ const LifeSkills = preload("res://scripts/life_skills.gd")
 var life := LifeSkills.new()
 const Cooperative = preload("res://scripts/cooperative.gd")
 var coop := Cooperative.new()
+const CropEnterprise=preload("res://scripts/crop_enterprise.gd")
+var enterprise:=CropEnterprise.new()
 const TrailFood=preload("res://scripts/trail_food.gd")
 const Trail=preload("res://scripts/trail_walk.gd")
 var trail:=Trail.new()
@@ -1529,6 +1531,7 @@ func _complete_sleep(forced: bool) -> bool:
 	if frontier:
 		fields.water=mini(can_capacity(),fields.water+improvements.level("well")*2)
 		household.dawn(self)
+	enterprise.dawn(self)
 	return true
 
 func tick(delta: float) -> void:
@@ -1779,6 +1782,7 @@ func snapshot() -> Dictionary:
 	if dive_day>0: data["dive_day"]=dive_day
 	if not life.empty(): data["life"]=life.snapshot()
 	if not coop.empty(): data["coop"]=coop.snapshot()
+	if not enterprise.empty(): data["enterprise"]=enterprise.snapshot()
 	if wild_days[0]>0 or wild_days[1]>0: data["wild_days"]=wild_days.duplicate()
 	if _hillside_day==day: data["hillside_picked"]=true
 	if tool_grade>1: data["tool_grade"]=tool_grade
@@ -2012,6 +2016,9 @@ func restore(data: Dictionary) -> bool:
 		for i in 2:
 			if not _whole_in_range(data.wild_days[i],0,int(data.day)): return false
 			next_wild[i]=int(data.wild_days[i])
+	var next_enterprise:=CropEnterprise.new()
+	if data.has("enterprise"):
+		if not current_schema or not next_enterprise.restore(data.enterprise,int(data.day),self):return false
 	var next_coop := Cooperative.new()
 	if data.has("coop"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_coop.restore(data.coop,int(data.day),CROPS):
@@ -2308,6 +2315,7 @@ func restore(data: Dictionary) -> bool:
 			if (next_household.child_mask & (1<<i))!=0 and (next_party.member==i or next_party.used_day[i]==int(data.day)):return false
 	var next_pathways:=Pathways.new()
 	if data.has("pathways") and (not new_ranch or not next_pathways.restore(self,data.pathways,int(data.day))):return false
+	if not next_enterprise.valid_focus(next_pathways):return false
 	var next_auction:=DawnAuction.new()
 	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
 	party=next_party
@@ -2344,6 +2352,7 @@ func restore(data: Dictionary) -> bool:
 	progress = next_progress
 	life = next_life
 	coop = next_coop
+	enterprise=next_enterprise
 	wild_days=next_wild
 	mountain_journal=next_journal
 	trail=next_trail
