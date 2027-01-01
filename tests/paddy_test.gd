@@ -69,7 +69,14 @@ func decade(mode:int)->void:
 		p.perform(f,v)
 		check(p.stage==4,"mulch")
 		rounds(f)
-		while p.date(f)>1:f.sleep_until_morning()
+		# An expanding household works off-season to finance irrigation and
+		# the next spring's seedlings. Use real paid shifts instead of a cash grant.
+		while p.date(f)>1:
+			if mode==2 and (p.date(f)-1)%7<5:
+				f.coop.act(f,0)
+				f.coop.act(f,1)
+			f.sleep_until_morning()
+		if mode==2:check(f.bills.arrears==0,"winter work covers the monthly bill")
 	print("PADDY profile=",mode," cash=",f.coins," best=",p.best)
 	shop.free()
 

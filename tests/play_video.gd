@@ -37,6 +37,7 @@ func run() -> void:
 	world._present_title()
 	await wait_frames(40)
 	await tap(KEY_ENTER)
+	await tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	await wait_frames(48)
 	await tap(KEY_ENTER)
 	await wait_frames(35)

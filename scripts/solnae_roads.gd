@@ -1,9 +1,9 @@
 extends RefCounted
 ## Street widths, crossings and navigation share the drive centrelines.
 ## Baked segments are bucketed in world space, never by camera pixels.
-const WIDTH:={0:50,1:45,2:27,13:24,14:38,16:36,19:37,24:40,25:37,26:36,27:32,29:38,30:37,32:36,41:27,42:28}
+const WIDTH:={0:50,1:45,2:32,13:24,14:38,16:36,19:37,24:40,25:37,26:36,27:32,29:38,30:37,32:36,41:27,42:28}
 const CROSSINGS:=[
-	[503,180,0],[1221,180,0],[1733,180,0],[2707,180,0],[3478,180,0],
+	[503,180,0],[154,180,0],[362,180,0],[503,10,2],[1221,180,0],[1733,180,0],[2707,180,0],[3478,180,0],
 	[4484,180,0],[5587,180,0],[6294,180,0],[7160,180,0],[7959,180,0],
 	[422,-599,14],[992,-702,14],[1706,-675,14],[2187,-690,14],
 	[437,1153,24],[1332,1098,26],[2553,1586,29],[3245,1612,41],[1619,478,25]]
@@ -70,7 +70,7 @@ func bake(roads:Array)->void:
 			if j%2==0:
 				for sign_ in [-1,1]:
 					var edge:Vector2=p+n*(w+3)*sign_
-					if junction(edge,s[5]):continue
+					if junction(edge,s[5]) or junction(edge+n*8*sign_,s[5]):continue
 					seams.append([edge,n*(12 if s[5]==0 else 8)*sign_,d,j])
 
 func junction(p:Vector2,idx:int)->bool:
@@ -107,6 +107,14 @@ func _cross(c,row:Array)->void:
 		for i in range(-7,8,3):c.draw_circle(a+d*i,0.8,Color("aa733a"))
 		var stop:Vector2=p+d*15*s
 		c.draw_line(stop,stop+n*(w-2)*s,Color("ebeddb"),2.2)
+
+# Check both arrowheads, not just the centre of the paint mark.
+func _arrow_clear(x:int)->bool:
+	for row in crossings:
+		if row[0].distance_squared_to(Vector2(x,180))<42*42:return false
+	for offset in [-20,0,20]:
+		if junction(Vector2(x+offset,180),0):return false
+	return true
 
 func draw(c,visible:Rect2)->void:
 	var view:=visible.grow(45)
@@ -148,7 +156,7 @@ func draw(c,visible:Rect2)->void:
 			c.draw_line(p-d,p+d,Color("ffca4a"),1.8 if w>=22 else 1.35)
 		for side in [-1,1]:
 			var e:Vector2=p+n*side*(w-2.0)
-			if not junction(e,mark[4]):c.draw_line(e-d,e+d,Color("e7e4d7"),1.15)
+			if not junction(e-d,mark[4]) and not junction(e+d,mark[4]):c.draw_line(e-d,e+d,Color("e7e4d7"),1.15)
 		var chip:=p+n*(fposmod(p.x*5.38+p.y*1.62,w*1.6)-w*.8)
 		c.draw_line(chip,chip+d*.52,Color("dde5e744" if wet else "16182530"),1.25)
 		if j%9==0 and w>17:
@@ -158,8 +166,9 @@ func draw(c,visible:Rect2)->void:
 			c.draw_line(lid-d*.6,lid+d*.6,Color("393c41"),1)
 	for row in crossings:
 		if view.has_point(row[0]):_cross(c,row)
-	for x in [161,736,1399,2111,2984,3534,4083,4967,5411,5957,6795,7718,8336]:
+	for x in [229,858,1399,2111,2902,3534,4083,4967,5411,5957,6795,7718,8336]:
 		if not view.has_point(Vector2(x,180)):continue
+		if not _arrow_clear(x):continue
 		for side in [-1,1]:
 			var a:Vector2=Vector2(x,180+side*12)
 			c.draw_line(a-Vector2(side*9,0),a+Vector2(side*9,0),Color("e8e6d6"),2.3)

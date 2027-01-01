@@ -126,7 +126,7 @@ static func sky(c: CanvasItem, id: String, minute: int, season: String, weather:
 	# Sky effects are drawn after the camera translation is removed. Use
 	# the whole village canvas in the same coordinates as the roof mask.
 	var bounds:=PLAY
-	if id=="village" and c.has_method("scenery_bounds"):
+	if id in ["village","westfield"] and c.has_method("scenery_bounds"):
 		bounds=c.scenery_bounds()
 		bounds.position-=origin
 	var density:=bounds.get_area()/PLAY.get_area()

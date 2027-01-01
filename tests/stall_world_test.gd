@@ -38,6 +38,7 @@ func run() -> void:
 	world._present_title()
 	await process_frame
 	tap(KEY_ENTER)
+	tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	tap(KEY_ENTER)
 	if world.guardians_view.choosing_friend:tap(KEY_ENTER)
 	farm = world.state

@@ -93,6 +93,9 @@ func meal(i:int):
 	tap(KEY_ESCAPE)
 	await wait_s(.55)
 func run():
+	if "--arrival" in OS.get_cmdline_user_args():
+		await arrival()
+		return
 	if "--farm" in OS.get_cmdline_user_args():
 		await film_enterprise()
 		return
@@ -108,8 +111,10 @@ func film_streets():
 	sound.volume_db=-16
 	sound.stream=load("res://assets/audio/countryside_morning.ogg")
 	root.add_child(sound)
-	sound.finished.connect(sound.play)
-	sound.play()
+	# Fast headless input checks have no soundtrack sink.
+	if DisplayServer.get_name()!="headless":
+		sound.finished.connect(sound.play)
+		sound.play()
 	await take("village",1,983,1035,718,1.12)
 	await walk(1227,713)
 	await walk(1365,696)
@@ -206,7 +211,9 @@ func film_streets():
 	await walk(319,257)
 	await wait_s(1.7)
 	print("END ",frame/FPS," s  failures=",failures)
+	if sound.finished.is_connected(sound.play):sound.finished.disconnect(sound.play)
 	sound.stop()
+	sound.stream=null
 	sound.queue_free()
 	a.listen(false)
 	a.close_region()
@@ -241,17 +248,17 @@ func catalog():
 				t.act(g,"",true)
 			if t.crop=="":
 				var plan=t.info(g)
-				if plan.upgrade_reason=="" and g.coins>=plan.next_price+t.SIZE[t.tier+1]*400:
+				if plan.upgrade_reason=="" and g.coins>=plan.next_price+t.SIZE[t.tier+1]*(280 if t.tier==0 else 400):
 					saves[t.tier+1]=g.snapshot()
 					t.upgrade(g)
 					route.append(g.day)
 			if not t.empty():
 				if t.crop=="":
-					var id:String=t.choices(g)[0] if t.tier>=6 else "tomato" if "tomato" in t.choices(g) else "carrot"
+					var id:String="tomato" if "tomato" in t.choices(g) else "carrot"
 					if t.info(g,id).cost>g.coins:id="carrot"
 					t.act(g,id)
 				elif t.info(g).reason=="":t.act(g)
-				if g.day==114:saves["care"]=g.snapshot()
+
 			g.sleep_until_morning()
 	print("DAYS ",route," Y12 ",g.coins," cuts ",t.cycles)
 func show_stage(idx):
@@ -292,71 +299,135 @@ func film_enterprise():
 	sound.volume_db=-13
 	sound.stream=load("res://assets/audio/porch_day.ogg")
 	root.add_child(sound)
-	sound.finished.connect(sound.play)
-	sound.play()
+	# Fast headless input checks have no soundtrack sink.
+	if DisplayServer.get_name()!="headless":
+		sound.finished.connect(sound.play)
+		sound.play()
 	await take("village",1,531,85,180,.89)
-	await walk(458,180)
-	await take("village",29,753,320,180,.9)
-	await walk(320,350)
-	await wait_s(1.6)
-	await walk(320,227)
-	await walk(108,180)
+	await walk(363,180)
+	await walk(363,233)
+	await walk(338,233)
+	await walk(338,373)
+	await wait_s(1.55)
+	await take("village",29,753,338,373,.9)
+	await walk(618,373)
+	await wait_s(1.3)
 	await take("westfield",58,633,564,181,.91)
-	await walk(286,178)
-	await walk(458,162)
-	await show_stage("first")
-	await wait_s(1.2)
+	await walk(314,180)
+	await walk(314,295)
+	await wait_s(.9)
 	await upgrade(1)
 	for j in 9:
 		if a.enterprise_view._pick=="carrot":break
 		tap(KEY_RIGHT)
 		await wait_s(.56)
 	tap(KEY_SPACE)
-	await wait_s(1.3)
+	await wait_s(1.5)
 	tap(KEY_ENTER)
-	await wait_s(1.6)
-	check(f.enterprise.crop=="carrot","plant")
-	tap(KEY_ESCAPE)
-	await wait_s(1.65)
-	await show_stage("care")
-	tap(KEY_SPACE)
-	await wait_s(1.7)
-	mark(a.enterprise_view._notice)
-	await show_stage("sale")
-	tap(KEY_F)
-	await wait_s(1.3)
-	tap(KEY_ENTER)
-	mark(a.enterprise_view._notice)
-	check(f.enterprise.cycles==1,"sale")
-	await wait_s(2.1)
-	for i in range(2,7):
-		await upgrade(i)
-		if i==5:
-			tap(KEY_R)
-			await wait_s(1.25)
-		if i==6:
-			tap(KEY_SPACE)
-			await wait_s(1.2)
-			tap(KEY_ENTER)
-			await wait_s(2)
-		tap(KEY_ESCAPE)
-		await wait_s(.9)
-		await walk(362,171)
-	await show_stage("last")
-	tap(KEY_F)
-	await wait_s(1.7)
-	tap(KEY_ENTER)
-	mark(a.enterprise_view._notice)
-	await wait_s(2.4)
-	tap(KEY_ESCAPE)
-	await walk(192,184)
+	mark("sow")
+	await handle_task(a.enterprise_view._task,"sow")
+	check(f.enterprise.crop=="carrot" and f.enterprise.touch==32,"plant")
+	await wait_s(1.05)
+	# Same crop from planting through sale. Sleep between visits.
+	for night in 8:
+		if a.enterprise_view.visible:tap(KEY_ESCAPE)
+		f.sleep_until_morning()
+		if f.enterprise.ready(f):break
+		if f.enterprise.info(f).reason!="":
+			continue
+		tap(KEY_E)
+		await wait_s(.95)
+		tap(KEY_SPACE)
+		mark("water")
+		await handle_task(a.enterprise_view._task,"water")
+		await wait_s(1.25)
+	tap(KEY_F10)
+	check(a.enterprise_view.visible and a.enterprise_view._row.ready,"open ready crop")
 	await wait_s(1.25)
+	tap(KEY_F)
+	await wait_s(1.55)
+	tap(KEY_ENTER)
+	mark("pick")
+	await handle_task(a.enterprise_view._task,"harvest")
+	mark(a.enterprise_view._notice)
+	check(f.enterprise.cycles==1 and "특품" in a.enterprise_view._notice,"first quality sale")
+	await wait_s(2.1)
+	for i in [2,4,6]:
+		await upgrade(i)
+		tap(KEY_ESCAPE)
+		await wait_s(1.1)
+		await walk(364,168)
+	await wait_s(.85)
 	print("END ",frame/FPS," s  failures=",failures)
+	if sound.finished.is_connected(sound.play):sound.finished.disconnect(sound.play)
 	sound.stop()
+	sound.stream=null
 	sound.queue_free()
 	a.listen(false)
 	a.close_region()
 	a.queue_free()
 	await process_frame
 	await process_frame
+	quit(int(failures>0))
+
+func handle_task(task,mode:String):
+	check(task.visible and task.hands.mode==mode,"task "+mode)
+	if mode=="sow":
+		await wait_s(.70)
+		for j in 4:
+			tap(KEY_SPACE)
+			await wait_s(.9)
+	elif mode=="water":
+		for j in 3:
+			await wait_s(.55)
+			key(KEY_SPACE,true)
+			await wait_s(.70)
+			key(KEY_SPACE,false)
+		await wait_s(.85)
+	elif mode=="harvest":
+		for j in 4:
+			await wait_s(.82)
+			tap([KEY_LEFT,KEY_UP,KEY_RIGHT,KEY_DOWN][task.hands.target()])
+		await wait_s(.85)
+
+func pause_here(s:float):
+	for j in roundi(FPS*s):
+		frame+=1
+		await process_frame
+
+func arrival():
+	# Isolated from the player's save slots. Start at the real title.
+	var w=load("res://scenes/main.tscn").instantiate()
+	w.options_path="user://shoot54.cfg"
+	w.night_path="user://shoot54_night.json"
+	w.manual_path="user://shoot54_manual.json"
+	root.add_child(w)
+	w._present_title()
+	await pause_here(1.4)
+	tap(KEY_ENTER)
+	await pause_here(22.6)
+	check(w.guardians_view.visible,"adoption")
+	tap(KEY_ENTER)
+	await pause_here(2.8)
+	check(w.state.frontier and w.state.companion.kind=="dog","arrival")
+	tap(KEY_HOME)
+	print("AT ",frame/FPS," notice")
+	await pause_here(4.8)
+	check(w.bills_view.visible,"ledger")
+	tap(KEY_HOME)
+	# The same farm on its first payday. Simulate a regular work week.
+	for i in 28:
+		if i%7<5:
+			w.state.coop.act(w.state,0)
+			w.state.coop.act(w.state,1)
+		w.state.sleep_until_morning()
+	w._update_hud()
+	tap(KEY_HOME)
+	tap(KEY_LEFT)
+	check(w.bills_view.index==1 and w.state.bills.total_paid==800,"receipt")
+	await pause_here(3.7)
+	tap(KEY_HOME)
+	w.queue_free()
+	await process_frame
+	print("END ",frame/FPS," s  failures=",failures)
 	quit(int(failures>0))

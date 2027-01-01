@@ -230,7 +230,7 @@ func _offer(farm,index:int) -> Dictionary:
 			row.status="정산 대기" if ready else "영업 중 · %d분 남음"%left
 			row.action="판매금 정산" if ready else "판매 중"
 			row.stock="진열 %d개 · 직원 %d명"%[q.count,shop.staff.size()]
-			row.recipe="매출 %d원 − 인건비 %d원 = %d원"%[q.gross,q.wages,q.net]
+			row.recipe="매출 %d원 · 판매 수수료 %d원"%[q.gross,q.wages]
 			row.reason="판매 중이에요." if processing else ("소지금 한도를 확인하세요." if farm.coins>farm.MAX_COINS-q.net else "")
 			row.can_act=row.reason==""
 	row.can_upgrade=row.upgrade_reason==""

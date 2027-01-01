@@ -7,12 +7,15 @@ var _rates := Rates.new()
 const DawnAuction=preload("res://scripts/dawn_auction.gd")
 var auction:=DawnAuction.new()
 var frontier:=false
+const LivingCosts=preload("res://scripts/living_costs.gd")
+var bills:=LivingCosts.new()
 const FieldPlan=preload("res://scripts/field_plan.gd")
 var fields:=FieldPlan.new()
 
 func start_farm(legacy:=false)->void:
 	if frontier:return
 	frontier=true
+	bills.financed=not legacy
 	guardians.first_spring = DAYS_PER_YEAR + 1
 	fields.start(legacy)
 	if legacy:buildings.inherit_farm(self)
@@ -1089,7 +1092,9 @@ func action_hint(target: int) -> String:
 			CropState.PLANTED: return "E  %s 물 주기" % label + fertilizer_hint
 			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
 			CropState.RIPE:
-				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + crop_bonus(plot) + guardians.farming_yield()]
+				var harvest_hint := "E  %s 수확" % label
+				if not frontier:
+					harvest_hint = "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + crop_bonus(plot) + guardians.farming_yield()]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
 				if not special.is_empty():
 					harvest_hint += " + 특수 작물"
@@ -1276,6 +1281,25 @@ func use_tool(tool: String, target: int) -> String:
 			return "This tool cannot be used here right now."
 	return "Unknown tool."
 
+# A session is optional. Only a successful world transaction stores the
+# score. Rain and hired labour never mint points. Regrowth starts fresh.
+func hands_on(target:int,tool:String,points:int)->String:
+	var plot:=plot_index(target)
+	if not frontier or plot<0 or contextual_tool(target)!=tool or not tool in ["seed","water","sickle"]:
+		return "밭 상태가 달라졌어요."
+	if points<0 or points>(18 if tool=="water" else 32):return "다시 시도해 주세요."
+	var before:int=crop_care.plots[plot].count
+	var harvested:=tool=="sickle"
+	var skilled:=harvested and points>=24
+	var result:=_perform_action(target,1 if skilled else 0,SKILL_MANA_COST if skilled else 0,points if harvested else 0)
+	if harvested:
+		if skilled and not harvest_ready(target):career.note_challenge(day)
+		return result
+	var row:Dictionary=crop_care.plots[plot]
+	if points>0 and ((tool=="seed" and crop_states[plot]!=CropState.EMPTY) or (tool=="water" and row.count>before)):
+		row.hand=mini(68,int(row.get("hand",0))+points)
+	return result
+
 func perform_action(target: int) -> String:
 	return _perform_action(target, 0)
 
@@ -1297,7 +1321,7 @@ func work_cost(target: int) -> int:
 func _guardian_note(message: String, note: String) -> String:
 	return message if note.is_empty() else message+" · "+note
 
-func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
+func _perform_action(target: int, bonus: int, mana_cost: int = 0, hand:=0) -> String:
 	var field_id:=plot_index(target)
 	if frontier and field_id>=4+fields.beds.size():return "F3으로 먼저 쓸 땅을 갈아 주세요."
 	if frontier and contextual_tool(target)=="water" and fields.water==0:return "물조리개가 비었어요. 집 왼편 우물이나 연못에서 물을 떠 오세요."
@@ -1308,16 +1332,16 @@ func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
 	# state instead of text to charge only an actual committed transaction.
 	var practice := _practice_for(contextual_tool(target))
 	if stamina_cost == 0 and mana_cost == 0 and practice.is_empty():
-		return _apply_action(target, bonus)
+		return _apply_action(target, bonus,false,hand)
 	var before := snapshot()
-	var result := _apply_action(target, bonus)
+	var result := _apply_action(target, bonus,false,hand)
 	if snapshot() != before:
 		vitals.spend(stamina_cost, mana_cost)
 		life.record(practice)
 		train_class(practice)
 	return result
 
-func _apply_action(target: int, bonus: int, hired:bool=false) -> String:
+func _apply_action(target: int, bonus: int, hired:bool=false, hand:=0) -> String:
 	if frontier:
 		var group:=Housing.group_for(target)
 		if group!="" and not animal_owned(target):return "축사 부지에서 E로 건설 후 입식하세요."
@@ -1433,7 +1457,9 @@ func _apply_action(target: int, bonus: int, hired:bool=false) -> String:
 			var id: String = crop_ids[plot]
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
-			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + care_bonus + guardians.farming_yield()
+			var effort:=int(crop_care.plots[plot].get("hand",0))+hand
+			var grade:=CropEnterprise.quality(effort+mini(2,crop_care.plots[plot].count)*4) if effort>0 else 0
+			var yield_count := int(grade>=2)+int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var harvest := {id: yield_count}
 			if not special.is_empty():
@@ -1445,6 +1471,7 @@ func _apply_action(target: int, bonus: int, hired:bool=false) -> String:
 			var first_crop:=frontier and not fields.expanded
 			if first_crop:fields.expanded=true
 			var message := "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
+			if grade>0:message=CropEnterprise.GRADES[grade]+" "+message
 			if first_crop:message+=" · F3 개간과 과수 심기 열림"
 			if not hired:message = _guardian_note(message,guardians.record("hyeonmu",day))
 			if can_regrow(plot):
@@ -1511,6 +1538,7 @@ func _complete_sleep(forced: bool) -> bool:
 	day += 1
 	if frontier:
 		auction.settle(self)
+		bills.night(self,previous_day)
 		buildings.night(self)
 		fields.spawn(day)
 	snowman_stage = 0
@@ -1562,6 +1590,7 @@ func tick(delta: float) -> void:
 				var skip_days := mini(floori(remaining / ACTIVE_MINUTES), MAX_DAY - day)
 				if skip_days > 0:
 					_advance_production(float(skip_days) * MINUTES_PER_DAY / PRODUCTION_GAME_MINUTES_PER_UNIT)
+					if frontier:bills.skipped(self,day,skip_days)
 					day += skip_days
 					auto_sleep_serial += skip_days
 					remaining -= float(skip_days) * ACTIVE_MINUTES
@@ -1782,6 +1811,7 @@ func snapshot() -> Dictionary:
 	if dive_day>0: data["dive_day"]=dive_day
 	if not life.empty(): data["life"]=life.snapshot()
 	if not coop.empty(): data["coop"]=coop.snapshot()
+	if frontier:data["bills"]=bills.snapshot()
 	if not enterprise.empty(): data["enterprise"]=enterprise.snapshot()
 	if wild_days[0]>0 or wild_days[1]>0: data["wild_days"]=wild_days.duplicate()
 	if _hillside_day==day: data["hillside_picked"]=true
@@ -2318,8 +2348,13 @@ func restore(data: Dictionary) -> bool:
 	if not next_enterprise.valid_focus(next_pathways):return false
 	var next_auction:=DawnAuction.new()
 	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
+	var next_bills:=LivingCosts.new()
+	if data.has("bills"):
+		if not new_ranch or not next_bills.restore(data.bills,int(data.day)):return false
+	else:next_bills.financed=false
 	party=next_party
 	household=next_household
+	bills=next_bills
 	site_plan=next_site
 	interior=next_interior
 	garden=next_garden

@@ -44,6 +44,7 @@ func run()->void:
 	w._present_title()
 	await process_frame
 	tap(KEY_ENTER)
+	tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	tap(KEY_ENTER)
 	if w.guardians_view.choosing_friend:tap(KEY_ENTER)
 	farm=w.state
@@ -228,7 +229,7 @@ func work_and_buy()->void:
 		farm.sleep_until_morning()
 		farm.coop.act(farm,0)
 	farm.day=336
-	farm.coins=20000
+	farm.coins=20000+farm.bills.quote(farm).total # keep the original purchasing budget after winter bills
 	tap(KEY_E)
 	tap(KEY_U)
 	check(not area.estate.confirming,"even a rich apprentice waits until the next year")

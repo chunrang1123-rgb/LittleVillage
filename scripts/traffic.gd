@@ -94,9 +94,9 @@ func _build()->void:
 	trunk.halt(Vector2(1254,191),"승하차",5.8)
 	trunk.halt(Vector2(4560,169),"승하차",5.2)
 	_routes.through=trunk
-	_routes.ridge=Route.new(_points([299,169,337,-5,344,-205,437,-334,642,-682,1166,-688,1580,-673,1998,-625,2350,-708,2942,-776,3360,-715,3694,-739,4064,-739,4462,-675,4274,-418,4190,-147,4194,41,4370,169])+_main(false,459,4070))
-	# The grocer's apron is a short loop; the loading bay stays off the lane.
-	var grocer:=Route.new(_points([990,169,644,169,561,52,536,10,429,10,392,78,392,171])+_main(true,462,2290)+_points([2282,186,2092,374,1868,488,1678,479,1646,472,1513,452,1206,508,981,524,966,306,955,202]))
+	_routes.ridge=Route.new(_points([324,169,324,-193,447,-330,642,-682,1166,-688,1580,-673,1998,-625,2350,-708,2942,-776,3360,-715,3694,-739,4064,-739,4462,-675,4274,-418,4190,-147,4194,41,4370,169])+_main(false,459,4070))
+	# Northbound on the fuel road, then west past the grocer and south on the ridge road.
+	var grocer:=Route.new(_points([990,169,747,169,747,2,306,2,306,191])+_main(true,462,2290)+_points([2282,186,2092,374,1868,488,1678,479,1646,472,1513,452,1206,508,981,524,966,306,955,202]))
 	grocer.halt(MART,"마트 상차",4.4)
 	grocer.halt(Vector2(1646,463),"장터 배달",4.6)
 	_routes.grocer=grocer
@@ -104,7 +104,7 @@ func _build()->void:
 	grain.halt(COOP,"농협 상차",4.8)
 	grain.halt(Vector2(1362,1051),"마을 배달",4.0)
 	_routes.grain=grain
-	var fuel:=Route.new(_points([2010,149,1976,169])+_main(false,944,1906)+_points([749,169,749,-86,770,-293,770,-327,746,-327,746,-293,724,-86,724,162,640,169,487,169,298,169,337,-5,344,-205,437,-329,644,-682,1166,-688,1580,-673,1998,-625,2028,-506,2037,-364]))
+	var fuel:=Route.new(_points([2010,149,1976,169])+_main(false,944,1906)+_points([749,169,749,-86,770,-293,770,-327,746,-327,746,-293,724,-86,724,162,640,169,487,169,324,169,324,-193,447,-330,644,-682,1166,-688,1580,-673,1998,-625,2028,-506,2037,-364]))
 	fuel.halt(FUEL,"기름 상차",5.0)
 	fuel.halt(Vector2(927,-691),"난방유 배달",4.5)
 	_routes.fuel=fuel
@@ -259,7 +259,7 @@ func _space(v:Dictionary,avatar:Vector2,walkers:PackedVector2Array,dt:float)->fl
 	for other in vehicles:
 		if v.id==other.id: continue
 		var offset:Vector2=other.pos-pos
-		if offset.length_squared()>15000: continue
+		if offset.length_squared()>15625: continue
 		var ahead:=offset.dot(heading)
 		if ahead<0: continue
 		var side:=absf(heading.cross(offset))
@@ -282,8 +282,8 @@ func _space(v:Dictionary,avatar:Vector2,walkers:PackedVector2Array,dt:float)->fl
 			if their_ahead>ahead or (is_equal_approx(their_ahead,ahead) and v.id<other.id): continue
 			if side<other.width*0.5+11.0 and (alignment> -0.65 or side<15):
 				gap=minf(gap,ahead-half-17)
-		elif side<17.0:
-			gap=minf(gap,ahead-half-other.width*0.5-7.0)
+		elif side<18.0:
+			gap=minf(gap,ahead-half-other.width*0.5-11.0)
 	var person:=10000.0
 	var avoid:=0.0
 	for i in range(-1,walkers.size()):

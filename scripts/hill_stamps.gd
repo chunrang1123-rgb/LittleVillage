@@ -2,7 +2,7 @@ extends RefCounted
 ## One impression per place and season. Today's harvest is separate from
 ## the permanent stamp, and only a completed interaction consumes it.
 const Facades=preload("res://scripts/hill_art.gd")
-const OUTSIDE:=[Vector2(1108,-2215),Vector2(1804,-2610),Vector2(3626,-2590),Vector2(5606,-2520),Vector2(6382,-2280),Vector2(1961,-2920),Vector2(5883,-2920),Vector2(1772,698),Vector2(2978,1246),Vector2(283,232)]
+const OUTSIDE:=[Vector2(1108,-2215),Vector2(1804,-2610),Vector2(3626,-2590),Vector2(5606,-2520),Vector2(6382,-2280),Vector2(1961,-2920),Vector2(5883,-2920),Vector2(1772,698),Vector2(2978,1246),Vector2(224,117)]
 const NAMES:=["옹달샘","메밀꽃밭","여울다리","들꽃 언덕","소원 돌탑","바람 전망대","은빛 숲 평상","느린 우체통","학교 앞 돌담","마실길 출발대"]
 const ACTIONS:=["승차권 찍기","맷돌 돌리기","풍경화 그리기","차 우리기","물조리개 채우기","들꽃밭 채집","물새 촬영","나비 촬영","돌 쌓기","산등성이 촬영","숲에서 쉬기","내일의 나에게","돌 쌓기","산책 지도 받기"]
 const SIZE:=14

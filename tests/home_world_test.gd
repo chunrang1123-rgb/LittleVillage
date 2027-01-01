@@ -43,6 +43,7 @@ func _run() -> void:
 	world.title_screen.options[0].grab_focus()
 	await process_frame
 	tap(KEY_ENTER)
+	tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	tap(KEY_ENTER)
 	if world.guardians_view.choosing_friend:tap(KEY_ENTER)
 	check(not world.title_screen.visible and not world.guardians_view.visible and world.pin_name.is_empty() and world.pin == Vector2.ZERO, "new game has no assigned route")

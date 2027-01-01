@@ -68,6 +68,7 @@ func run()->void:
 	w._present_title()
 	await process_frame
 	tap(KEY_ENTER)
+	tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	tap(KEY_1)
 	tap(KEY_ENTER)
 	r=w.home_view._rooms

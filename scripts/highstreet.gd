@@ -322,15 +322,15 @@ static func neon(c,d,view:Rect2)->void:
 # Small pockets of street furniture sit off the traffic lanes and bridge mouths.
 # Each row is ordered west to east so pools of light appear in that same order.
 const POSTS:=[
-	Vector2(235,52),Vector2(908,60),Vector2(1430,121),Vector2(1959,60),
+	Vector2(185,94),Vector2(908,60),Vector2(1430,121),Vector2(1959,60),
 	Vector2(2340,84),Vector2(2849,78),Vector2(3374,8),Vector2(3700,65),
 	Vector2(4074,73),Vector2(4775,121),Vector2(5108,43),
 	Vector2(1256,456),Vector2(1944,308),Vector2(2285,511),
 	Vector2(2566,663),Vector2(3217,652),Vector2(3685,705)
 ]
-const SORTING:=[Vector2(868,-66),Vector2(1500,295),Vector2(2202,-59),Vector2(3521,-14),Vector2(3254,493),Vector2(4710,-36)]
-const RACKS:=[Vector2(1548,39),Vector2(2072,618),Vector2(2747,435),Vector2(3482,469),Vector2(4603,-140)]
-const PLANTERS:=[Vector2(574,-57),Vector2(1302,-20),Vector2(1691,-103),Vector2(1926,62),Vector2(2379,78),Vector2(2814,76),Vector2(3069,-140),Vector2(3304,687),Vector2(3650,709),Vector2(4109,67),Vector2(4512,63),Vector2(4908,-55),Vector2(5143,43)]
+const SORTING:=[Vector2(887,44),Vector2(1430,246),Vector2(2202,-59),Vector2(3521,-14),Vector2(3254,493),Vector2(4710,-36)]
+const RACKS:=[Vector2(1548,39),Vector2(2072,618),Vector2(2747,435),Vector2(3482,469),Vector2(4603,-140),Vector2(598,94)]
+const PLANTERS:=[Vector2(574,-57),Vector2(1302,-20),Vector2(1691,-103),Vector2(1926,62),Vector2(2379,78),Vector2(2814,76),Vector2(3069,-140),Vector2(3304,687),Vector2(3650,709),Vector2(4109,67),Vector2(410,92),Vector2(549,80),Vector2(4512,63),Vector2(4908,-55),Vector2(5143,43)]
 
 static func _post(c,p:Vector2,snow:bool)->void:
 	var iron:=Color("334440")

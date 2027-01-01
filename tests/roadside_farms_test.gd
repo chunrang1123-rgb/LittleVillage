@@ -28,15 +28,32 @@ func run()->void:
 	f.minute_of_day=825
 	for spec in [[0,1,Terrace.CLAY],[0,11,Terrace.DEEP],[0,20,Terrace.PLANT],[1,1,Terrace.PLANT],[1,20,Terrace.GREEN],[2,1,Terrace.GOLD],[2,23,Terrace.CUT],[3,1,Terrace.ICE]]:
 		check(Roads.phase(spec[0],spec[1])==spec[2],"seasonal crop phase")
-	for plot:Array in Roads.VILLAGE+Roads.WEST:
-		check(Roads.bounds(plot).has_point(Roads.spot(plot,.5,.5)),"visible parcel")
+	for plots:Array in [Roads.VILLAGE,Roads.WEST]:
+		var lots:Array[Rect2]=[]
+		for plot:Array in plots:
+			var lot:=Rect2(plot[0],plot[1],plot[2],plot[3])
+			check(lot.has_area() and lot.get_center().distance_to(Roads.spot(plot,.5,.5))<1,"visible parcel")
+			check(plot[4]==0 and plot[5]==0 and Roads.spot(plot,1,1)==lot.end,"surveyed rectangle "+str(lot))
+			for other in lots:check(not lot.grow(6).intersects(other),"parcel spacing "+str(lot))
+			lots.append(lot)
 	for area in ["village","westfield","plain"]:
 		c.open_region(f,area)
 		check(not c.blocked(c.avatar),"arrival "+area)
 		for gate in Region.GATES[area]:check(not c.blocked(gate[1]),"gate "+gate[0])
 		for x in range(48,582,12):check(not c.blocked(Vector2(x,180)),"main street "+area)
 		if area=="village":
-			check(not c.blocked(Vector2(340,280)),"rice terrace path")
+			for plot:Array in Roads.VILLAGE:
+				for v in [0,.5,1]:
+					for u in [0,.5,1]:
+						var pt:=Roads.spot(plot,u,v)
+						check(c.streets.margin(pt)>12,"pavement clearance "+str(pt))
+			for x in [338,612]:
+				for y in range(228,502,4):
+					check(not c.blocked(Vector2(x,y)),"rice paddy crossing "+str(Vector2(x,y)))
+					check(not Roads.cultivated(area,Vector2(x,y)),"clear farm lane "+str(Vector2(x,y)))
+			for y in [233,374,502]:
+				for x in range(46,860,5):
+					check(not c.blocked(Vector2(x,y)),"farm approach "+str(Vector2(x,y)))
 			c.avatar=Vector2(340,280)
 			check(Roads.cultivated(area,Vector2(111,291)),"no scattered shrubs in paddy")
 		elif area=="westfield":

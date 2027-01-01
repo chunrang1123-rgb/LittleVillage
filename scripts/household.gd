@@ -84,7 +84,7 @@ func summary()->String:
 	if completed()==0:
 		if child_mask!=0:return "오늘 가족과 함께 일했어요."
 		return warning() if issues!=0 else "아침에 맡길 일이 없었어요. 품삯 0원"
-	return "달걀 %d개 · 사료 %d개 · 수확 %d칸 · 파종 %d칸 · 물 %d칸 · 품삯 %d원"%[eggs,fed,harvested,sown,watered,paid*WAGE]
+	return "달걀 %d개 · 사료 %d개 · 수확 %d칸 · 파종 %d칸 · 물 %d칸 · 월말 품삯 %d원"%[eggs,fed,harvested,sown,watered,paid*WAGE]
 
 func warning()->String:
 	var notes:=PackedStringArray()
@@ -116,7 +116,7 @@ func _workers(f)->Array:
 func _next(f,slots:Array,light:bool)->int:
 	for id in slots:
 		if id>=0 and not light and not f.party.adult(f,id):continue
-		if id==HAND and f.coins<reserve+WAGE:
+		if id==HAND and f.coins-f.bills.wages-f.bills.arrears<reserve+WAGE:
 			issues|=BUDGET
 			return NONE
 		return id
@@ -126,7 +126,7 @@ func _next(f,slots:Array,light:bool)->int:
 func _credit(f,slots:Array,id:int)->void:
 	slots.erase(id)
 	if id==HAND:
-		f.coins-=WAGE
+		f.bills.wages+=WAGE
 		paid+=1
 	else:
 		if id>=0:child_mask|=1<<id

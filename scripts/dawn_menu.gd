@@ -7,6 +7,8 @@ signal resume_manual
 signal resume_night
 signal resume_previous
 signal leave
+const Homecoming := preload("res://scripts/homecoming.gd")
+var prologue: Homecoming
 const LIGHT := Color("#fff3ce")
 const HONEY := Color("#ffd276")
 const INK := Color("#14302f")
@@ -78,7 +80,7 @@ func _ready() -> void:
 	set_process(false)
 
 func _input(event: InputEvent) -> void:
-	if not visible or not event is InputEventKey or not event.pressed or event.echo: return
+	if prologue != null or not visible or not event is InputEventKey or not event.pressed or event.echo: return
 	if (event.physical_keycode if event.physical_keycode else event.keycode)==KEY_N:
 		get_viewport().set_input_as_handled()
 		_preview()
@@ -156,7 +158,7 @@ func present(manual: bool, slot: Dictionary, existing_night: bool, previous := f
 
 func _select(i: int) -> void:
 	visit_until=0
-	if not visible or options[i].disabled:
+	if prologue != null or not visible or options[i].disabled:
 		return
 	match i:
 		0:
@@ -164,16 +166,32 @@ func _select(i: int) -> void:
 				confirm_until = Time.get_ticks_msec() + 6000
 				notice.text = "다음 취침부터 자동 저장이 바뀝니다.\n새로 시작을 한 번 더 누르세요."
 				return
-			start_new.emit()
+			confirm_until = 0
+			var focus := get_viewport().gui_get_focus_owner()
+			if focus: focus.release_focus()
+			prologue = Homecoming.new()
+			prologue.reduced = reduced
+			prologue.finished.connect(_arrive, CONNECT_ONE_SHOT)
+			add_child(prologue)
 		1: resume_night.emit()
 		2: resume_manual.emit()
 		3: resume_previous.emit()
 		4: leave.emit()
 
+func _arrive() -> void:
+	prologue = null
+	if visible: start_new.emit()
+
 func _on_visibility() -> void:
+	if not visible and prologue != null:
+		prologue.queue_free()
+		prologue = null
 	set_process(visible)
 
 func _process(delta: float) -> void:
+	if prologue != null:
+		prologue.reduced = reduced
+		return
 	if visit_until>0 and Time.get_ticks_msec()>=visit_until:
 		visit_until=0
 		notice.text="방향키로 선택하고 Enter로 시작하세요."

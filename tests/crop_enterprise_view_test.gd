@@ -37,6 +37,31 @@ func click(rect:Rect2)->void:
 	event.pressed=false
 	root.push_input(event,true)
 
+func hold(on:bool)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_SPACE
+	event.pressed=on
+	root.push_input(event,true)
+
+func seed_row(ui)->void:
+	for i in 4:
+		ui._task._process(.7 if i==0 else .9)
+		key(KEY_SPACE)
+	ui._task._process(.6)
+
+func water_row(ui)->void:
+	for i in 3:
+		hold(true)
+		ui._task._process(.70)
+		hold(false)
+		ui._task._process(.56)
+
+func pick_row(ui)->void:
+	for i in 4:
+		var dir:int=ui._hands.target()
+		click(Rect2(220+dir*60,286,20,20))
+		ui._task._process(.65)
+
 func run()->void:
 	f.start_farm()
 	root.add_child(region)
@@ -52,13 +77,19 @@ func run()->void:
 	var cash:=f.coins
 	check(ui._row.tier==0,"beginner plot")
 	key(KEY_U)
-	check(ui._confirm=="" and f.coins==cash,"year one blocked")
-	for n in 7:
-		key(KEY_1+n)
-		check(ui._preview==(-1 if n==0 else n),"preview "+str(n))
-		check(f.enterprise.empty() and f.coins==cash,"preview cannot buy")
+	check(ui._confirm=="" and f.coins==cash,"unaffordable land")
+	var initial:=f.snapshot()
+	key(KEY_SPACE)
+	check(ui._task.visible and ui._hands.mode=="sow","free practice starts")
+	seed_row(ui)
+	check(ui._hands.mode=="water","practice water after sowing")
+	water_row(ui)
+	check(ui._hands.mode=="harvest","practice harvest after water")
+	pick_row(ui)
+	check(ui._notice.contains("특품") and f.snapshot()==initial,"full tutorial is free")
+	key(KEY_SPACE)
 	key(KEY_ESCAPE)
-	check(ui.visible and ui._preview==-1,"preview back")
+	check(ui.visible and not ui._task.visible and f.snapshot()==initial,"leave practice without changes")
 	key(KEY_ESCAPE)
 	check(not ui.visible and not region.suspended and exits==1,"Esc resumes region")
 	check(region.avatar==original and region.id=="westfield","return to same place")
@@ -97,6 +128,14 @@ func run()->void:
 	key(KEY_SPACE)
 	check(not ui._row.planted and ui._confirm=="act","plant quote")
 	click(ui.ACCEPT)
+	check(ui._task.visible and f.coins==cash,"no charge until final tap")
+	key(KEY_SPACE)
+	key(KEY_ESCAPE)
+	check(f.coins==cash and not ui._row.planted and not ui._task.visible,"cancel work preserves resources")
+	key(KEY_SPACE)
+	key(KEY_ENTER)
+	seed_row(ui)
+	check(f.enterprise.touch==32,"perfect sowing")
 	check(ui._row.planted and f.coins==cash-fee,"sowing")
 	check(f.vitals.stamina==stamina-energy and f.minute_of_day==510+minutes,"spend time and energy")
 	key(KEY_SPACE)
@@ -107,6 +146,8 @@ func run()->void:
 	if ui._row.care<2:
 		var care:int=ui._row.care
 		click(ui.ACTION)
+		water_row(ui)
+		check(f.enterprise.touch==50,"watering release timing")
 		check(ui._row.care==care+1,"care improves")
 	f.day=finish
 	ui._refresh()
@@ -114,17 +155,21 @@ func run()->void:
 	key(KEY_F)
 	check(ui._confirm=="ship" and ui._row.ready,"ship quote")
 	key(KEY_ENTER)
-	check(not ui._row.planted and f.coins==cash-fee+sale and f.enterprise.cycles==1,"settlement")
+	pick_row(ui)
+	var bonus:=25 if f.weather_for_day(113)=="Rain" else 16
+	check(ui._notice.contains("특품" if bonus==25 else "상급"),"visual grade")
+	check(not ui._row.planted and f.coins==cash-fee+roundi(sale*(100+bonus)/100.) and f.enterprise.cycles==1,"settlement")
 	check(region.avatar==region.FIELD_SIGN,"no movement under dialog")
 	key(KEY_R)
 	check(not f.enterprise.auto,"automation locked")
 	f.day=225
 	f.enterprise.cycles=ui.Tech.CUTS[2]
-	f.enterprise.in_tier=1
+	f.enterprise.in_tier=ui.Tech.CUTS[2]
+	f.enterprise.growing_days=ui.Tech.FIELD_DAYS[2]
 	f.coins=ui.Tech.PRICE[2]+500
 	ui._refresh()
 	key(KEY_U)
-	check(ui._confirm=="upgrade" and ui._reserve_tip().contains("9,600"),"working capital warning for plastic tunnel")
+	check(ui._confirm=="upgrade" and ui._reserve_tip().contains("파종비"),"working capital warning for plastic tunnel")
 	key(KEY_ENTER)
 	check(f.coins==500 and ui._row.tier==2,"reserve is only advice")
 	check(ui._row.reason!="","cannot afford seeds")
@@ -132,6 +177,7 @@ func run()->void:
 	ui._refresh()
 	key(KEY_SPACE)
 	key(KEY_ENTER)
+	key(KEY_Q)
 	var planted_id:String=f.enterprise.crop
 	var count_before:int=f.item_count(planted_id)
 	f.day+=ui._row.days
@@ -139,6 +185,7 @@ func run()->void:
 	cash=f.coins
 	var amount:int=ui._row["yield"]
 	click(ui.BAG)
+	key(KEY_Q)
 	check(f.coins==cash and f.item_count(planted_id)==count_before+amount,"bag, no sale")
 	for i in range(5):
 		check(ui._num([0,1,1000,-1000,999999999][i])==["0","1","1,000","-1,000","999,999,999"][i],"money formatting")
@@ -152,7 +199,7 @@ func run()->void:
 	check(not f.enterprise.auto,"manual harvest restored")
 	f.enterprise.tier=6
 	ui._refresh()
-	check(ui._row.advice!="","AI advice")
+	check(not ui._row.has("advice") and not ui._row.has("next_year") and not ui._row.has("profit"),"no price or progression spoilers")
 	click(ui.EXIT)
 	check(exits==2 and not region.suspended and not ui.visible,"close with mouse")
 	region.close_region()

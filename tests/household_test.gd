@@ -67,15 +67,15 @@ func staff()->void:
 	h.reserve=2000
 	f.coins=h.reserve+h.WAGE
 	f.sleep_until_morning()
-	check(f.coins==h.reserve and h.paid==1 and f.item_count("feed")==2,"one paid feed")
+	check(f.coins-f.bills.wages==h.reserve and h.paid==1 and f.item_count("feed")==2,"one paid feed")
 	check(f.item_count("egg")==0 and f.animal_state(12)==f.CowState.PROCESSING,"chicken timer")
 	roundtrip(f,"fed")
 	f.sleep_until_morning()
-	check(f.coins==h.reserve and h.paid==0 and h.issues==h.BUDGET,"budget protected")
+	check(f.coins-f.bills.wages==h.reserve and h.paid==0 and h.issues==h.BUDGET,"budget protected")
 	check(f.animal_state(12)==f.CowState.READY and f.item_count("egg")==0,"uncollected products stay put")
 	f.coins+=2*h.WAGE
 	f.sleep_until_morning()
-	check(f.coins==h.reserve and h.paid==2 and h.eggs==2 and h.fed==1,"collect and feed paid separately")
+	check(f.coins-f.bills.wages==h.reserve and h.paid==2 and h.eggs==2 and h.fed==1,"collect and feed paid separately")
 	check(f.item_count("egg")==2 and f.item_count(f.MANURE_ID)==1 and f.item_count("feed")==1,"real inventory delta")
 	check(skills(f)==before,"no player training or stamina loss")
 	roundtrip(f,"collected")
@@ -112,11 +112,11 @@ func crops()->void:
 	var before:=skills(f)
 	var n:=0
 	for i in 18:
-		var coins:=f.coins
+		var coins:=f.coins-f.bills.wages
 		var amount:=f.item_count("tomato")
 		f.sleep_until_morning()
 		n+=h.harvested
-		check(coins-f.coins==h.paid*h.WAGE and h.paid<=h.LIMIT,"wages capped")
+		check(coins-f.coins+f.bills.wages==h.paid*h.WAGE and h.paid<=h.LIMIT,"wages capped")
 		check(f.item_count("tomato")>=amount+h.harvested and h.paid==h.harvested+h.watered,"harvest reaches bag")
 		if f.weather_name()=="Rain":check(h.watered==0,"no charge for rain")
 		check(f.fields.water==0 and f.item_count("feed")==3,"well buckets and opt-out coop")
@@ -203,7 +203,7 @@ func long_route()->void:
 		eggs+=h.eggs
 		feed_used+=h.fed
 		carrots+=h.harvested
-		check(f.coins==300000-total_paid*h.WAGE and h.paid<=h.LIMIT,"daily labour ledger")
+		check(f.coins==300000-f.bills.total_paid and f.bills.wage_billed+f.bills.wages==total_paid*h.WAGE and h.paid<=h.LIMIT,"daily labour ledger")
 		check(not h.busy(f,f.party.member) and f.item_count("egg")==eggs and f.item_count("feed")==1103-feed_used,"daily produce and attendance")
 		if f.day%28==0:roundtrip(f,"anniversary "+str(f.day))
 	check(total_paid>0 and total_free>0 and feed_used>900 and carrots>800 and f.item_count("carrot")>=carrots,"ten-year mixed household")
@@ -306,7 +306,7 @@ func replant()->void:
 	var quantity:=f.item_count("potato_seed")
 	f.sleep_until_morning()
 	check(h.sown==4 and f.item_count("potato_seed")==quantity-4 and f.selected_crop=="carrot" and f.crop_ids.count("potato")==4,"pinned seed, four beds, equipped crop stays")
-	check(h.paid==4 and f.coins==4740 and saved==skills(f),"worker pay and no borrowed experience")
+	check(h.paid==4 and f.coins==5000 and f.bills.wages==260 and saved==skills(f),"worker pay and no borrowed experience")
 	roundtrip(f,"after sowing")
 	var data:=f.snapshot()
 	for pair in [["sow","bad"],["sow","egg"],["sow","moonroot"],["sown",5],["sown",0.4]]:

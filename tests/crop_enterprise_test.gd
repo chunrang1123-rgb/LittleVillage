@@ -1,7 +1,7 @@
 extends SceneTree
 ## Gross receipts below use the actual variable wholesale catalog on the
 ## harvest day. The full run advances 1,344 days without skipping calendar
-## gates or supplying cash. The fixtures at the end isolate edge cases.
+## dates or supplying cash. The fixtures at the end isolate edge cases.
 const Farm=preload("res://scripts/game_state.gd")
 const Business=preload("res://scripts/crop_enterprise.gd")
 var errors:=0
@@ -15,7 +15,14 @@ func check(ok:bool,what:String)->void:
 
 func _initialize()->void:
 	var begin:=Time.get_ticks_msec()
-	print("ENTERPRISE: year | stage | harvests | wages | growing costs | sales | investments | end cash | work minutes")
+	print("ENTERPRISE: year | stage | harvests | wages | growing costs | sales | investments | bills | end cash | work minutes")
+	if "--pace" in OS.get_cmdline_user_args():
+		for workdays in range(1,6):
+			seed(24)
+			active(24,true,workdays)
+		print("WORK PACE: %d checks, %d failures"%[checks,errors])
+		quit(int(errors>0))
+		return
 	# Repeat the same farm price seed across changing careers.
 	seed(24)
 	active(24,false)
@@ -24,6 +31,8 @@ func _initialize()->void:
 		active(scenario)
 	seed(20270102)
 	edge_cases()
+	quality_and_compatibility()
+	lighting_test()
 	print("CROP ENTERPRISE: %d checks, %d failures in %dms"%[checks,errors,Time.get_ticks_msec()-begin])
 	quit(int(errors>0))
 
@@ -40,12 +49,12 @@ func reload_save(f:Farm)->Farm:
 	check(g.enterprise.snapshot()==f.enterprise.snapshot() and g.coins==f.coins,"enterprise roundtrip day %d"%f.day)
 	return g
 
-func active(scenario:int,specialist:=true)->void:
+func active(scenario:int,specialist:=true,workdays:=0)->void:
 	var f:=fresh()
 	var built_days:=[]
 	var attempted:=0
 	var no_crop:=0
-	for year in range(1,13):
+	for year in range(1,16 if workdays else 13):
 		var minutes:=0
 		var wages:=0
 		var receipts:=0
@@ -53,6 +62,7 @@ func active(scenario:int,specialist:=true)->void:
 		var capital:=0
 		var cuts:=f.enterprise.cycles
 		var opening:=f.coins
+		var paid:=f.bills.total_paid
 		for d in 112:
 			if f.day==1:
 				f.fields.fill(f)
@@ -62,7 +72,10 @@ func active(scenario:int,specialist:=true)->void:
 			if specialist and f.day==113:check(f.pathways.choose(f,"farm"),"year two profession")
 			# Two early jobs on five days a week. Two days a week in the
 			# next two years keep a seed reserve. After that, only crops.
-			if (year==1 and d%7<5) or (year in [2,3] and d%7<2):
+			var shifts:=(year==1 and d%7<5) or (year in [2,3] and d%7<2)
+			# Compare different weekly schedules until the first covered plot.
+			if workdays:shifts=d%7<workdays and f.enterprise.tier<=1
+			if shifts:
 				var before:=f.coins
 				f.coop.act(f,0)
 				f.coop.act(f,1)
@@ -76,24 +89,21 @@ func active(scenario:int,specialist:=true)->void:
 				receipts+=f.coins-before
 			if business.empty() or business.crop=="":
 				var plan:=business.info(f)
-				if plan.upgrade_reason=="" and f.coins>=plan.next_price+Business.SIZE[business.tier+1]*400:
+				if plan.upgrade_reason=="" and f.coins>=plan.next_price+Business.SIZE[business.tier+1]*(280 if business.tier==0 else 400):
 					var before:=f.coins
 					business.upgrade(f)
 					check(before-f.coins==plan.next_price,"exact construction price")
 					capital+=before-f.coins
 					built_days.append(f.day)
 					versions[business.tier]=f.snapshot()
-				if year==1 and f.coins>=Business.PRICE[1]:
+				if year==1 and business.empty() and f.coins>=Business.PRICE[1]:
 					attempted+=1
-					var before:=f.coins
-					business.upgrade(f)
-					check(business.empty() and f.coins==before,"money cannot override year gate")
+					check(plan.upgrade_reason=="" and f.coins<Business.PRICE[1]+Business.SIZE[1]*280,"saving extra for seeds is optional")
 			if not business.empty():
 				if business.crop=="":
 					var before:=f.coins
 					var id:="carrot"
-					if business.tier>=6:id=business.choices(f)[0]
-					elif "tomato" in business.choices(f):id="tomato"
+					if "tomato" in business.choices(f):id="tomato"
 					var r:=business.info(f,id)
 					if r.cost>f.coins:id="carrot"
 					business.act(f,id)
@@ -103,15 +113,26 @@ func active(scenario:int,specialist:=true)->void:
 			minutes+=int(f._active_offset())
 			check(f.day==(year-1)*112+d+1,"no automatic day crossed")
 			f.sleep_until_morning()
-		check(f.coins==opening+wages+receipts-outlay-capital,"cash conserved in year %d"%year)
-		if scenario==24 and specialist:print("YEAR ",year," | ",f.enterprise.tier," | ",f.enterprise.cycles-cuts," | ",wages," | ",outlay," | ",receipts," | ",capital," | ",f.coins," | ",minutes)
-		if year==1: check(attempted>0 and f.item_count("carrot")>0,"garden and land savings before acquisition")
+		paid=f.bills.total_paid-paid
+		check(f.coins==opening+wages+receipts-outlay-capital-paid,"cash conserved in year %d"%year)
+		if not workdays and scenario==24 and specialist:print("YEAR ",year," | ",f.enterprise.tier," | ",f.enterprise.cycles-cuts," | ",wages," | ",outlay," | ",receipts," | ",capital," | ",paid," | ",f.coins," | ",minutes)
+		if year==1 and not workdays: check(attempted>0 and f.item_count("carrot")>0,"garden and land savings before acquisition")
 		f=reload_save(f)
+	if workdays:
+		print("weekly shifts on ",workdays," days · built ",built_days," · year 15 cash ",f.coins," · arrears ",f.bills.arrears)
+		check(no_crop==0 and f.bills.arrears==0,"sufficient reserves after fifteen years")
+		if workdays>=2:
+			check(built_days.size()==6,"regular work can fund the last facility")
+			if built_days.size()==6:
+				var year_reached:int=1+(int(built_days[5])-1)/112
+				check(year_reached>=9 and year_reached<=15,"reasonable window from part-time to full-time")
+		else:check(f.coins>300,"one workday stays solvent in the long run")
+		return
 	print("specialist " if specialist else "generalist ","seed ",scenario," · builds ",built_days," · idle ",no_crop," · year 12 cash ",f.coins)
 	check(no_crop==0 and built_days.size()==6,"reserve leaves enough working capital")
 	for i in built_days.size():
-		var target:int=12 if i==5 and not specialist else Business.YEARS[i+1]
-		check((built_days[i]-1)/112+1==target,"year gate and funding for stage %d"%[i+1])
+		var target:int=12 if i==5 and not specialist else [2,3,5,6,8,10][i]
+		check((built_days[i]-1)/112+1==target,"sustained farming reaches stage %d near target"%[i+1])
 	check(f.enterprise.tier==6 and f.enterprise.cycles>Business.CUTS[6],"AI facility fully operational")
 
 func fixture(level:int)->Farm:
@@ -128,15 +149,15 @@ func edge_cases()->void:
 	e.act(f)
 	e.toggle(f)
 	e.upgrade(f)
-	check(f.snapshot()==before,"first year is preview only")
-	f.day=113
+	check(f.snapshot()==before,"starting wallet covers no business")
+	f.day=93
 	f.coins=Business.PRICE[1]-1
 	before=f.snapshot()
 	e.upgrade(f)
 	check(f.snapshot()==before,"insufficient capital")
 	f.coins+=1
 	e.upgrade(f)
-	check(e.tier==1 and f.coins==0,"purchase is distinct from cooperative lease")
+	check(e.tier==1 and f.coins==0 and f.day<113,"an early buyer can afford land")
 	before=f.snapshot()
 	e.act(f)
 	check(f.snapshot()==before,"no seed credit")
@@ -196,13 +217,8 @@ func edge_cases()->void:
 			check(r.care==(1 if i==4 else 2),"climate control progression")
 			check(r.max_yield==e._yield(f,"tomato",2),"consolidated multi-pick crop")
 		if i==6:
-			var picks:={}
-			for day in range(1009,1121):
-				f.day=day
-				var chosen:String=e.choices(f)[0]
-				picks[chosen]=true
-				check(e.info(f).advice.contains(f.CROPS[chosen].label),"live bulletin recommendation")
-			check(picks.size()>=2,"AI adapts to the market")
+			var original:=e.choices(f)
+			check(original[0]=="frostleaf" and "tomato" in original and not e.info(f).has("profit"),"no automatic profit advice")
 	f=fixture(5)
 	e=f.enterprise
 	e.toggle(f)
@@ -236,15 +252,13 @@ func edge_cases()->void:
 	f.enterprise.act(f,"carrot")
 	for d in f.enterprise.info(f).remaining:f.sleep_until_morning()
 	f.enterprise.act(f,"carrot",true)
-	f.day=1009
 	f.coins=Business.PRICE[6]
 	check(f.pathways.choose(f,"ranch"),"switching careers retains training")
 	f.enterprise.upgrade(f)
-	check(f.enterprise.tier==5 and f.enterprise.info(f).next_year==12,"no early purchase for another specialty")
+	check(f.enterprise.tier==5,"an inexperienced applicant cannot buy the final stage")
 	f.day=1233
 	f.enterprise.upgrade(f)
-	check(f.enterprise.tier==6 and f.coins==0,"year twelve opens AI to generalists")
-	f=reload_save(f)
+	check(f.enterprise.tier==5,"calendar alone cannot qualify anyone")
 	# Rain at planting provides one care point for an outdoor field. Harvest
 	# is still possible after crossing a season into a new rotation.
 	f=fixture(1)
@@ -274,7 +288,89 @@ func edge_cases()->void:
 		var plan:=f.enterprise.info(f,"tomato")
 		total_heat.append(plan.heating/plan.size)
 		var debit:=f.coins
+		var statements:=f.bills.total_paid
 		f.enterprise.act(f,"tomato")
 		for d in plan.days:f.sleep_until_morning()
-		check(f.coins==debit-plan.cost and f.enterprise.ready(f),"heating prepaid "+str(stage))
+		check(f.coins==debit-plan.cost-(f.bills.total_paid-statements) and f.enterprise.ready(f),"heating prepaid "+str(stage))
 	check(total_heat[0]>total_heat[1] and total_heat[1]>0,"automatic climate reduces heating per plant")
+
+func quality_and_compatibility()->void:
+	for stage in range(1,7):
+		var previous:=fixture(stage)
+		var legacy:=previous.snapshot()
+		legacy.enterprise.erase("touch")
+		legacy.enterprise.erase("growing_days")
+		legacy.erase("bills")
+		var upgraded:=fresh()
+		check(upgraded.restore(legacy),"0.5.3 migrations must keep stage %d"%stage)
+		check(upgraded.enterprise.tier==stage and upgraded.coins==previous.coins,"preserved owner")
+		reload_save(upgraded)
+	var f:=fixture(1)
+	# An old, idle household might have been granted credit for its past
+	# investment without any recent work in the newly completed facility.
+	var field:=Business.new()
+	var before:={"tier":4,"built":564,"cycles":29,"in_tier":0,"cut":352,"crop":"","start":0,"visits":0,"last":0,"auto":false}
+	check(field.restore(before,600,f) and Business.new().restore(field.snapshot(),600,f),"idle legacy field roundtrip")
+	f=fixture(2)
+	var e:=f.enterprise
+	var old:=f.snapshot()
+	e.act(f,"carrot",false,33)
+	check(f.snapshot()==old,"invalid score never debits")
+	e.act(f,"carrot",false,32)
+	check(e.touch==32 and e.crop=="carrot","sowing points persist")
+	for i in 2:
+		f.sleep_until_morning()
+		e.act(f,"carrot",false,18)
+		f=reload_save(f)
+		e=f.enterprise
+		check(e.touch==32+18*(i+1),"separate water sessions build quality")
+	for data in [{"touch":-1},{"touch":69},{"touch":12.5},{"growing_days":-3},{"growing_days":f.day}]:
+		var original:=f.snapshot()
+		var edited:=original.duplicate(true)
+		edited.enterprise.merge(data,true)
+		check(not f.restore(edited) and f.snapshot()==original,"reject corrupted care data")
+	while not e.ready(f):f.sleep_until_morning()
+	var packing:=reload_save(f)
+	var quote:=e.info(f)
+	var wallet:=f.coins
+	var days:=e.growing_days
+	var note:=e.act(f,"carrot",true,32)
+	check(note.contains("특품") and f.coins==wallet+roundi(quote.sale*1.25),"excellent hand shipping bonus")
+	check(e.touch==0 and e.growing_days==days+quote.days,"credit actual crop days once")
+	var bag:=packing.item_count("carrot")
+	note=packing.enterprise.act(packing,"carrot",false,32)
+	check(note.contains("특품") and packing.item_count("carrot")>bag+quote["yield"],"hand picking packs usable extras")
+	check(packing.coins==wallet,"no bonus money for bag route")
+	reload_save(packing)
+	var dry:=fixture(1)
+	var start:=dry.day
+	dry.enterprise.act(dry,"carrot")
+	var span:int=dry.enterprise.info(dry).days
+	for j in 20:dry.sleep_until_morning()
+	dry.enterprise.act(dry)
+	check(dry.day-start>span and dry.enterprise.growing_days==span,"unharvested excess time is not experience")
+	var raw:=dry.snapshot()
+	raw.enterprise.touch=1
+	check(not dry.restore(raw),"an empty plot cannot carry hand points")
+
+func lighting_test()->void:
+	var idle:=fixture(6)
+	var active_farm:=fixture(6)
+	var e=active_farm.enterprise
+	e.act(active_farm,"carrot")
+	check(e.crop=="carrot","lights start at planting")
+	var nights:int=e.info(active_farm).remaining
+	var fast:=reload_save(active_farm)
+	var start_bill:int=idle.bills.total_paid
+	var start_day:int=idle.day
+	for i in 28:
+		idle.sleep_until_morning()
+		active_farm.sleep_until_morning()
+		if i==0:active_farm=reload_save(active_farm)
+		var total:int=active_farm.bills.total_paid+active_farm.bills.quote(active_farm).total
+		var baseline:int=idle.bills.total_paid+idle.bills.quote(idle).total
+		check(total-baseline==mini(nights,i+1)*Business.LAMP_DAY,"only growing nights billed "+str(i))
+	check(idle.bills.total_paid>start_bill,"idle connection fee still applies")
+	fast.bills.skipped(fast,start_day,28)
+	check(active_farm.bills.snapshot()==fast.bills.snapshot(),"bulk billing respects ripe date")
+	reload_save(active_farm)

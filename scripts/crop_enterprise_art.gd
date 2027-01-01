@@ -29,7 +29,7 @@ func line(x:float,y:float,u:float,v:float,col,thick:=1.0)->void:
 func disk(x:float,y:float,a:float,col)->void:
 	c.draw_circle(Vector2(roundf(x),roundf(y)),a,Color(col) if col is String else col)
 
-func paint(canvas,farm,origin:Vector2,stage:int,id:String,progress:float,clock:float,work:float,automatic:bool)->void:
+func paint(canvas,farm,origin:Vector2,stage:int,id:String,progress:float,clock:float,work:float,automatic:bool,scene_scale:=1.0,in_row:=false)->void:
 	c=canvas
 	t=clock
 	tier=stage
@@ -37,7 +37,7 @@ func paint(canvas,farm,origin:Vector2,stage:int,id:String,progress:float,clock:f
 	crop=id
 	weather=farm.weather_name()
 	night=farm.minute_of_day>=1100 or farm.minute_of_day<370
-	c.draw_set_transform(origin)
+	c.draw_set_transform(origin,0,Vector2.ONE*scene_scale)
 	_sky()
 	_hamlet()
 	_land()
@@ -49,7 +49,7 @@ func paint(canvas,farm,origin:Vector2,stage:int,id:String,progress:float,clock:f
 	if tier==1:_tractor()
 	if tier>=4:_irrigation(automatic,work if activity=="water" else 0.0)
 	if tier==6:_drone(automatic)
-	_farmer(work)
+	if not in_row:_farmer(work)
 	_air()
 	c.draw_set_transform(Vector2.ZERO)
 	c=null
@@ -250,7 +250,7 @@ func _plant(x:int,y:int,g:float,phase:int)->void:
 		return
 	var tall:=crop in ["corn","pepper","tomato","cucumber"]
 	var h:=roundi(4+g*(20 if tall else 9))+phase%3
-	if crop in ["onion","carrot"]:
+	if crop in ["onion","carrot","moonroot"]:
 		for j in 5:
 			var top:=y-h-4+j%2*3
 			var end:=x+3*(j-2)+sway
@@ -261,6 +261,10 @@ func _plant(x:int,y:int,g:float,phase:int)->void:
 			if crop=="onion":
 				disk(x,y-3,4,"e9a14c")
 				r(x-2,y-7,4,6,"ffe196")
+			elif crop=="moonroot":
+				r(x-3,y-6,5,7,"e0b274")
+				line(x+1,y-5,x+6,y-2,"edc393",2)
+				line(x-1,y-4,x-7,y,"e0b274")
 			else:
 				r(x-3,y-5,6,5,"f77823")
 				r(x-2,y-5,4,2,"ffcd65")
@@ -297,6 +301,29 @@ func _plant(x:int,y:int,g:float,phase:int)->void:
 			disk(x,y-4,4,"ff9d2e")
 			r(x-1,y-9,2,9,"ffcd5d")
 			r(x-1,y-12,2,3,DARK)
+		"lettuce","springbell":
+			for j in 5:
+				var dx:=x+(j-2)*3
+				var up:=y-5-absi(j-2)*2
+				disk(dx,up,4,"265c41")
+				disk(dx,up-2,3,"87ca46" if crop=="lettuce" else "74893f")
+				line(dx,up-2,x,y-1,"c7da68")
+			if crop=="springbell":
+				for j in [-1,1]:disk(x+4*j,y-14,1.6,WHITE)
+		"buckwheat":
+			for j in 5:
+				var bx:=x+(j-2)*3
+				var by:=y-12-(j+phase)%3*3
+				line(x,y-2,bx,by,"a44135")
+				disk(bx,by,2,WHITE)
+				disk(bx-1,by+2,1.1,"ffc5bc")
+		"honeybean":
+			for j in [-1,1]:
+				for k in 3:disk(x+4*j+k,y-11+k*3,2.5,LIME)
+		"zucchini":
+			line(x-6,y-6,x+6,y-11,"295b28",8)
+			line(x-6,y-7,x+5,y-12,"a3c844",5)
+			disk(x-7,y-7,2,"ffcf3e")
 		"frostleaf":
 			disk(x,y-6,6,"93bf3d")
 			disk(x+1,y-7,4,"d2e673")

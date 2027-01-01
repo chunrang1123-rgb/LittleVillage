@@ -427,10 +427,10 @@ func _draw_field()->void:
 		else:_text(title,282,100,145,15,GREEN)
 		_text(line,425,99,150,12,BROWN,HORIZONTAL_ALIGNMENT_RIGHT)
 		_text("파종비 %s   ·   재배 7일   ·   작업 기력 %d"%[shop_view._won(r.cost),r.energy],282,124,295,12)
-		_text("돌봄 %d/2   ·   예상 수확 %d개   ·   누적 %d번"%[r.care,r["yield"],f.cycles],282,147,295,12)
+		_text("돌봄 %d/2"%r.care,282,147,295,12)
 		for i in 7:
 			_box(Rect2(283+i*42,159,38,8),CLOVER if i<7-r.remaining else LOCK,RIM,3)
-		_text(f.next_step(_farm),282,193,295,11,GREEN)
+		_text("직접 돌본 작물은 열매가 더 실해요.",282,193,295,11,GREEN)
 		var route:="가방에 담아 내 가게나 마트에서 판매"
 		if r.contract:
 			route="가방에 담기  /  한꺼번에 기준가의 %d%%로 납품"%r.contract
@@ -439,7 +439,7 @@ func _draw_field()->void:
 		_button(UPGRADE,"F   납품 "+shop_view._won(r.delivery) if r.can_ship else ("수확 후 납품" if r.contract else "농장 확장 후 납품"),BROWN,r.can_ship and r.reason=="")
 	var note:String=r.reason if r.reason!="" else "다른 날 두 번 돌보면 수확량이 늘어요. 기계화하면 돌봄도 자동화돼요."
 	if r.remaining==0 and r.reason=="":
-		note="오늘 마트 매입가 %d원 × %d개  ·  가게에서 직접 팔아도 좋아요."%[_farm.mart_prices()[r.id],r["yield"]]
+		note="오늘 마트 매입가 개당 %d원"%_farm.mart_prices()[r.id]
 	elif r.reason=="" and not f.planted():
 		note="종자 %d원 + 농기계 %d원  ·  임대료 할인 %d%%"%[r.seeds,r.rent,r.rate]
 		if f.phased(_farm):note+="  (농수로 · 전문 기술 · 마을 방침)"

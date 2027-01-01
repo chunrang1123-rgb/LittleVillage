@@ -352,7 +352,7 @@ func _line(title:String,value:String,y:int,tint:Color=INK,sz:=12)->void:
 
 func _draw_quote()->void:
 	_box(Rect2(375,100,230,202),IVORY,RIM,8)
-	var title:="예상 정산"
+	var title:="판매대"
 	if _quote.premium>0:title="우대 +"+_won(_quote.premium)
 	_line(title,"진열 %d / %d개" % [_count(),_quote.capacity],122,GREEN,13)
 	# Keep even a full 18-piece counter clear of the payment breakdown.
@@ -367,12 +367,10 @@ func _draw_quote()->void:
 			goods_icon(self,row.id,Rect2(387+(n%cols)*width,126+(n/cols)*height,width-2,height-1))
 			n+=1
 	if _staff.is_empty(): _text("직원을 채용하면 진열할 수 있어요.",388,148,208,11,RUST)
-	_line("시세 합계" if _farm.frontier else "기본가 합계",_won(_quote.base),172,MUTED)
-	_line("예상 매출",_won(_quote.gross),191)
-	_line("알바비",_won(-_quote.wages),210,RUST)
-	draw_line(Vector2(386,219),Vector2(594,219),RIM)
-	_line("실수령액",_won(_quote.net),237,GREEN,14)
-	_line("시세 대비" if _farm.frontier else "기본가 대비",("+" if _quote.net>_quote.base else "")+_won(_quote.net-_quote.base),256,RUST,11)
+	_line("판매 금액",_won(_quote.gross),190,INK,13)
+	_line("판매 수수료",_won(-_quote.wages),215,RUST)
+	draw_line(Vector2(386,226),Vector2(594,226),RIM)
+	_text("직원이 판매를 마치면 정산해요.",388,250,204,12,MUTED)
 	_button(SEND,"Enter   판매 시작  ·  %d분" % _quote.minutes,GREEN,_quote.ok)
 
 func _draw()->void:

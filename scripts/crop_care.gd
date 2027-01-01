@@ -63,7 +63,7 @@ func restore(data: Variant, day: int, states: Array[int]) -> bool:
 	var next: Array[Dictionary] = []
 	for i in range(plots.size()):
 		var p: Variant = data[i]
-		if not p is Dictionary or p.size() != 4 or not _whole(p.get("start"),0,day) or not _whole(p.get("last"),0,day) or not _whole(p.get("count"),0,MAX_CARE_DAYS) or not _whole(p.get("ripe"),0,day):
+		if not p is Dictionary or p.size() != (5 if p.has("hand") else 4) or not _whole(p.get("start"),0,day) or not _whole(p.get("last"),0,day) or not _whole(p.get("count"),0,MAX_CARE_DAYS) or not _whole(p.get("ripe"),0,day):
 			return false
 		var start := int(p.start)
 		var last := int(p.last)
@@ -82,6 +82,10 @@ func restore(data: Variant, day: int, states: Array[int]) -> bool:
 				return false
 			if (count > 0 and count > last - start + 1) or (ripe > 0 and (ripe < start or last > ripe)):
 				return false
-		next.append({"start":start,"last":last,"count":count,"ripe":ripe})
+		var row:={"start":start,"last":last,"count":count,"ripe":ripe}
+		if p.has("hand"):
+			if start==0 or not _whole(p.hand,1,32+18*mini(count,2)):return false
+			row.hand=int(p.hand)
+		next.append(row)
 	plots = next
 	return true

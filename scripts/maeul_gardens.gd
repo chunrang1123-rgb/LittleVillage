@@ -28,7 +28,7 @@ const COURTS:=[
 	[2045,-920,78,0,4],[2375,-924,74,0,3],[268,1011,69,6,6],[662,993,75,3,5],
 	[1546,929,62,7,3],[2085,778,68,8,1],[2425,665,68,8,1],
 	[2769,1514,81,1,4],[3210,1484,77,9,0],
-	[617,-147,73,6,2],[986,-58,60,8,4],[1298,-24,59,9,6],
+	[440,102,52,4,2],[681,101,55,4,1],[617,-147,73,6,2],[986,-58,60,8,4],[1298,-24,59,9,6],
 	[1652,-68,75,3,0],[1920,-121,78,1,4],[778,554,63,6,-1],
 	[2409,-57,71,3,6],[2750,-54,73,9,1],[3118,-208,67,8,4],[3425,-243,75,1,0],
 	[3340,640,83,6,5],[3644,681,74,3,4],[4544,6,65,2,3],[4806,-140,85,3,6],
@@ -65,14 +65,14 @@ static func ground(c,view:Rect2)->void:
 	for item in COURTS:
 		var p:=Vector2(item[0],item[1])
 		if not near.has_point(p):continue
-		if c.streets.margin(p)<27:continue
+		if c.streets.margin(p)<27 or c.District.Roadside.cultivated(c.id,p):continue
 		G.tree(c,p,item[2],item[3],season)
 		if item[4]>=0:G.flowers(c,p+Vector2(14,8),item[4],season)
 	if near.position.y<=120 and near.end.y>=97:
 		for x in GINKGO:
 			if x<near.position.x or x>near.end.x:continue
 			var p:=Vector2(x,108+x%9)
-			if c.streets.margin(p)<27:continue
+			if c.streets.margin(p)<27 or c.District.Roadside.cultivated(c.id,p):continue
 			G.tree(c,p,66+x%14,0,season)
 			if x%3==0:G.flowers(c,p+Vector2(-17,4),4 if x%2 else 2,season)
 	if absf(near.get_center().x-c.District.RIVER_X)<near.size.x*.5+133:

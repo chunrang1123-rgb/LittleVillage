@@ -55,6 +55,7 @@ func run() -> void:
 	await process_frame
 	preview()
 	tap(KEY_ENTER)
+	tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	check(w.guardians_view.visible and not w.title_screen.visible,"restored focus permits a new game")
 	tap(KEY_ENTER)
 	if w.guardians_view.choosing_friend:tap(KEY_ENTER)

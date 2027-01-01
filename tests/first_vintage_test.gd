@@ -126,7 +126,7 @@ func play()->void:
 	var stam:int=f.vitals.stamina
 	o.fill(f,0,2,10)
 	check(f.item_count("honeybean")==beans-20 and f.vitals.stamina==stam-50,"ten meju filled")
-	check(f.coins==Game.START_COINS+total_sales-total_seeds-o.price(6)-10*f.heirloom.COST[2],"all money accounted for")
+	check(f.coins+f.bills.total_paid==Game.START_COINS+total_sales-total_seeds-o.price(6)-10*f.heirloom.COST[2],"all money accounted for")
 	for j in 14:sleep()
 	o.work(f,0,0,10)
 	check(o.matched(f,0).is_empty() and o.label(0)=="장물","brine day")

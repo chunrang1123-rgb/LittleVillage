@@ -11,35 +11,37 @@ const PADDY:=-1
 const TUNNEL:=-2
 const EMPTY:=-3
 const OWNER:=1
-# x, y, frontage, depth, slope, offset of the near edge, crop index, worker.
-# Small gaps between parcels are paths for pedestrians, carts and irrigation.
+# Rectangular surveyed lots. The terrace data format is retained, with
+# rise and lean set to zero on the valley floor.
 const VILLAGE:=[
-	[44,-158,80,94,-8,5,0,0],[43,-39,82,82,3,-4,11,1],[44,63,88,55,-6,3,7,0],
-	[177,-199,117,90,-13,7,PADDY,2],[181,-84,88,73,1,4,1,0],
-	[794,-119,172,85,11,-3,PADDY,2],
-	[992,-178,103,56,-6,1,7,0],[1015,13,55,88,0,-9,9,0],
-	[1238,29,144,76,-8,6,1,1],[1285,-111,192,100,-7,-31,PADDY,2],
-	[1347,-239,246,80,16,8,0,0],[1519,-90,107,70,-15,3,2,0],
-	[1650,3,68,85,7,0,7,0],[1850,-125,117,107,-13,-6,PADDY,2],
-	[52,257,259,90,-10,-11,PADDY,2],[346,247,221,60,8,-11,PADDY,0],
-	[651,254,222,104,-4,-10,11,1],[40,369,115,67,-2,4,0,0],
-	[218,367,193,92,-18,-5,7,1],[443,332,101,109,12,6,2,0],
-	[593,379,155,67,-9,7,TUNNEL,0],[41,486,219,108,-10,8,2,0],
-	[314,571,170,78,-18,-18,PADDY,0],[779,551,108,86,4,-14,12,0],
-	[1101,263,169,81,-15,5,0,1],[1300,268,172,54,12,-3,7,0],
-	[1606,247,156,71,-6,-6,PADDY,2],[1820,248,168,89,3,9,2,1],
-	[199,-366,107,91,-9,-13,2,0],[44,-383,80,118,5,7,12,0],
-	[324,-604,164,95,-20,-5,PADDY,2],[452,-315,120,99,-18,11,11,1],
-	[529,-452,87,87,-7,-25,1,0],
+	[45,-179,86,86,0,0,0,0],[45,-54,86,80,0,0,11,1],[45,57,86,55,0,0,7,0],
+	[180,-179,86,86,0,0,PADDY,2],[180,-54,86,57,0,0,1,0],
+	[799,-158,105,110,0,0,PADDY,2],[993,-178,87,53,0,0,7,0],
+	[1037,34,48,70,0,0,9,0],[1266,41,106,65,0,0,1,1],
+	[1266,-96,92,69,0,0,PADDY,2],[1266,-286,144,81,0,0,0,0],
+	[1652,-84,58,49,0,0,2,0],[1652,38,58,68,0,0,7,0],
+	[1876,-47,83,89,0,0,PADDY,2],
+	# The two rice strips share an irrigation run. Vegetable beds occupy
+	# the drier side with handcart access to both ends of each tunnel.
+	[49,256,255,79,0,0,PADDY,2],[372,256,206,79,0,0,PADDY,0],
+	[647,256,223,79,0,0,11,1],[49,403,119,69,0,0,0,0],
+	[249,403,55,69,0,0,7,1],[372,403,206,69,0,0,2,0],
+	[647,403,223,69,0,0,TUNNEL,0],[49,533,215,101,0,0,2,0],
+	[364,564,116,70,0,0,PADDY,0],[789,578,81,64,0,0,12,0],
+	[1101,267,183,63,0,0,0,1],[1416,282,125,48,0,0,12,0],
+	[1764,267,112,63,0,0,PADDY,2],[1909,267,137,63,0,0,2,1],
+	[180,-377,86,130,0,0,2,0],[45,-377,86,130,0,0,12,0],
+	[317,-610,166,97,0,0,PADDY,2],[470,-321,93,92,0,0,11,1],
+	[557,-450,68,91,0,0,1,0],
 ]
 const WEST:=[
-	[-722,112,64,29,-8,0,12,0],[-596,114,101,38,-5,9,0,0],
-	[-358,125,78,32,-1,2,11,0],[-45,115,72,32,-5,8,9,0],
-	[377,16,128,22,-3,9,0,0],
-	[-392,217,147,53,3,-11,PADDY,2],[-617,230,115,39,-9,-3,1,0],
-	[-159,210,118,34,-7,5,7,0],[63,363,106,22,1,-8,0,0],
-	[230,310,49,43,-9,-6,12,0],[355,503,99,57,4,6,PADDY,0],
-	[-699,478,94,63,4,4,7,0],[18,413,79,59,-6,8,2,0],
+	[-737,118,78,29,0,0,12,0],[-602,118,87,29,0,0,0,0],
+	[-333,118,53,29,0,0,11,0],[-46,118,61,29,0,0,9,0],
+	[61,-58,60,30,0,0,12,0],
+	[-379,218,146,45,0,0,PADDY,2],[-602,218,89,45,0,0,1,0],
+	[-47,218,62,45,0,0,7,0],[65,328,99,28,0,0,0,0],
+	[239,328,56,28,0,0,12,0],[359,519,77,47,0,0,PADDY,0],
+	[-722,487,112,71,0,0,7,0],[5,414,61,54,0,0,2,0],
 ]
 const PLAIN:=[PADDY,7,1]
 
@@ -47,13 +49,13 @@ static func draw(c,view:Rect2)->void:
 	var village:bool=c.id=="village"
 	if village and (view.position.x>2100 or view.position.y>720 or view.end.y< -710):return
 	var season:int=c._farm._season_index()
+	_ditches(c,view,village,season==3)
 	for plot:Array in (VILLAGE if village else WEST):
 		if not view.intersects(bounds(plot)):continue
 		_parcel(c,plot,season)
 
 static func bounds(plot:Array)->Rect2:
-	return Rect2(plot[0]+mini(plot[5],0)-12,plot[1]+mini(plot[4],0)-60,
-		plot[2]+absi(plot[5])+24,plot[3]+absi(plot[4])+82)
+	return Rect2(plot[0]-12,plot[1]-60,plot[2]+24,plot[3]+82)
 
 # Rendering stays inside the already solid rows and leaves the crossroad free.
 static func field(c,b:Rect2,index:int)->void:
@@ -63,8 +65,7 @@ static func field(c,b:Rect2,index:int)->void:
 		_enterprise(c,b,s)
 		return
 	var crop:int=PLAIN[index] if c.id=="plain" else [PADDY,EMPTY,1,7][index]
-	var lean:int=[6,-5,-6,5][index]
-	var plot:=[roundi(b.position.x+9),roundi(b.position.y+6),roundi(b.size.x-18),roundi(b.size.y-14),-2 if index%2 else 2,lean,crop,1 if index!=3 else 0]
+	var plot:=[roundi(b.position.x+9),roundi(b.position.y+6),roundi(b.size.x-18),roundi(b.size.y-14),0,0,crop,1 if index!=3 else 0]
 	_parcel(c,plot,s)
 	if c.id=="plain" and index==2:
 		var s2:=b.position+Vector2(b.size.x*0.82,b.size.y*0.58)
@@ -91,8 +92,35 @@ static func _parcel(c,plot:Array,s:int)->void:
 		if s==2:Ink.sprite(c,"bapsang",3,Rect2(spot(plot,.73,.87)-Vector2(13,18),Vector2(26,20)))
 
 static func spot(plot:Array,u:float,v:float)->Vector2:
-	var wave:=sin(PI*u)*(sin(TAU*u+plot[0])*4.0+sin(3*PI*u+plot[1])*2.0)
-	return Vector2(plot[0]+plot[2]*u+plot[5]*v,plot[1]+plot[3]*v+plot[4]*u+wave).round()
+	return Vector2(plot[0]+plot[2]*u,plot[1]+plot[3]*v).round()
+
+# Shallow channels run alongside the farm lane. Bridge slabs at the
+# intersections let pedestrians, carts and farm machinery cross the water.
+static func _ditches(c,view:Rect2,village:bool,snow:bool)->void:
+	var canals:=[[34,351,878,[94,338,509,612,789]]] if village else [
+		[61,150,564,[153,320,460]],[-624,275,-214,[-565,-413,-323]]]
+	for line in canals:
+		var x:int=line[0]
+		var y:int=line[1]
+		var span:int=line[2]-x
+		if not view.intersects(Rect2(x,y-4,span,18)):continue
+		c._r(Rect2(x,y,span,12),"#656451")
+		c._r(Rect2(x+1,y+1,span-2,10),"#bdb692")
+		c._r(Rect2(x+2,y+2,span-4,8),"#819192" if snow else "#35595b")
+		c._r(Rect2(x+2,y+4,span-4,5),"#d7eae7" if snow else "#649796")
+		for j in int(span/24)-1:
+			var offset:=posmod(j*7,11) if snow else int(fposmod(j*13+c._clock*12,15))
+			c._r(Rect2(x+4+24*j+offset,y+5+j%3,4+j%6,1),"#b3ded5")
+		for n in line[3]:
+			c._r(Rect2(n-15,y-3,30,18),"#574c38")
+			c._r(Rect2(n-14,y-3,28,16),"#e1e9de" if snow else "#d2bd96")
+			for u in [-13,0,13]:c._r(Rect2(n+u,y-3,1,16),"#93846d")
+			for edge in [-16,14]:
+				c._r(Rect2(n+edge,y-6,3,20),"#534330")
+				c._r(Rect2(n+edge,y-6,2,19),"#ad895a")
+				for end in [-6,10]:
+					c._r(Rect2(n+edge-1,y+end,5,4),"#715438")
+					c._r(Rect2(n+edge-1,y+end,5,2),"#f5d892")
 
 static func phase(s:int,day:int)->int:
 	if s==0:return Terrace.CLAY if day<9 else Terrace.DEEP if day<17 else Terrace.PLANT
@@ -102,7 +130,16 @@ static func phase(s:int,day:int)->int:
 
 static func _rice(c,p:Array,s:int)->void:
 	var kind:=phase(s,c._farm.season_day())
-	Terrace.terrace(c,p,kind,s)
+	# Flat plots have square corners and a low compacted bank, unlike
+	# the stone-faced hillside terraces further south.
+	var basin:=Rect2(p[0],p[1],p[2],p[3])
+	c.draw_rect(basin.grow(8),Color("8e969c") if s==3 else Color("685432"))
+	c.draw_rect(basin.grow(6),Color("f5faf5") if s==3 else Color("b5b162"))
+	c.draw_rect(basin.grow(2),Color("8b9d9f") if s==3 else Color("715c3b"))
+	c.draw_texture_rect_region(Terrace.texture(c,kind),basin,Rect2(Vector2.ZERO,basin.size))
+	c.draw_rect(Rect2(p[0]-5,p[1]-6,p[2]+10,2),Color("f8f5d8") if s==3 else Color("e3d395"))
+	for j in range(0,p[2]-4,13):
+		c._r(Rect2(p[0]+j,p[1]+p[3]+5,4+j%6,2),"#687c45" if s!=3 else "#c4d9d8")
 	var wet:=kind in [Terrace.DEEP,Terrace.PLANT]
 	if wet:
 		var t:float=c._clock
@@ -127,7 +164,7 @@ static func _rice(c,p:Array,s:int)->void:
 		for i in 3:Terrace.bale(c,spot(p,.25+i*.22,.64),s)
 	if p[7]:Hands.farm(c,spot(p,.69 if c.id=="westfield" else .38,.69),wet,s,1)
 	# A sluice in the low bank links the flooded terraces to their ditches.
-	if p[2]>170:
+	if p[2]>170 and p[1]==256:
 		var gate:=spot(p,.80,1)
 		c._r(Rect2(gate.x-8,gate.y,17,11),"#40332b")
 		for x in [-9,6]:
@@ -144,21 +181,13 @@ static func _rows(c,p:Array,crop:int,s:int)->void:
 	var pitch:=15 if crop in [0,9,10,11] else 18
 	var nr:=maxi(1,roundi(float(p[3])/pitch))
 	var nc:=maxi(2,floori(float(p[2])/17))
-	var outline:=PackedVector2Array()
-	var n:=maxi(4,roundi(float(p[2])/24))
-	for j in n+1:outline.append(spot(p,float(j)/n,0))
-	for j in range(n,-1,-1):outline.append(spot(p,float(j)/n,1))
-	var uv:=PackedVector2Array()
-	for at in outline:uv.append((at-Vector2(p[0]-24,p[1]-24))/Vector2(640,288))
-	var brim:=outline.duplicate()
-	brim.append(brim[0])
-	c.draw_polyline(brim,Color("7c898d") if snow else Color("614329"),12)
-	c.draw_polyline(brim,Color("eaf1ed") if snow else Color("b59b4f"),9)
-	c.draw_polygon(outline,PackedColorArray([Color.WHITE]),uv,Terrace.texture(c,Terrace.ICE if snow else Terrace.CLAY))
+	var bed:=Rect2(p[0],p[1],p[2],p[3])
+	c.draw_rect(bed.grow(6),Color("7c898d") if snow else Color("614329"))
+	c.draw_rect(bed.grow(4),Color("eaf1ed") if snow else Color("b59b4f"))
+	c.draw_texture_rect_region(Terrace.texture(c,Terrace.ICE if snow else Terrace.CLAY),bed,Rect2(Vector2(24,24),bed.size))
 	for j in nr:
 		var v:=(0.52+j)/nr
-		var row:=PackedVector2Array()
-		for k in n+1:row.append(spot(p,.03+.94*float(k)/n,v))
+		var row:=PackedVector2Array([spot(p,.03,v),spot(p,.97,v)])
 		var mulch:=crop in [9,10,11]
 		c.draw_polyline(row,Color("828b91a0") if snow else Color("623324bc"),12)
 		c.draw_polyline(row,Color("d8e4ec") if snow else Color("403d40") if mulch else Color("a76540"),9)
@@ -189,10 +218,10 @@ static func _enterprise(c,b:Rect2,s:int)->void:
 	var crop:=crop_frame(c._farm)
 	if tier==0:
 		# Unclaimed ground, still worked by neighbours.
-		var strip:=[389,77,155,55,2,7,0,1]
+		var strip:=[391,77,162,56,0,0,0,1]
 		_parcel(c,strip,s)
 	elif tier==1:
-		_rows(c,[388,78,165,54,-3,1,0,0],crop,s)
+		_rows(c,[391,77,162,56,0,0,0,0],crop,s)
 		Cover.hose(c,b.position+Vector2(12,51),false)
 	elif tier==2:
 		Cover.vinyl(c,b.grow(-4),crop,s)
@@ -205,7 +234,6 @@ static func _enterprise(c,b:Rect2,s:int)->void:
 static func cultivated(id:String,p:Vector2)->bool:
 	if id=="village" and (p.x>2100 or p.y>720 or p.y< -710):return false
 	for plot:Array in (VILLAGE if id=="village" else WEST):
-		var footprint:=Rect2(plot[0]+mini(plot[5],0),plot[1]+mini(plot[4],0),
-			plot[2]+absi(plot[5]),plot[3]+absi(plot[4]))
+		var footprint:=Rect2(plot[0],plot[1],plot[2],plot[3])
 		if footprint.grow(24).has_point(p):return true
 	return false

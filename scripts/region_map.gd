@@ -87,13 +87,13 @@ func sight()->Rect2:
 	if bounds==District.OLD: return PLAY
 	var span:=PLAY.size/lens
 	var top:Vector2=(avatar-span*Vector2(0.5,0.61)).round().clamp(bounds.position,bounds.end-span)
-	if id=="village":
+	if _extended:
 		# PLAY remains the safe rectangle for labels and hit conversion.
 		top=top.clamp(bounds.position+PLAY.position/lens,bounds.end-(Vector2(640,360)-PLAY.position)/lens)
 	return Rect2(top,span)
 
 func scenery_bounds()->Rect2:
-	if id!="village":return view
+	if not _extended:return view
 	return Rect2(view.position-PLAY.position/_zoom,Vector2(640,360)/_zoom)
 
 func magnify(step:int)->void:
@@ -129,10 +129,10 @@ var _npc_obstacles:Array=[]
 const MARKET_STALL := Rect2(1626,327,86,64)
 const TOWN_PROPS := [
 	[4,178,-453,60,55],[5,1928,-471,86,62],[6,1149,470,85,74],[7,897,424,71,71],
-	[8,625,-7,37,26],[9,1003,21,32,26],[11,211,420,50,30],[11,2068,504,52,29]
+	[8,625,-40,37,26],[9,1003,21,32,26],[11,211,435,50,30],[11,2068,504,52,29]
 ]
 const VILLAGE_PROPS := [
-	Rect2(154,-487,49,34),Rect2(1893,-510,70,39),Rect2(187,399,48,20),
+	Rect2(154,-487,49,34),Rect2(1893,-510,70,39),Rect2(187,414,48,20),
 	Rect2(1631,353,76,30),Rect2(895,409,12,11),Rect2(2044,483,47,18)
 ]
 
@@ -1501,7 +1501,7 @@ func purchase(type: String) -> bool:
 
 func hint() -> String:
 	if id=="westfield" and _near(FIELD_SIGN):
-		return "E  산자락 농장 살피기    ·    토지와 시설    ·    재배와 출하    ·    F10"
+		return "E  산자락 농장 살피기"
 	if id=="creek" and resort.hint(self)!="":return resort.hint(self)
 	if id=="village" and not pause_seat.sitting:
 		var storefront:=Shopping.near(avatar)
@@ -1620,7 +1620,7 @@ func _outdoor_hint() -> String:
 	if _upland: return "동쪽 길 · E 채집  ·  K 무기 교체  ·  휠 시야  ·  Esc 귀가"
 	if id=="village" and _farm.day>=113:return "M 지도 · F4 청년회 · F2 인연 · E 대화 / 장보기 · Q 배우기 · Esc 귀가"
 	if id=="village": return "M 지도   ·   F2 인연 수첩   ·   E 대화 / 장보기   ·   Q 배우기   ·   O 생활 기술   ·   Esc 귀가"
-	if id=="westfield": return "F10 내 농장   ·   M 일터 지도   ·   E 일손 돕기 / 인수   ·   O 생활 기술   ·   Esc 귀가"
+	if id=="westfield": return "M 지도   ·   F10 산자락 농장   ·   Esc 귀가"
 	return "WASD 이동 · Shift 질주 · Z 전환 · H 승마 · Esc 농장 귀환"
 
 func _r(bounds: Rect2, color: String) -> void:
@@ -2285,7 +2285,7 @@ func _draw() -> void:
 		_tag(hiker.pos-Vector2(0,43),label,56,true)
 	wild.draw_feedback(self)
 	draw_set_transform(Vector2.ZERO)
-	if darkness>0.0: draw_rect(Rect2(0,0,640,360) if id=="village" else PLAY,Color(0.10,0.15,0.32,darkness*0.43))
+	if darkness>0.0: draw_rect(Rect2(0,0,640,360) if _extended else PLAY,Color(0.10,0.15,0.32,darkness*0.43))
 	scene_transform()
 	Atmosphere.sky(self,id,minute,season,weather,_clock,market_day(),darkness,origin)
 	scene_transform(-origin)
@@ -2296,20 +2296,18 @@ func _draw() -> void:
 	_town_labels()
 	if _extended or _upland:
 		draw_set_transform(Vector2.ZERO)
-		if id!="village":
+		if not _extended:
 			for margin in [Rect2(0,0,640,53),Rect2(0,299,640,61),Rect2(0,53,24,246),Rect2(616,53,24,246)]: _r(margin,"#243831")
 
-	if id=="village":
-		var title:="샘물마당" if avatar.distance_to(Square.CENTER)<149 else "솔내 웃마을" if avatar.y < -1404 else "솔내마을"
+	if _extended:
+		var title:="서쪽 경작지" if id=="westfield" else "샘물마당" if avatar.distance_to(Square.CENTER)<149 else "솔내 웃마을" if avatar.y < -1404 else "솔내마을"
 		var day_label:String=["봄","여름","가을","겨울"][_farm._season_index()]+" %d일  ·  "%_farm.season_day()
 		Vista.banner(self,title,day_label+{"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather])
 	else:
 		# Shared palette with quieter chrome. Show only actionable information.
 		_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
 		_t(TITLES[id],Vector2(22,28),128,17)
-		if _extended:
-			_t("F10 내 농장  ·  M 지도",Vector2(111,27),102,9,GOLD)
-		elif id in ["backmountain","range"] and not wild.active:
+		if id in ["backmountain","range"] and not wild.active:
 			_t("B 수첩   J 설화   F10 삼밭",Vector2(125,28),111,10,GOLD)
 		elif id in diving.AREAS:
 			if id=="creek" and season=="Summer": _t("N 피서",Vector2(107,28),37,10,GOLD)
@@ -2335,11 +2333,11 @@ func _draw() -> void:
 	var interaction := hint()
 	if _winter_stop() and not wild.active and _shop.is_empty():
 		interaction="E  솔내공원 빙상장   ·   얼음썰매 / 팽이치기 / 피겨스케이팅" if id=="village" else "E  산마루 스키장   ·   스키 / 스노보드 / 눈썰매"
-	if id!="village" and interaction.begins_with("E"):
+	if not _extended and interaction.begins_with("E"):
 		_box(Rect2(21,312,18,15),"#ad9361","#d3bf8a")
 		_t("E",Vector2(21,323),18,10,Color("#273b31"),HORIZONTAL_ALIGNMENT_CENTER)
 		_t(interaction.substr(1).strip_edges(),Vector2(46,323),572,11,GOLD)
-	elif id!="village":
+	elif not _extended:
 		_t(interaction,Vector2(22,323),596,10,Color("#d0dec5"))
 	var note:String=wild.note() if wild.active else _village_note()
 	if not wild.active and _speech_left<=0 and (note=="" or note.ends_with("에 도착했습니다.")):
@@ -2355,7 +2353,7 @@ func _draw() -> void:
 			if avatar.x>=District.RIVER_X: note="개울다리 동쪽   ·   돌담찌개와 산골반점 사이로 난 길은 바닷가로 이어져요."
 			elif avatar.x>2331: note="먹자골목   ·   가게 입구에서 E로 메뉴를 보고, T로 이웃에게 말을 걸어 보세요."
 			else: note="M 지도  ·  J 들녘 산책  ·  공공시설 앞 F로 일손 돕기"
-		else: note="관심 있는 곳에서 여덟 번 일해 보세요. 첫 인수는 2년 차 봄부터 가능해요."
+		else:note=""
 	if id=="village" and _speech_left<=0 and guide.goal=="" and _shop.is_empty():
 		if _farm.civic.sick or _farm.vitals.health<_farm.vitals.max_health:
 			note="몸살 기운이 있어요." if _farm.civic.sick else "체력 %d/%d"%[_farm.vitals.health,_farm.vitals.max_health]
@@ -2400,7 +2398,7 @@ func _draw() -> void:
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")
 		_t("옛이야기를 들었어요   ·   F7 구전 수첩",Vector2(48,78),534,12,GOLD)
 		_t(clue_line,Vector2(48,99),540,13,CREAM)
-	if id=="village":Vista.prompts(self,interaction,note)
+	if _extended:Vista.prompts(self,interaction,note)
 	else:_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()

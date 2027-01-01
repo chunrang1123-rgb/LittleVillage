@@ -147,6 +147,9 @@ var pc_options=preload("res://scripts/pc_options.gd").new()
 var garden_view=preload("res://scripts/garden_view.gd").new()
 var improvement_view: Control
 var household_view: Control
+var bills_view: Control
+var garden_task:Control
+var garden_work:Dictionary={}
 var price_board: Control
 var guide_panel: Control
 var book: Control
@@ -360,7 +363,7 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return garden_task.visible or bills_view.visible or site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
@@ -378,6 +381,12 @@ func _input(event: InputEvent) -> void:
 		improvement_view.handle(event)
 		get_viewport().set_input_as_handled()
 		queue_redraw()
+		return
+	if garden_task.visible:return
+	if bills_view.visible:
+		bills_view.handle(event)
+		get_viewport().set_input_as_handled()
+		if not bills_view.visible:_update_hud()
 		return
 	if household_view.visible:
 		household_view.handle(event)
@@ -399,11 +408,12 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 			if hotkey==KEY_F12 and (OS.has_environment("SteamAppId") or OS.has_environment("SteamGameId")):return
-			if hotkey in [KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD] and state.frontier and not _modal_open():
+			if hotkey in [KEY_HOME,KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD] and state.frontier and not _modal_open():
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
 				walking=false
-				if hotkey==KEY_F4:household_view.open_board()
+				if hotkey==KEY_HOME:bills_view.open_board()
+				elif hotkey==KEY_F4:household_view.open_board()
 				elif hotkey in [KEY_F12,KEY_BRACKETRIGHT]:improvement_view.open_board()
 				elif hotkey==KEY_PERIOD:garden_view.open_board()
 				else:price_board.open_board()
@@ -591,6 +601,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if garden_task.visible or bills_view.visible:return
 	if site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible:return
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -704,6 +715,15 @@ func _save_morning() -> void:
 	if state.letter.details(state).is_empty():
 		_notify(("새벽 2시 취침 · " if message.begins_with("새벽 2시") else "") + HomesteadYear.morning(state))
 		message_time = 7.0
+	if state.frontier:
+		if state.season_day()==26:
+			_notify("모레 밤은 생활비 납부일이에요.  Home 살림 장부")
+			message_time=7.0
+		elif state.season_day()==1 and not state.bills.receipts.is_empty():
+			var row:Dictionary=state.bills.receipts.front()
+			if row.month*28+1==state.day:
+				_notify("지난달 "+str(row.paid)+"원 납부"+(" · "+str(row.left)+"원 이월" if row.left else "")+"   Home 살림 장부")
+				message_time=8.0
 	if not state.letter.details(state).is_empty():
 		_open_call()
 	if state.hills.letter(state.day)!="":
@@ -716,7 +736,7 @@ func _save_morning() -> void:
 			_notify("마을 청년회에서 새 식구를 받아요!  ·  마을 F4  ·  오전 9시~오후 6시")
 		message_time=10.0
 	elif state.frontier and state.day in [225,449,1009]:
-		_notify({225:"세 번째 봄 · 서쪽 벌판에서 미경의 가게와 이장님의 땅을 인수할 수 있어요.",449:"다섯 번째 봄 · 큰밭과 가게의 2단계 확장이 열렸어요.",1009:"열 번째 봄 · 직판장과 시설 농장으로 마지막 확장을 할 수 있어요."}[state.day])
+		_notify({225:"서쪽 벌판에서 미경의 가게와 이장님의 땅을 인수할 수 있어요.",449:"큰밭과 가게에 확장 허가가 났어요.",1009:"서쪽 일터에서 직판장과 시설 농장 증축을 상담해요."}[state.day])
 		message_time=10.0
 	elif state.frontier and state.day%7==2 and (state.day<=23 or state.neighborhood.ready(state)):
 		_notify("오늘은 온 마을의 잔칫날을 열어 볼까요?  ·  F1 → G" if state.neighborhood.ready(state) else "이웃을 도우면 마을의 신뢰가 쌓여요.  ·  F1 → G 품앗이 장부")
@@ -1245,6 +1265,51 @@ func _ready_member(entrance:int)->Vector2i:
 			if not ready.is_empty():return Vector2i(species,ready[0])
 	return Vector2i(-1,-1)
 
+func _garden_abort()->void:
+	garden_work={}
+	_notify("일손을 멈췄어요. 씨앗과 물은 그대로예요.")
+
+func _garden_stamp(target:int)->Dictionary:
+	var p:=GameState.plot_index(target)
+	return {"target":target,"tool":state.contextual_tool(target),"day":state.day,
+		"crop":state.selected_crop if state.crop_ids[p]=="" else state.crop_ids[p],
+		"stage":state.crop_states[p],"round":state.harvest_round(p)}
+
+func _garden_start(target:int)->bool:
+	var p:=GameState.plot_index(target)
+	if not state.frontier or p<0 or state.contextual_tool(target) not in ["seed","water","sickle"]:return false
+	var pending:=_garden_stamp(target)
+	var tool:String=pending.tool
+	if not state.vitals.can_spend(state.work_cost(target)):
+		_notify("기력이 부족해요. 잠깐 쉴까요?")
+	elif tool=="sickle" and state.vitals.mana<GameState.SKILL_MANA_COST:
+		_notify("손수 수확하려면 마나 5가 필요해요. E로 바로 거둘 수 있어요.")
+	elif tool=="seed" and (not state.can_plant(pending.crop) or not state.item_count(GameState.CROPS[pending.crop].seed)):
+		_notify("제철에 맞는 씨앗을 골라 주세요.")
+	elif tool=="water" and state.fields.water==0:
+		_notify("우물이나 연못에서 물을 떠 오세요.")
+	else:
+		garden_work=pending
+		walking=false
+		move_velocity=Vector2.ZERO
+		garden_task.start(state,pending.crop,{"seed":"sow","water":"water","sickle":"harvest"}[tool],music_enabled and not unfocused)
+	return true
+
+func _garden_finish(points:int)->void:
+	if garden_work.is_empty():return
+	var pending:=garden_work
+	garden_work={}
+	var target:int=pending.target
+	if _target()!=target or _garden_stamp(target)!=pending:
+		_notify("밭 상태가 달라졌어요. 다시 살펴보세요.")
+		return
+	var before:Dictionary=state.snapshot()
+	var result:String=state.hands_on(target,pending.tool,points)
+	_notify(_work_message(result,before,target,pending.tool))
+	if before!=state.snapshot():_play_work_effect(target,pending.tool,before)
+	_update_hud()
+	queue_redraw()
+
 func _start_challenge() -> void:
 	if _modal_open() or fishing_pending:
 		return
@@ -1252,6 +1317,7 @@ func _start_challenge() -> void:
 		_open_angling("산골 연못")
 		return
 	if challenge.visible or challenge_target >= 0:return
+	if _garden_start(_target()):return
 	var target := _target()
 	var pick:=_ready_member(target)
 	if pick.x<0 and not state.harvest_ready(target):return
@@ -1389,7 +1455,7 @@ func _adopted()->void:
 func _first_orientation() -> void:
 	pin = Vector2.ZERO
 	pin_name = ""
-	_notify("%s와 첫 아침이에요. F1 수첩에서 해 보고 싶은 일을 골라 보세요." % state.companion.display_name())
+	_notify("%s와 첫 아침이에요.  F1 수첩   ·   Home 살림 장부" % state.companion.display_name())
 	message_time = 7.0
 
 func _make_hud() -> void:
@@ -1711,6 +1777,13 @@ func _make_guide(root: Control) -> void:
 	household_view=preload("res://scripts/household_view.gd").new()
 	root.add_child(household_view)
 	household_view.setup(self)
+	bills_view=preload("res://scripts/bills_view.gd").new()
+	root.add_child(bills_view)
+	bills_view.setup(self)
+	garden_task=preload("res://scripts/crop_enterprise_task.gd").new()
+	root.add_child(garden_task)
+	garden_task.completed.connect(_garden_finish)
+	garden_task.cancelled.connect(_garden_abort)
 	improvement_view=preload("res://scripts/improvement_view.gd").new()
 	root.add_child(improvement_view)
 	improvement_view.setup(self)
@@ -1810,6 +1883,8 @@ func _update_hud() -> void:
 		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
 	elif _ready_member(target).x>=0:
 		hud_action.text += "  |  Space "+GameState.Housing.NAMES[_ready_member(target).x]+" 숙련 수확"
+	elif state.frontier and GameState.plot_index(target)>=0 and state.contextual_tool(target) in ["seed","water","sickle"]:
+		hud_action.text+="   ·   Space 손수 하기"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
 	if _by_jars():hud_action.text="E  장독대 살피기   ·   반짝이는 독은 다음 차례가 됐어요."

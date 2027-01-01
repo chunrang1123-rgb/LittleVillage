@@ -131,6 +131,7 @@ func farm_controls()->void:
 	world._present_title()
 	await process_frame
 	tap(KEY_ENTER)
+	tap(KEY_ESCAPE)  # Skip the return to Solnae.
 	tap(KEY_1)
 	tap(KEY_ENTER)
 	var f=world.state

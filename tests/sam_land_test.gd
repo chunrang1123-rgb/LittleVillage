@@ -317,7 +317,7 @@ func _journey() -> void:
 			f=copy
 	var investment := 99*1800+140*310+40*40+4*580
 	var proceeds := 40*4800+60*9700+40*4920+4*30360
-	check(f.coins==initial-investment+proceeds,"sale ledger")
+	check(f.coins+f.bills.total_paid==initial-investment+proceeds and f.bills.arrears==0,"sale and household ledgers")
 	for suffix in ["",".bak",".tmp",".rollback"]:
 		if FileAccess.file_exists(slot+suffix):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+suffix))

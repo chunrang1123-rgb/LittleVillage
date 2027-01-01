@@ -24,6 +24,11 @@ static func paint(c,k:String,p:Vector2,dir:Vector2,moving:bool,me:=false,action:
 	var extent:Vector2=SIZE[i]
 	var side:=absf(dir.x)>=absf(dir.y)
 	if not side: extent=Vector2(extent.x*0.85,extent.y*1.15)
+	# Steering paths mark the tyre centres. Set both wheels inside the lane
+	# instead of balancing the whole vehicle on its far edge.
+	if not me:
+		extent=(extent*.86).round()
+		p+=Vector2(0,8 if side else 9)
 	var w:=extent.x if side else minf(extent.x,extent.y*0.77)
 	var dark:bool=c._farm.minute_of_day<365 or c._farm.minute_of_day>1110
 	if dark and i not in [0,9]:

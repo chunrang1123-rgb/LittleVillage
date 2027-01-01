@@ -29,6 +29,7 @@ func run()->void:
 	host._present_title()
 	await process_frame
 	key(KEY_ENTER)
+	key(KEY_ESCAPE)  # Skip the return to Solnae.
 	key(KEY_1)
 	key(KEY_ENTER)
 	var f=host.state

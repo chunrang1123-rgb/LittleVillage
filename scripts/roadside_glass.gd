@@ -29,45 +29,49 @@ static func _arch(start:Vector2,rise:float,u:float)->Vector2:
 	return start+Vector2(0, -rise*sqrt(maxf(0,1-pow(1-2*u,2))))+Vector2(rise*2.25*u,0)
 
 static func vinyl(c,r:Rect2,crop:int,s:int)->void:
-	c._ellipse_shadow(Vector2(r.get_center().x,r.end.y),r.size.x*.65,11)
-	# The end facing the path is a half ellipse. Each hoop follows the same
-	# cross-section so the covering reads as translucent plastic, not glass.
-	var h:=minf(r.size.y*.51,33)
-	var front:=Vector2(r.position.x,r.end.y-7)
-	var depth:=Vector2(r.size.x-h*2.25,12-r.size.y)
-	var hoops:=maxi(4,roundi(depth.length()/16))
+	# Long houses run perpendicular to the headland, with narrow gutter gaps.
+	# The viewer sees the entrance, a translucent roof and the repeating ribs.
+	var count:=maxi(1,int(r.size.x/70))
+	var width:=floorf(r.size.x/count)
+	c.draw_rect(r,Color("dbe1de") if s==3 else Color("97865a"))
+	for k in count:
+		_bay(c,Rect2(r.position+Vector2(k*width+4,0),Vector2(width-8,r.size.y)),crop,s)
+	hose(c,r.position+Vector2(1,r.size.y+4),false)
+
+static func _bay(c,r:Rect2,crop:int,s:int)->void:
+	var h:=minf(r.size.y*.40,r.size.x/2.25)
+	var front:=Vector2(r.get_center().x-h*1.125,r.end.y-7)
+	var depth:=Vector2(0,9+h-r.size.y)
+	var hoops:=maxi(4,roundi(-depth.y/7))
 	var snow:bool=s==3 and c._farm.weather_name()=="Snow"
 	var edge:=Vector2(h*2.25,0)
+	c._ellipse_shadow(front+edge*.5+Vector2(0,7),edge.x+6,7)
 	_pane(c,front,front+depth,front+depth+edge,front+edge,Color("#72513d"))
 	for j in 4:
 		var start:=front+edge*(.14+j*.22)
 		c.draw_line(start,start+depth,Color("#41322d"),8)
 		if crop>=0:
-			for i in 6:
-				var sprout:=start+depth*(i/6.0)
+			for i in 3:
+				var sprout:=start+depth*(i/3.0)
 				Ink.sprite(c,"crops",crop,Rect2(sprout-Vector2(6,11),Vector2(13,14)))
-	var front_shape:=PackedVector2Array()
-	for j in range(13):
-		front_shape.append(_arch(front,h,j/12.0))
-	for j in range(1,13):
-		var a:=front_shape[j-1]
-		var b:=front_shape[j]
-		if depth.cross(b-a)<0:continue
-		var cover:=Color("#8abec2b2") if j>=9 else Color("#e6f4ebc0")
-		if snow and j<9:cover=Color("#f5fffcf0")
-		_pane(c,a,b,b+depth,a+depth,cover)
-		if j in [7,10]:c.draw_line(b,b+depth,Color("#fffff4bb"),2)
-	for k in range(hoops,0,-1):
-		var rib:=PackedVector2Array()
-		for j in range(5,13):rib.append(front_shape[j]+depth*k/float(hoops))
-		c.draw_polyline(rib,Color("#557779ae"),2.5)
-		c.draw_polyline(rib,Color("#f9fffbe1"),1.1)
-	var end:=front_shape[-1]
-	_beam(c,end,end+depth)
-	c.draw_line(end+Vector2(0,3),end+depth+Vector2(0,3),Color("#2f4546"),5)
-	c.draw_colored_polygon(front_shape,Color("#abd7d5b9"))
-	c.draw_polyline(front_shape,EDGE,3)
-	c.draw_polyline(front_shape,LIGHT,1.3)
+	var face:=PackedVector2Array()
+	for j in 17:face.append(_arch(front,h,j/16.0))
+	for j in range(1,17):
+		var a:=face[j-1]
+		var b:=face[j]
+		var cover:=Color("#dbf1ed").lerp(Color("#75a5aa"),absf(j-7.0)/9.0)
+		if snow and j<13:cover=Color("#f0f7f6")
+		_pane(c,a,b,b+depth,a+depth,Color(cover,.93))
+	for k in range(hoops,-1,-1):
+		var shift:=depth*float(k)/hoops
+		c.draw_polyline(Transform2D(0.0,shift)*face,Color("#47797bab"),2.4)
+		c.draw_polyline(Transform2D(0.0,shift)*face,Color("#f3fff6df"),1.0)
+	for j in [0,4,8,12,16]:
+		c.draw_line(face[j],face[j]+depth,Color("#386165") if j%16==0 else Color("#f4fdf0b0"),1.4)
+	var end:=face[-1]
+	c.draw_colored_polygon(face,Color("#addbd6c9"))
+	c.draw_polyline(face,EDGE,3)
+	c.draw_polyline(face,LIGHT,1.3)
 	c._r(Rect2(front.x,front.y,end.x-front.x,7),"#344953")
 	var door:=front+Vector2(roundf(h*1.13),6)
 	c._box(Rect2(door.x-12,door.y-h,23,h),"#27484b","#e4f2eb")
@@ -78,7 +82,6 @@ static func vinyl(c,r:Rect2,crop:int,s:int)->void:
 	for j in [-1,1]:
 		_beam(c,door+Vector2(j*20,-h*.81),door+Vector2(j*20,-2))
 	if crop>=0:Ink.sprite(c,"crops",crop,Rect2(door.x-13,door.y-20,16,18))
-	hose(c,front+Vector2(6,-1),false)
 
 static func hose(c,p:Vector2,powered:bool)->void:
 	for i in 3:
@@ -195,9 +198,10 @@ static func _steps(c,p:Vector2)->void:
 	c._r(Rect2(p.x-13,p.y+1,26,2),"#ebe6d5")
 
 static func nameplate(c,r:Rect2,e)->void:
-	var text:String=("F10  ·  산자락 분양" if e.tier==0 else "F10  ·  "+e.NAMES[e.tier])
-	var w:=120
-	var x:=r.get_center().x-w*.5
-	var y:=r.position.y-27
-	c._box(Rect2(x,y,w,18),"#224849","#f3d18e")
-	c._t(text,Vector2(x,y+14),w,13,Color("#fff4d3"),HORIZONTAL_ALIGNMENT_CENTER)
+	# Small physical sign by the gate. The interaction prompt handles the key.
+	var x:=r.position.x-22
+	var y:=r.end.y+5
+	c._r(Rect2(x+22,y-21,5,21),"#573b2e")
+	c._r(Rect2(x+23,y-21,2,21),"#c19057")
+	c._box(Rect2(x,y-26,49,16),"#294c43","#e6ca92")
+	c._t("분양" if e.tier==0 else "내 농장",Vector2(x,y-14),49,10,Color("#fff3cf"),HORIZONTAL_ALIGNMENT_CENTER)

@@ -25,7 +25,7 @@ func _initialize()->void:
 	f.add_item("carrot_seed",5)
 	check(Diary._sow(f)=="" and "5번" not in Diary.chore(f),"no fifth plot yet")
 	f.remove_item("carrot_seed",5)
-	f.coins=120000
+	f.coins=120000+16000 # purchase money plus eight months of living costs
 	check("씨앗 상점" not in Diary.chore(f),"no shopping for unopened land")
 	while f.day<5:f.sleep_until_morning()
 	f.use_tool("sickle",0)
@@ -48,6 +48,7 @@ func _initialize()->void:
 	for i in 8:
 		f.coop.act(f,STORE)
 		if i<7:f.sleep_until_morning()
+	check(f.bills.closed==8 and f.bills.total_paid>0 and f.bills.arrears==0,"fully funded household charges")
 	f.coop.upgrade(f,STORE)
 	f.coop.shop.hire(f,0)
 	check(f.coop.stage(STORE)==1 and f.coop.shop.staff==[0],"real shop and crop worker")

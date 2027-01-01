@@ -2,7 +2,13 @@ extends RefCounted
 ## A privately owned hillside plot. The homestead garden and the
 ## cooperative's seven-day field remain separate, including in older saves.
 const NAMES:=["내 텃밭","산자락 노지","비닐하우스","법인 유리온실","난방 유리온실","스마트팜","AI 대단지"]
-const YEARS:=[1,2,3,5,6,8,10]
+# Only completed growing days count. Sitting on a ripe field, fast-forwarding
+# a year or bringing in unrelated income cannot stand in for experience.
+const FIELD_DAYS:=[0,0,112,336,448,672,896]
+const LEGACY_YEARS:=[1,2,3,5,6,8,10]
+const GRADES:=["보통","양호","상급","특품"]
+const MARKUP:=[0,8,16,25]
+const PACK_EXTRA:=[0,4,8,12]
 const PRICE:=[0,32000,65000,210000,330000,950000,2400000]
 const SIZE:=[4,12,24,48,96,160,320]
 const CUTS:=[0,0,5,17,29,44,64]
@@ -13,7 +19,7 @@ const FEATURES:=[
 	"공동 작업반 · 환기와 관수 1회 지원",
 	"겨울에도 과채류 재배 · 난방비 별도",
 	"센서 관수와 온도 조절 · 새벽 자동 수확",
-	"수요·시세 분석 추천 · 생육 단축 · 자동 수확"
+	"광학 선별 · 생육 단축 · 자동 수확"
 ]
 # Ordinary garden plants mature singly. This plot consolidates successive
 # pickings into one batch, with preparation/packing days added to the cycle.
@@ -29,6 +35,9 @@ var start:=0
 var visits:=0
 var last:=0
 var auto:=false
+var growing_days:=0
+var touch:=0
+var _legacy:=false
 
 func empty()->bool:
 	return tier==0
@@ -57,6 +66,13 @@ const SHIP_PERCENT:=[0,90,90,92,92,94,94]
 const WORK_MINUTES:=[0,90,75,60,45,30,15]
 const ENERGY:=[0,12,10,9,8,5,3]
 const LAST:=6
+# Supplemental light runs only while the final site's crop is growing.
+# The connection and land charge still apply when the house is idle.
+const LAMP_DAY:=20*320
+
+func lighting(f,night:int)->int:
+	if tier!=LAST or crop=="" or night<start:return 0
+	return LAMP_DAY if night<start+_duration(f,crop) else 0
 
 static func _season(day:int)->int:
 	return (day-1)/28%4
@@ -67,44 +83,10 @@ static func _list(stage:int,day:int)->Array:
 	if stage>=2 and (s!=3 or stage>=4):result.append_array(TENDER)
 	return result
 
-# The AI dashboard compares net return per growing day using the information
-# the farmer can see today. It cannot see future auction prices or outcomes.
-func _ranked(f)->Dictionary:
-	var choices_now:=_list(tier,f.day)
-	if tier<LAST:return {"ids":choices_now,"advice":""}
-	var prices:Dictionary=f.sale_prices()
-	var annual:Dictionary=f.Rates.news(f,f.day,true)
-	var current:Dictionary=f.Rates.news(f,f.day,false)
-	var pick:String=choices_now[0]
-	var best:=-INF
-	var summary:=""
-	for id in choices_now:
-		var data:Dictionary=f.CROPS[id]
-		var days:=_duration(f,id)
-		var demand:=0
-		var source:=""
-		for note in [annual,current]:
-			if note.id==id and note.bonus>0:
-				demand+=int(note.bonus)
-				source=note.source+" 주문"
-		# A sudden spike rarely lasts for a whole crop. Shrink today's price
-		# toward the long-term price, especially for volatile crops.
-		var base:float=data.price
-		var expected:=lerpf(base,float(prices[id]),0.25 if f.Rates.tier(f,id)==2 else 0.4)
-		expected*=1.0+0.005*demand
-		var amount:=_yield(f,id,2)
-		var score:float=(amount*expected*SHIP_PERCENT[tier]/100.0-_expense(f,id,f.day).cost)/days
-		if score>best:
-			best=score
-			pick=id
-			summary=source if source!="" else "시세·난방비·재배 일수 반영"
-	choices_now.erase(pick)
-	choices_now.push_front(pick)
-	return {"ids":choices_now,"advice":"추천 %s · %s"%[f.CROPS[pick].label,summary]}
-
 func choices(f)->Array:
-	if crop!="":return [crop]
-	return _ranked(f).ids
+	# Keep the crop order independent of prices. Choosing what to grow and
+	# when to market it belongs to the player even after full automation.
+	return [crop] if crop!="" else _list(tier,f.day)
 
 # Heat is quoted at sowing and never charged a second time after a season
 # changes. Sensors respond to the day's weather and reduce energy use.
@@ -132,23 +114,32 @@ func _yield(f,id:String,care:int)->int:
 	var percent:=72+14*care+(7 if tier==LAST else 0)
 	return maxi(1,SIZE[tier]*harvests*percent/100)
 
-func _year(f,stage:int)->int:
-	if stage!=LAST:return YEARS[stage]
-	var rank:int=f.pathways.rank_for("farm")
-	return 10+clampi(3-rank,0,2)
+func _days_for(f,stage:int)->int:
+	if stage!=LAST:return FIELD_DAYS[stage]
+	return FIELD_DAYS[LAST]+112*clampi(3-f.pathways.rank_for("farm"),0,2)
+
+static func quality(points:int)->int:
+	return 3 if points>=84 else 2 if points>=55 else 1 if points>=30 else 0
+
+func _grade(f,harvest:int)->int:
+	# Rain and irrigation replace a task the player cannot perform. They
+	# cannot earn a grade without some hand work.
+	if touch+harvest==0:return 0
+	return quality(touch+harvest+_support(f,start)*14)
+
+func _packed(amount:int,grade:int)->int:
+	return amount+ceili(amount*PACK_EXTRA[grade]*.01)
 
 func _upgrade_reason(f)->String:
 	if self!=f.enterprise:return "내 농장 장부에서 다시 열어 주세요."
 	if tier==LAST:return "모든 시설을 갖췄어요."
 	if crop!="":return "심은 작물을 거둔 뒤에 공사를 시작할 수 있어요."
 	var n:=tier+1
-	var year:=_year(f,n)
-	if f.day<1+(year-1)*f.DAYS_PER_YEAR:
-		if n==LAST:return "%d년 차부터 가능해요. 농업 주특기 3단계면 10년 차에 열려요."%year
-		return "%d년 차 봄부터 이용할 수 있어요."%year
+	if growing_days<_days_for(f,n):
+		return "지금 밭에서 더 길러 보세요. 수확할 때마다 재배 경험이 쌓여요."
 	if cycles<CUTS[n]:return "이곳에서 %d회 더 수확하세요."%(CUTS[n]-cycles)
 	if tier>0 and in_tier==0:return "지금 시설에서 한 번은 수확해야 해요."
-	if f.coins<PRICE[n]:return "공사비가 %d원 부족해요."%(PRICE[n]-f.coins) if tier>0 else "땅값이 %d원 부족해요."%(PRICE[n]-f.coins)
+	if f.coins<PRICE[n]:return "%s  ·  %s %d원   (보유 %d원)"%[NAMES[n],"공사비" if tier>0 else "매입가",PRICE[n],f.coins]
 	return ""
 
 func upgrade(f)->String:
@@ -168,8 +159,7 @@ func toggle(f)->String:
 func info(f,pick:="")->Dictionary:
 	var planted:=crop!=""
 	var ripe:=ready(f)
-	var ranked:Dictionary={"ids":[crop],"advice":"재배 중 · 다음 파종 때 추천을 갱신해요." if tier==LAST else ""} if planted else _ranked(f)
-	var options:Array=ranked.ids
+	var options:Array=choices(f)
 	var id:String=pick if pick in options else options[0]
 	var size:int=SIZE[tier]
 	var day:int=start if planted else f.day
@@ -179,22 +169,20 @@ func info(f,pick:="")->Dictionary:
 	var amount:=_yield(f,id,care)
 	var unit:int=f.sale_prices()[id]
 	var sale:int=roundi(unit*amount*SHIP_PERCENT[tier]/100.0)
-	var action:="가방에 수확" if ripe else (("물 주기" if care==0 else "생육 관리") if planted else "일괄 파종")
+	var action:="가방에 수확" if ripe else ("물 주기" if planted else "씨 뿌리기")
 	var base_energy:int=ENERGY[tier] if not planted else (maxi(2,ENERGY[tier]/2) if ripe else 4)
 	var use:int=f.life.cost("farm",f.pathways.effort("farm",base_energy),f.progress)
 	var minutes:int=WORK_MINUTES[tier] if not planted or ripe else 30
 	var n:=mini(tier+1,LAST)
-	var year:=_year(f,n) if tier<LAST else 0
-	var goal:="%d년 차 · 누적 %d회 · %d원"%[year,CUTS[n],PRICE[n]] if tier<LAST else "대단지 완성 · 판매처와 다음 작물을 고르세요."
 	var why:=""
 	if self!=f.enterprise:why="내 농장 장부에서 열어 주세요."
 	elif tier==0:
-		action="텃밭 안내"
-		why="첫해는 집 앞 텃밭에서 기르고, 2년 차에 내 땅을 사세요." if f.day<=f.DAYS_PER_YEAR else "먼저 산자락 노지를 매입하세요."
+		action="농사 연습"
+		why="이곳에서 기르려면 먼저 농지를 매입하세요."
 	elif pick!="" and pick not in options:why="지금 기를 수 있는 작물을 선택하세요."
 	elif not planted:
 		if f.day>f.MAX_DAY-days:why="수확할 날이 부족해요."
-		elif f.coins<expense.cost:why="씨앗과 운영비가 %d원 부족해요."%(expense.cost-f.coins)
+		elif f.coins<expense.cost:why="파종비 %d원   ·   보유 %d원"%[expense.cost,f.coins]
 	elif not ripe:
 		if care>=2:
 			action="생육 확인"
@@ -203,38 +191,45 @@ func info(f,pick:="")->Dictionary:
 	if why=="" and not f.vitals.can_spend(use):why="기력이 %d 필요해요."%use
 	if why=="" and f._active_offset()+minutes>=f.ACTIVE_MINUTES:why="작업 도중 새벽 2시가 돼요. 내일 다시 만나요."
 	return {"tier":tier,"name":NAMES[tier],"size":size,"next_name":NAMES[n] if tier<LAST else "",
-		"next_year":year,"next_price":PRICE[n] if tier<LAST else 0,"upgrade_reason":_upgrade_reason(f),
+		"next_price":PRICE[n] if tier<LAST else 0,"upgrade_reason":_upgrade_reason(f),
 		"crop":id,"label":f.CROPS[id].label,"planted":planted,"ready":ripe,"days":days,
 		"remaining":maxi(0,day+days-f.day),"care":care,"cost":expense.cost,"seed_cost":expense.seed_cost,
 		"running_cost":expense.running_cost,"heating":expense.heating,"minutes":minutes,"energy":use,
-		"yield":amount,"sale":sale,"profit":sale-expense.cost,"cycles":cycles,"action":action,"reason":why,
-		"auto":auto,"feature":FEATURES[tier],"goal":goal,"advice":ranked.advice,"unit":unit,"max_yield":_yield(f,id,2)}
+		"yield":amount,"sale":sale,"cycles":cycles,"action":action,"reason":why,
+		"auto":auto,"feature":FEATURES[tier],"unit":unit,"max_yield":_yield(f,id,2)}
 
-func act(f,pick:="",ship:=false)->String:
+func act(f,pick:="",ship:=false,points:=0)->String:
 	var r:=info(f,pick)
 	if r.reason!="":return r.reason
 	if ship and not r.ready:return "수확할 때만 산지에서 납품할 수 있어요."
+	if points<0 or points>(18 if r.planted and not r.ready else 32):return "손질 기록을 확인해 주세요."
 	var note:=""
 	if not r.planted:
+		touch=points
 		f.coins-=r.cost
 		start=f.day
 		last=start
 		crop=r.crop
 		note="%s %d포기 파종 · %d원 지출 · %d일 뒤 수확"%[r.label,r.size,r.cost,r.days]
 	elif r.ready:
+		var grade:=_grade(f,points)
+		var label:String=GRADES[grade]+" "+r.label
 		if ship:
-			if f.coins>f.MAX_COINS-r.sale:return "소지금 한도를 확인하세요."
-			f.coins+=r.sale
+			var actual:=roundi(r.sale*(100+MARKUP[grade])/100.0)
+			if f.coins>f.MAX_COINS-actual:return "소지금 한도를 확인하세요."
+			f.coins+=actual
 			if f.frontier:f.neighborhood.neighbor(f.day)
-			note="%s %d개 산지 납품 · +%d원 · 순익 %d원"%[r.label,r["yield"],r.sale,r.profit]
+			note="%s %d개 산지 납품 · +%d원"%[label,r["yield"],actual]
 		else:
-			if not f.add_item(crop,r["yield"]):return "가방을 비우거나 바로 납품하세요."
-			note="%s %d개 수확 · 가방에 담았어요."%[r.label,r["yield"]]
-		_finish(f.day)
+			var amount:=_packed(r["yield"],grade)
+			if not f.add_item(crop,amount):return "가방을 비우거나 바로 납품하세요."
+			note="%s %d개 수확 · 가방에 담았어요."%[label,amount]
+		_finish(f)
 	else:
 		visits+=1
 		last=f.day
-		note="%s 완료 · 예상 수확량 %d개"%[r.action,_yield(f,crop,r.care+1)]
+		touch+=points
+		note="밭에 물을 골고루 줬어요." if points>=12 else "물 주기를 마쳤어요."
 	f.vitals.spend(r.energy)
 	f.progress.record("farm")
 	f.life.record("farm")
@@ -242,10 +237,12 @@ func act(f,pick:="",ship:=false)->String:
 	f.tick(float(r.minutes)/f.GAME_MINUTES_PER_SECOND)
 	return note
 
-func _finish(day:int)->void:
+func _finish(f)->void:
+	growing_days+=_duration(f,crop)
+	touch=0
 	cycles+=1
 	in_tier+=1
-	cut=day
+	cut=f.day
 	start=0
 	last=0
 	visits=0
@@ -255,12 +252,12 @@ func _finish(day:int)->void:
 # plants if the bag is full; the next dawn tries again with the same crop.
 func dawn(f)->void:
 	if self!=f.enterprise or tier<5 or not auto or not ready(f):return
-	if f.add_item(crop,_yield(f,crop,2)):_finish(f.day)
+	if f.add_item(crop,_packed(_yield(f,crop,2),_grade(f,0))):_finish(f)
 
 func snapshot()->Dictionary:
 	if empty():return {}
 	return {"tier":tier,"built":built,"cycles":cycles,"in_tier":in_tier,"cut":cut,"crop":crop,
-		"start":start,"visits":visits,"last":last,"auto":auto}
+		"start":start,"visits":visits,"last":last,"auto":auto,"growing_days":growing_days,"touch":touch}
 
 static func _whole(v:Variant,lo:int,hi:int)->bool:
 	return (v is int or v is float) and is_finite(v) and lo<=v and v<=hi and floorf(v)==v
@@ -268,13 +265,21 @@ static func _whole(v:Variant,lo:int,hi:int)->bool:
 # A farmer may change focus after installing the AI controls. Look at
 # retained farming skill days, not their present active job.
 func valid_focus(pathways)->bool:
-	if tier<LAST or built>=1233:return true
+	if tier<LAST:return true
+	if not _legacy:
+		# Conservatively validate retained experience across a later focus change.
+		var training:int=pathways.level(pathways.IDS.find("farm"))
+		return growing_days>=FIELD_DAYS[LAST]+112*clampi(3-training,0,2)
+	if built>=1233:return true
 	var rank:int=pathways.level(pathways.IDS.find("farm"))
 	return rank>=(3 if built<1121 else 2)
 
 func restore(raw:Variant,day:int,f=null)->bool:
 	if not raw is Dictionary or day<1:return false
 	if raw.is_empty():
+		growing_days=0
+		touch=0
+		_legacy=false
 		tier=0
 		built=0
 		cycles=0
@@ -286,21 +291,39 @@ func restore(raw:Variant,day:int,f=null)->bool:
 		last=0
 		auto=false
 		return true
-	if raw.size()!=10 or not _whole(raw.get("tier"),1,LAST):return false
+	var legacy:bool=raw.size()==10 and not raw.has("growing_days") and not raw.has("touch")
+	if (not legacy and raw.size()!=12) or not _whole(raw.get("tier"),1,LAST):return false
 	if not raw.get("auto") is bool or not raw.get("crop") is String:return false
 	for k in ["built","cycles","in_tier","cut","start","visits","last"]:
 		if not _whole(raw.get(k),0,day):return false
 	var stage:=int(raw.tier)
 	var installed:=int(raw.built)
-	if installed<1+112*(YEARS[stage]-1) or raw.auto and stage<5:return false
+	if installed<1 or raw.auto and stage<5:return false
+	if legacy and installed<1+112*(LEGACY_YEARS[stage]-1):return false
+	var accrued:int=0
+	var score:int=0
+	if legacy:
+		# Existing owners keep their investment. Use the minimum experience
+		# for their current stage plus a conservative estimate of recent work.
+		accrued=FIELD_DAYS[stage]+mini(int(raw.in_tier)*5,maxi(0,int(raw.cut)-installed))
+		if stage==LAST and installed>=1121:accrued+=112 if installed<1233 else 224
+		accrued=maxi(accrued,int(raw.cycles)*3)
+	else:
+		if not _whole(raw.get("growing_days"),FIELD_DAYS[stage],day-1):return false
+		if not _whole(raw.get("touch"),0,32+18*int(raw.visits)):return false
+		accrued=int(raw.growing_days)
+		score=int(raw.touch)
+		if installed<=FIELD_DAYS[stage] or accrued<3*raw.cycles:return false
+		if accrued>maxi(installed-1,int(raw.cut)-1):return false
+		if stage==1 and accrued>maxi(0,int(raw.cut)-installed):return false
 	if raw.cycles-raw.in_tier<CUTS[stage] or raw.in_tier>raw.cycles:return false
 	if stage==1 and raw.cycles!=raw.in_tier:return false
 	if (raw.cycles==0)!=(raw.cut==0):return false
-	if raw.cycles>0 and raw.cut<113+3*raw.cycles:return false
+	if raw.cycles>0 and raw.cut<(113 if legacy else 1)+3*raw.cycles:return false
 	if raw.in_tier>0 and raw.cut<installed+3*raw.in_tier:return false
 	if raw.in_tier==0 and raw.cut>installed:return false
 	if raw.crop=="":
-		if raw.start!=0 or raw.visits!=0 or raw.last!=0:return false
+		if raw.start!=0 or raw.visits!=0 or raw.last!=0 or score!=0:return false
 	else:
 		var s:=int(raw.start)
 		if s<maxi(installed,int(raw.cut)) or raw.crop not in _list(stage,s):return false
@@ -310,6 +333,9 @@ func restore(raw:Variant,day:int,f=null)->bool:
 			var maturity:=s+_span(f,raw.crop,stage)
 			if raw.last>=maturity or maturity>f.MAX_DAY:return false
 			if stage==1 and f.weather_for_day(s)=="Rain" and raw.visits>1:return false
+	growing_days=accrued
+	touch=score
+	_legacy=legacy
 	tier=stage
 	built=installed
 	cycles=int(raw.cycles)

@@ -85,7 +85,7 @@ func handle(event:InputEvent)->void:
 			notice="내일부터는 일손을 부르지 않아요."
 		else:
 			confirming=true
-			notice="매일 최대 %d원까지 써요. Enter로 고용, Esc로 취소해요."%(h.WAGE*h.LIMIT)
+			notice="월말 정산 · 하루 최대 %d원. Enter로 고용, Esc로 취소해요."%(h.WAGE*h.LIMIT)
 	elif k==KEY_3:
 		h.reserve=h.RESERVES[(h.RESERVES.find(h.reserve)+1)%h.RESERVES.size()]
 		notice="품삯을 내고도 %d원이 남을 때만 일을 맡겨요."%h.reserve
@@ -176,7 +176,7 @@ func _draw()->void:
 	_line(327,79,268,"마을 일손  ·  한 건 %d원  /  하루 최대 %d건"%[h.WAGE,h.LIMIT],12)
 	_button(HIRE,"Enter  고용 확정" if confirming else "2  고용 중  ·  해지" if h.hired else "2  일손 부르기",h.hired,true,confirming)
 	_button(KEEP,"3  생활비 %d원"%h.reserve)
-	_line(327,132,269,"생활비는 남겨 두고, 끝낸 일만 계산해요.",11,MUTED)
+	_line(327,132,269,"끝낸 일만 매달 28일 밤에 정산해요.",11,MUTED)
 	draw_line(Vector2(327,142),Vector2(596,142),RIM)
 	var seed:String=f.selected_crop if h.sow=="" else h.sow
 	_button(SOW,"0  빈자리 파종  ·  %s   %s"%[f.CROPS[seed].label,"켜짐" if h.sow!="" else "꺼짐"],h.sow!="")

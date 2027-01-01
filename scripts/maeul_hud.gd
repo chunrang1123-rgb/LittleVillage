@@ -41,7 +41,7 @@ static func banner(c,title:String,calendar:String)->void:
 	c.draw_colored_polygon(PackedVector2Array([Vector2(15,32),Vector2(24,22),Vector2(29,28),Vector2(33,23),Vector2(40,32)]),ink)
 	c.draw_line(Vector2(17,34),Vector2(38,34),Color("72baa8"),1.1)
 	c._t(title,Vector2(46,30),78,14,IVORY)
-	c._t(c.transport.summary(c),Vector2(119,29),85,10,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+	c._t("M 지도   F10 농장" if c.id=="westfield" else c.transport.summary(c),Vector2(119,29),85,10,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 	_tray(c,Rect2(389,9,241,32))
 	_sun(c,406,25,farm.weather_name(),farm.minute_of_day>=1120 or farm.minute_of_day<380)
 	c._t(calendar,Vector2(421,29),93,11,IVORY)
@@ -66,17 +66,22 @@ static func prompts(c,action:String,note:String)->void:
 	if c.guide.strolling:
 		action=c.guide.goal+" 가는 길     ·     방향키로 멈추기"
 		note=""
-	elif auto and not aim and c._speech_left<=0 and not c._farm.civic.sick and life.health>=life.max_health:
-		if elapsed>6 or not common or c.avatar.distance_to(c.Square.CENTER)<149:note=""
+	elif c.id=="village" and auto and not aim and c._speech_left<=0 and not c._farm.civic.sick and life.health>=life.max_health:
+		if c.avatar.x<940 and c.avatar.y> -410 and c.avatar.y<720:
+			note=""
+			if common:action=""
+		elif elapsed>6 or not common or c.avatar.distance_to(c.Square.CENTER)<149:note=""
 		elif c.avatar.x<2220:note="M 지도에서 J를 누르면 샘물마당까지 걸어가요."
-	if common:
+	# The field shortcuts are already in the location badge.
+	if c.id=="westfield" and common:action=""
+	if common and action!="":
 		if c.guide.strolling:pass
 		elif elapsed>8 or c.walking or note!="":action=""
 		else:action="T  인사    ·    F  입장    ·    F2  인연    ·    Esc  귀가"
 	if c.walking and auto and not aim and c._speech_left<=0:note=""
 	# Keep the live door hint whenever one is in reach. At a public sign
 	# give priority to today's local information over the generic map tutorial.
-	if c.passing_notice.left>0 and c._speech_left<=0 and not c.pause_seat.sitting:
+	if c.id=="village" and c.passing_notice.left>0 and c._speech_left<=0 and not c.pause_seat.sitting:
 		var rows:Array=c.passing_notice.lines(c._farm)
 		if not rows.is_empty() and (auto or c.message.ends_with("도착했습니다.")):
 			if common or action=="" or c.guide.strolling:
