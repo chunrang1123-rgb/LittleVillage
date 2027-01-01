@@ -29,6 +29,7 @@ const CLEAR:=1
 const DROP:=2
 const CLEAR_BOX:=Rect2(310,319,150,34)
 const DROP_BOX:=Rect2(468,319,156,34)
+var league:=preload("res://scripts/sports_hall.gd").new()
 var site:=-1
 var mode:="ready"
 var score:=[0,0]
@@ -111,6 +112,7 @@ func close_view()->void:
 	closed.emit()
 
 func _reset()->void:
+	league.setup(_farm,site)
 	_day=_farm.day
 	_started=_farm.minute_of_day
 	mode="ready" if _time_left() else "late"
@@ -155,6 +157,7 @@ func _finish()->void:
 		mode="late"
 		return
 	mode="done"
+	league.finish(points==TARGET)
 	_farm.tick(COST/_farm.GAME_MINUTES_PER_SECOND)
 	if _farm.travel.leisure_day!=_farm.day:
 		var before:int=_farm.vitals.stamina
@@ -242,6 +245,8 @@ func _strike(who:int,perfect:bool)->void:
 		_duration=maxf(0.80 if site==PING else 1.19,(1.17 if site==PING else 1.65)-0.04*rally)
 		_fast=site==SHUTTLE and rally>=4 and series%3==0
 		if _fast:_duration*=0.91
+		# Beginners have more time to read the landing marker.
+		if league.active:_duration*=[1.19,1.05,1.0,0.94,0.88][league.level]
 	_side[FAR]=1.0 if _goal>=_runner[FAR] else -1.0
 	progress=0
 
@@ -262,8 +267,11 @@ func _move_near(x:float)->void:
 	_runner[NEAR]=clampf(x,-1,1)
 	_stride[NEAR]+=absf(old-_runner[NEAR])*12
 
+func _reach()->float:
+	return (BAT_REACH if site==PING else SHUTTLE_REACH)*(1.2 if league.gear else 1.0)
+
 func _ready_to_hit()->bool:
-	return absf(_goal-_runner[NEAR])<=(BAT_REACH if site==PING else SHUTTLE_REACH)
+	return absf(_goal-_runner[NEAR])<=_reach()
 
 func _advance(dt:float)->void:
 	_clock+=dt
@@ -283,12 +291,13 @@ func _advance(dt:float)->void:
 	if receiving==FAR:
 		if progress>0.14:
 			var prior:float=_runner[FAR]
-			var speed:=maxf(0.6,1.58-0.07*rally)
+			var pace:float=[0.86,0.93,1.0,1.09,1.18][league.level] if league.active else 1.0
+			var speed:=maxf(0.6,1.58-0.07*rally)*pace
 			_runner[FAR]=move_toward(prior,_goal,dt*speed)
 			_stride[FAR]+=absf(prior-_runner[FAR])*12.0
 			if site==SHUTTLE:
 				var previous:=_depth
-				_depth=move_toward(_depth,_depth_goal,dt*maxf(0.51,0.80-0.017*rally))
+				_depth=move_toward(_depth,_depth_goal,dt*maxf(0.51,0.80-0.017*rally)*pace)
 				_stride[FAR]+=absf(previous-_depth)*8
 	else:
 		_runner[FAR]=move_toward(_runner[FAR],0.0,dt*0.32)
@@ -327,6 +336,7 @@ func _choose_shot(which:int)->void:
 
 func _input(event:InputEvent)->void:
 	if not is_visible_in_tree():return
+	if mode=="ready" and not _away and league.handle(self,event):return
 	if event is InputEventKey:
 		get_viewport().set_input_as_handled()
 		if event.echo or _away:return
@@ -558,16 +568,16 @@ func _player(i:int)->void:
 		if me and _shot==CLEAR:tilt-=0.21
 		if me and _shot==DROP:tilt+=0.4
 	var tip:=hand+Vector2.from_angle(tilt)*(17 if table else 27)
-	_limb(hand,tip,Color("c49169") if table else PALE,2)
+	_limb(hand,tip,GOLD if me and league.gear else Color("c49169") if table else PALE,3 if me and league.gear else 2)
 	if table:
 		draw_circle(tip,8,INK)
-		draw_circle(tip,6.5,RED if me else Color("244159"))
+		draw_circle(tip,6.5,GOLD if me and league.gear else RED if me else Color("244159"))
 		var angle:=_tilt if me else 0.0
 		draw_line(tip+Vector2(-5,-angle*4),tip+Vector2(5,angle*4),PALE,1.5)
 	else:
 		draw_circle(tip,10,Color("ffffff72"))
 		draw_arc(tip,10,0,TAU,21,INK,3)
-		draw_arc(tip,10,0,TAU,21,GOLD,1.4)
+		draw_arc(tip,10,0,TAU,21,GOLD,3.2 if me and league.gear else 1.4)
 		for k in [-5,0,5]:
 			draw_line(tip+Vector2(-8,k),tip+Vector2(8,k),PALE,0.8)
 			draw_line(tip+Vector2(k,-8),tip+Vector2(k,8),PALE,0.8)
@@ -628,7 +638,7 @@ func _guide()->void:
 				draw_line(tip-Vector2(5*arrow,5),tip,GOLD,2)
 				draw_line(tip-Vector2(5*arrow,-5),tip,GOLD,2)
 	if ping:
-		var reach:=BAT_REACH*151
+		var reach:=_reach()*151
 		var col:=focus if mine else PALE
 		_box(Rect2(runner_x-reach,247,reach*2,5),INK,2)
 		_box(Rect2(runner_x-reach+1,248,reach*2-2,3),col,2)
@@ -668,7 +678,7 @@ func _draw()->void:
 	if mode=="play": _object()
 	draw_rect(Rect2(0,0,640,35),DARK)
 	_line("솔내 체육관   ·   "+("탁구" if site==PING else "배드민턴"),Vector2(13,24),184,15,PALE,HORIZONTAL_ALIGNMENT_LEFT)
-	_line("나   %d     :     %d   이웃"%score,Vector2(206,25),194,19,GOLD)
+	_line("나  %d  :  %d  "%score+(league.rival if league.active else "이웃"),Vector2(194,24),219,14 if league.active else 19,GOLD)
 	_line("랠리  %d"%rally,Vector2(420,23),92,14,MINT)
 	_box(EXIT,Color("385361"))
 	_line("Esc   나가기",Vector2(538,23),89,12)
@@ -716,3 +726,4 @@ func _draw()->void:
 		_line("R   다시 하기",Vector2(311,341),114,13)
 	_box(PLAY,GOLD)
 	_line(button,Vector2(439,342),183,15,DARK)
+	if mode in ["ready","done"]:league.draw(self,mode=="done")

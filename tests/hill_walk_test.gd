@@ -103,17 +103,26 @@ func indoors(i:int)->void:
 			check(room._step==0,"wrong ticket rejected")
 			for k in [KEY_LEFT,KEY_SPACE,KEY_RIGHT,KEY_RIGHT,KEY_SPACE,KEY_RIGHT,KEY_SPACE]:tap(k)
 		1:
+			for n in 5:tap(KEY_RIGHT if room.bench.right_grain() else KEY_LEFT)
 			tap(KEY_RIGHT)
-			check(room._step==0,"mill requires alternating hands")
+			check(room.bench.stage==1 and room.bench.steps==0,"mill requires alternating hands")
 			for k in 8:tap(KEY_LEFT if k%2==0 else KEY_RIGHT)
+			for k in 6:tap(KEY_UP if k%2==0 else KEY_DOWN)
 		2:
 			for k in [KEY_3,KEY_1,KEY_2]:tap(k)
 			check(room._picture==[2,0,1],"chosen pigments persist")
 		3:
+			tap(KEY_1)
+			room._play(KEY_SPACE)
+			for frame in 12:room._process(0.1)
+			room.bench.release(room,KEY_SPACE)
 			tap(KEY_SPACE)
-			check(room.phase==1,"tea must steep")
+			check(room.phase==1 and room.bench.stage==2,"tea must steep")
 			for frame in 25:room._process(0.1)
 			tap(KEY_SPACE)
+			for sip in 3:
+				tap(KEY_SPACE)
+				room._process(.8)
 	check(room.phase==2 and not room.note.is_empty(),"room activity finished "+H.title(i))
 	tap(KEY_ESCAPE)
 	tap(KEY_ESCAPE)

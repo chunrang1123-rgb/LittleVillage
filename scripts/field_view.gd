@@ -99,7 +99,8 @@ func nearest(c,p:Vector2,base:int,distance:float)->int:
 	return base
 
 func context(c,i:int)->String:
-	if i in [39,40]:return "E  %s에서 물 뜨기  ·  물조리개 %d / %d"%["우물" if i==39 else "연못",c.state.fields.water,c.state.can_capacity()]
+	if i==40:return "F5 낚시   ·   E 물 뜨기   ·   물조리개 %d / %d"%[c.state.fields.water,c.state.can_capacity()]
+	if i==39:return "E  %s에서 물 뜨기  ·  물조리개 %d / %d"%["우물" if i==39 else "연못",c.state.fields.water,c.state.can_capacity()]
 	if i>=51:return "E  장작나무 베기  ·  도끼 또는 톱"
 	return c.state.fields.fruit_hint(c.state,i-41)
 

@@ -78,6 +78,7 @@ var heart_open:=false:
 var sound:=NeighborhoodSound.new()
 var listening:=true
 var _conversing:=""
+var clue_line:=""
 var _last_dialogue:=""
 var _speech_left:=0.0
 var _arrived_at:=0.0
@@ -317,6 +318,8 @@ var _foliage_cache: Dictionary = {}
 var _grove_cache: Dictionary = {}
 
 
+var fish_album:=preload("res://scripts/fish_album.gd").new()
+var story_view:=preload("res://scripts/rumor_view.gd").new()
 const Hills=preload("res://scripts/hill_stamps.gd")
 const HillStops=preload("res://scripts/hill_stops.gd")
 const HillVisitors=preload("res://scripts/hill_visitors.gd")
@@ -330,7 +333,7 @@ func _init() -> void:
 	add_child(road_sounds)
 	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
-	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game]:
+	for modal in [dining,estate,guide,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]:
 		add_child(modal)
 		modal.closed.connect(_resume)
 
@@ -342,7 +345,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -393,13 +396,26 @@ func _visit(i:int)->void:
 	if id=="village": dining.open_view(_farm,i)
 	else: estate.open_view(_farm,i)
 
+func bank()->String:
+	if id in ["backmountain","range"]:
+		return "creek" if absf(avatar.x-District.Trail._stream(avatar.y,id=="backmountain"))<=57 else ""
+	if id=="village":
+		return "river" if absf(avatar.x-District.river(avatar.y))<=72 else ""
+	if id in ["coast","reservoir","creek","meadow"]:
+		for rect in BLOCKERS[id]:
+			if id in ["coast","reservoir"] and rect!=BLOCKERS[id][0]:break
+			if avatar.distance_to(avatar.clamp(rect.position,rect.end))<=40:
+				return "pond" if id=="meadow" else id
+	return ""
+
 func _dive()->void:
-	if id not in diving.AREAS: return
+	var zone:="river" if id=="village" and bank()=="river" else id
+	if zone not in diving.AREAS: return
 	if _farm.dive_day>=_farm.day:
-		message="오늘은 이미 잠수해서 석영을 얻었어요. 내일 다시 오세요."
+		message="오늘 잠수는 마쳤어요. 내일 다시 오세요."
 		queue_redraw()
 		return
-	if diving.open_view(_farm,id,listening): suspended=true
+	if diving.open_view(_farm,zone,listening): suspended=true
 
 func _guide()->void:
 	if not _extended: return
@@ -434,7 +450,7 @@ func close_region() -> void:
 	voyage.clear()
 	wild.reset("")
 	guide.reset()
-	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game]: modal.close_view()
+	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]: modal.close_view()
 	sound.reset()
 	road_sounds.reset()
 	pause_seat.reset()
@@ -554,6 +570,7 @@ func _process(delta: float) -> void:
 		if _speech_left==0:
 			if message==_last_dialogue: message=""
 			_conversing=""
+			clue_line=""
 	_clear_shore_line()
 	var speed:float=_farm.travel.SPEED.get(transport.kind,_farm.rider.speed(_held([KEY_SHIFT])))
 	var direction := Vector2(
@@ -771,6 +788,20 @@ func _input(event: InputEvent) -> void:
 			if pause_seat.sitting:
 				pause_seat.get_up(self)
 				if key==KEY_ESCAPE:return
+		if key==KEY_F8 and _shop.is_empty():
+			suspended=true
+			fish_album.open_view(_farm)
+			return
+		if key==KEY_F7 and _shop.is_empty():
+			suspended=true
+			story_view.open_view(_farm,id,avatar,listening)
+			return
+		if key==KEY_F9 and id=="reservoir" and bank()!="" and _shop.is_empty():
+			fishing_requested.emit("fishery")
+			return
+		if key==KEY_F5 and _shop.is_empty() and bank()!="":
+			fishing_requested.emit(bank())
+			return
 		if key!=KEY_E and _outings(key):return
 		if key==KEY_F4 and id=="village" and _shop.is_empty():
 			suspended=true
@@ -904,6 +935,10 @@ func interact() -> void:
 					guide.open_walk(self)
 			queue_redraw()
 			return
+	if _farm.rumors.nearby(_farm,id,avatar)>=0:
+		suspended=true
+		story_view.open_view(_farm,id,avatar,listening)
+		return
 	if _outings(KEY_E):return
 	if id=="coast":
 		if _near(voyage.ROCKS):
@@ -957,6 +992,9 @@ func interact() -> void:
 		return
 	if _near_fisher():
 		message = Shore.line(_farm.minute_of_day,_farm.weather_name())
+		return
+	if bank()!="" and _nearest().is_empty() and (not _upland or _farm.trail.near(self)<0):
+		fishing_requested.emit(bank())
 		return
 	if id=="backmountain" and _near(GOBLIN):
 		_greet_goblin()
@@ -1048,6 +1086,7 @@ func _nearest() -> Dictionary:
 	return closest
 
 func _say(who:Dictionary,value:String) -> void:
+	clue_line=""
 	_greetings[who.id]=[_farm.get_instance_id(),_farm.day]
 	_conversing=who.id
 	_speech_left=6.0
@@ -1106,7 +1145,12 @@ func _talk(who:Dictionary) -> void:
 			line=first
 	if id=="village" and _farm.council.greet(str(who.id),_farm.day):
 		line+="  ·  이제 가까운 이웃이에요!"
-	_say(who,"%s · %s" % [who.name,line])
+	var clue:String=_farm.rumors.tell(who.id)
+	if clue!="":
+		_say(who,"%s · %s"%[who.name,line])
+		clue_line=clue
+		_speech_left=9.0
+	else:_say(who,"%s · %s" % [who.name,line])
 
 func _greet_goblin()->void:
 	facing=avatar.direction_to(GOBLIN)
@@ -1927,6 +1971,14 @@ func _draw() -> void:
 			_box(Rect2(MINE-Vector2(20,36),Vector2(40,38)),"#3f4948","#a6aea1")
 			_r(Rect2(MINE-Vector2(12,27),Vector2(24,29)),"#172b31")
 		_tag(MINE-Vector2(0,45),"산중 광산",64,_near(MINE))
+	var tale:=preload("res://scripts/rumors.gd").LANDS.find(id)
+	if tale>=0 and _farm.rumors.knows(_farm,tale):
+		var glow:Vector2=_farm.rumors.POINTS[tale]
+		for n in 5:
+			var dot:=glow+Vector2(cos(_clock+n*1.25)*15,-8+sin(_clock*2+n*1.25)*10)
+			draw_circle(dot,5,Color(1,.81,.33,.3))
+			draw_circle(dot,1.9,GOLD)
+		_tag(glow-Vector2(0,34),"옛이야기",68,_near(glow))
 	if FISHING.has(id):
 		_fishing_pier()
 		voyage.draw_markers(self)
@@ -2059,7 +2111,17 @@ func _draw() -> void:
 				note=local.name+"   ·   "+local.label+"     T 이야기    ·   M → H 마실길"
 			else:
 				note="M → H 마실길   ·   ↑↓ 목적지 선택   ·   Space 산책 출발   ·   도착하면 E"
+	if not guide.strolling and _speech_left<=0 and bank()!="" and (message=="" or message.ends_with("에 도착했습니다.")):
+		note="F5 무료 낚시   ·   F8 길이 기록"+("   ·   F9 유료 낚시터" if id=="reservoir" else "")+("    V 잠수" if id in ["creek","coast","village","reservoir"] else "")+("   ·   R 그물·통발" if id in FISHING and _near(FISHING[id]) else "")
+		if id=="coast" and _near(voyage.ROCKS):note+="   ·   E 갯바위 620원"
+		if id=="coast" and _near(voyage.PORT):note+="   ·   E 승선 안내"
+	if _speech_left<=0 and _farm.rumors.nearby(_farm,id,avatar)>=0:
+		note="E   반짝이는 흔적 살펴보기    ·    F7  이웃에게 들은 이야기"
 	if pause_seat.sitting:note=message
+	if clue_line!="" and _speech_left>0 and _conversing!="":
+		_box(Rect2(34,59,572,51),"#253837","#ffcd77")
+		_t("옛이야기를 들었어요   ·   F7 구전 수첩",Vector2(48,78),534,12,GOLD)
+		_t(clue_line,Vector2(48,99),540,13,CREAM)
 	_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()

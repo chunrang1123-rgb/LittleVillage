@@ -3,6 +3,13 @@ extends "res://scripts/leisure.gd"
 ## replay and focus handling all follow the same contract as the culture street.
 const BOWL:=8
 const CAROM:=9
+var league:=preload("res://scripts/sports_hall.gd").new()
+
+func _finish()->void:
+	if mode!="play":return
+	super._finish()
+	if mode=="done":league.finish(points>=league.target)
+
 func open_view(farm,i:int,sound_on:=true)->void:
 	if farm==null or i not in [BOWL,CAROM]: return
 	_farm=farm
@@ -13,7 +20,17 @@ func open_view(farm,i:int,sound_on:=true)->void:
 	show()
 
 # The bowling lane projects the simulation in depth. The carom cloth uses a
-# direct plan view, so the player's mouse direction matches the cue precisely.
+# choice of a plan view or an angled table, both using the same physics.
+const CAM:=Rect2(11,4,121,26)
+var angled:=false
+
+func table_camera()->Transform2D:
+	if site!=CAROM or not angled:return Transform2D.IDENTITY
+	var center:=CLOTH.get_center()
+	var projection:=Transform2D(Vector2(0.89,0.145),Vector2(-0.40,0.635),Vector2.ZERO)
+	projection.origin=center-projection*center
+	return projection
+
 const STEP:=1.0/120.0
 const CLOTH:=Rect2(61,91,518,185)
 const BALL:=9.0
@@ -42,6 +59,8 @@ var _message:=""
 
 func _reset()->void:
 	super._reset()
+	league.setup(_farm,site)
+	angled=site==CAROM and league.level>=2
 	_cancel_drag()
 	_celebrate=0
 	_impact=0
@@ -78,9 +97,11 @@ func _rack()->void:
 				_standing[bodies.size()-1]=true
 	else:
 		var flip:=1 if (_day+_round+points)%2 else -1
-		_add(Vector2(165,182))
-		_add(Vector2(315,182+flip*12))
-		_add(Vector2(390,182-flip*48))
+		# Later drills turn the two-target shot around the midpoint.
+		var angle:float=[0.0,-0.11,0.15,-0.19,0.21][mini(progress,4)] if league.level>=2 else 0.0
+		var axis:=Vector2(302,182)
+		for original in [Vector2(165,182),Vector2(315,182+flip*12),Vector2(390,182-flip*48)]:
+			_add(axis+(original-axis).rotated(angle))
 	power=0.62
 	spin=0
 
@@ -224,6 +245,9 @@ func _keys(k:int,e:InputEventKey)->void:
 		else:close_view()
 		return
 	if rolling or dragging:return
+	if k==KEY_V and site==CAROM and not e.echo:
+		angled=not angled
+		return
 	if k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE] and not e.echo:
 		_main()
 		return
@@ -241,7 +265,8 @@ func _keys(k:int,e:InputEventKey)->void:
 			bodies[0].x=lane_x
 
 func _input(event:InputEvent)->void:
-	if not is_visible_in_tree():return
+	if not is_visible_in_tree() or _away:return
+	if mode=="ready" and league.handle(self,event):return
 	if mode!="play":
 		super._input(event)
 		return
@@ -254,20 +279,22 @@ func _input(event:InputEvent)->void:
 		if _away:return
 		var p:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
 		if not p.is_finite():return
+		var on_table:=table_camera().affine_inverse()*p
 		if event is InputEventMouseButton:
 			if event.button_index==MOUSE_BUTTON_RIGHT and event.pressed:_cancel_drag()
 			elif event.button_index==MOUSE_BUTTON_LEFT:
-				if not event.pressed:_release(p)
+				if not event.pressed:_release(on_table)
 				elif not event.double_click:
 					if EXIT.has_point(p):close_view()
 					elif PLAY.has_point(p):_main()
-					else:_start_drag(p)
+					elif site==CAROM and CAM.has_point(p) and not dragging and not rolling:angled=not angled
+					else:_start_drag(on_table)
 			elif not dragging and not rolling and event.pressed:
 				if event.button_index==MOUSE_BUTTON_WHEEL_UP:power=clampf(power+0.05,0.0,1.0)
 				if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:power=clampf(power-0.05,0.0,1.0)
 		elif event is InputEventMouseMotion and not rolling:
-			if dragging:_drag(p)
-			elif site==CAROM and CLOTH.has_point(p) and p.distance_to(bodies[0])>22:heading=(p-bodies[0]).angle()
+			if dragging:_drag(on_table)
+			elif site==CAROM and CLOTH.has_point(on_table) and on_table.distance_to(bodies[0])>22:heading=(on_table-bodies[0]).angle()
 		queue_redraw()
 
 func _process(delta:float)->void:
@@ -412,24 +439,33 @@ func _project(p:Vector2)->Vector2:
 	return Vector2(320+p.x*_scale_at(p.y),80+0.4*p.y)
 
 func _draw()->void:
+	if not visible or _farm==null:return
+	_paint_match()
+	if mode in ["ready","done"]:league.draw(self,mode=="done")
+
+func _paint_match()->void:
 	if not visible or _farm==null or bodies.is_empty(): return
 	var bowling:=site==BOWL
 	var tone:=Color("594177") if bowling else Color("205961")
 	draw_rect(Rect2(0,0,640,360),Color("131c2c"))
 	draw_rect(Rect2(0,0,640,34),tone)
 	draw_rect(Rect2(0,33,640,2),GOLD)
-	_text("솔내 실내체육관" if bowling else "한판 당구장",16,23,118,15,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
-	_text("볼링  ·  3프레임 핀 많이 쓰러뜨리기" if bowling else "당구  ·  흰 공으로 두 공 맞히기",136,23,379,16,Color.WHITE)
+	if site==CAROM and mode=="play":
+		_button(CAM,"V   위에서 보기" if angled else "V   사선 보기",Color("335069"),CREAM)
+	else:_text("솔내 실내체육관" if bowling else "한판 당구장",16,23,118,15,GOLD,HORIZONTAL_ALIGNMENT_LEFT)
+	var heading_text:="볼링  ·  3프레임 핀 많이 쓰러뜨리기" if bowling else "당구  ·  흰 공으로 두 공 맞히기"
+	if mode=="play" and league.active:heading_text=league.badge+"   ·   "+league.rival+"   /   "+league.goal()
+	_text(heading_text,136,23,379,15,Color.WHITE)
 	_button(EXIT,"Esc  나가기",tone.darkened(0.3),CREAM)
 	if bowling:
 		_lane()
 		if _celebrate>0:_strike_effect()
 	else: _table()
 	if _impact>0.0:
-		var center:=_project(Vector2(lane_x,LINE)) if bowling else bodies[0]
+		var center:=_project(Vector2(lane_x,LINE)) if bowling else table_camera()*bodies[0]
 		draw_arc(center,12+22*(1-_impact/0.14),-PI,PI,30,Color(MINT,_impact/0.14),1.8)
 	if _burst>0:
-		var center:=_project(_where) if bowling else _where
+		var center:=_project(_where) if bowling else table_camera()*_where
 		for i in 7:
 			var v:=Vector2.from_angle(i*TAU/7)
 			draw_line(center+v*8,center+v*(8+_burst*65),GOLD,2)
@@ -538,7 +574,7 @@ func _lane()->void:
 	if bodies[0].y>8:
 		var p:=_project(bodies[0])
 		var r:=10.8*_scale_at(bodies[0].y)
-		_orb(p,r,Color("4153ce"))
+		_orb(p,r,Color("f7bc39") if league.gear else Color("4153ce"))
 		draw_arc(p,r*0.69,0.2,1.9,20,Color("6fd6ef"),2)
 		for q in [Vector2(0.1,-0.22),Vector2(0.4,-0.19),Vector2(0.22,0.16)]:
 			draw_circle(p+q.rotated(bodies[0].y*0.06)*r,maxf(1.2,r*0.11),Color("282057"))
@@ -567,6 +603,14 @@ func _table()->void:
 	_text("성공   %d / 5"%points,255,60,104,14,GOLD)
 	_text("힘   %d%%"%roundi(power*100),375,60,85,13,CREAM)
 	_meter_bar(Rect2(465,51,137,9))
+	var camera:=table_camera()
+	if angled:
+		for depth in [12,8,4]:
+			var rails:=camera
+			rails.origin.y+=depth
+			draw_set_transform_matrix(rails)
+			_box(CLOTH.grow(18),Color("271727") if depth==12 else Color("76432a") if depth==8 else Color("985937"),11)
+		draw_set_transform_matrix(camera)
 	_box(CLOTH.grow(18),Color("462c24"),12)
 	_box(CLOTH.grow(15),Color("b67945"),11)
 	_box(CLOTH.grow(11),Color("633d31"),9)
@@ -586,9 +630,11 @@ func _table()->void:
 	if rolling:
 		for k in _motion.size():
 			draw_circle(_motion[k],4,Color(1,1,1,k*0.028))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 	for i in 3:
-		if _contacts.has(i): draw_circle(bodies[i],13,GOLD,false,1.7)
-		_orb(bodies[i],BALL,Color(["fff4e2","de3c31","ffbd2f"][i]))
+		var ball_pos:=camera*bodies[i]
+		if _contacts.has(i):draw_circle(ball_pos,13,GOLD,false,1.7)
+		_orb(ball_pos,BALL*0.9 if angled else BALL,Color(["fff4e2","de3c31","ffbd2f"][i]))
 
 func _guideline()->void:
 	# Same coordinates as the moving ball. The animated ticks flow towards
@@ -599,6 +645,10 @@ func _guideline()->void:
 		var point:=_lane_point(s)
 		points_.append(_project(point))
 		if absf(point.x)>HALF:break
+	if league.gear:
+		var mark:=_project(Vector2(0,PIN_Y))
+		draw_arc(mark,12,0,TAU,28,GOLD,2.5)
+		_text("가운데까지  %.1f°"%rad_to_deg(atan2(-lane_x,APPROACH)-heading),210,87,220,13,GOLD)
 	if points_.size()>1:
 		draw_polyline(points_,Color("20345e97"),4,true)
 		for i in range(0,points_.size(),2):
@@ -680,7 +730,7 @@ func _line_of_play()->void:
 			var after:=aim-normal*aim.dot(normal)*0.98
 			if after.length_squared()>0.01:
 				var dest:=_rail_ray(near,after.normalized())
-				_dots(near,near.move_toward(dest,80.0),GOLD)
+				_dots(near,near.move_toward(dest,205.0 if league.gear else 80.0),GOLD)
 			draw_arc(bodies[hit],BALL+3,-PI,PI,22,Color("fff3a768"),1.4)
 			break
 		if bounce==1:break
@@ -702,7 +752,7 @@ func _line_of_play()->void:
 		while not buffer.has_point(end) and tip.distance_to(end)>1:end=end.move_toward(tip,2)
 		draw_line(end+Vector2(0,3),tip+Vector2(0,3),Color("16253151"),6)
 		draw_line(end,tip,Color("452719"),6)
-		draw_line(end,tip,Color("f4cf87"),4)
+		draw_line(end,tip,GOLD if league.gear else Color("f4cf87"),5 if league.gear else 4)
 		draw_line(end,end.lerp(tip,0.4),Color("bb593d"),5)
 		draw_line(tip-n*5,tip,Color("d3edfd"),4)
 	if dragging:

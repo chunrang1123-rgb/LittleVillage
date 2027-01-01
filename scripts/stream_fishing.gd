@@ -1,12 +1,14 @@
 extends RefCounted
 ## Casts, nets and pots use the same seasonal habitats and a shared field guide.
 ## Game balance/habitats are fictional, not a guide to real fishing.
+const Lengths=preload("res://scripts/fish_lengths.gd")
+var logbook:=Lengths.new()
 const MAX_ATTEMPTS := 3
 const STAMINA_COST := 6
 const MAX_DAY := 4_000_000
 const RIG_NAMES := {"gyeonji":"여울 견지낚시","float":"민물 찌낚시","pole":"민물 대낚시",
 	"sea_float":"바다 릴찌낚시","surf":"바다 원투낚시","boat_jig":"선상 고패질","rock_float":"갯바위 흘림","lure":"루어낚시"}
-const RIGS := {"creek":["float","gyeonji"],"reservoir":["pole","float","lure"],
+const RIGS := {"river":["float","gyeonji","lure"],"fishery":["pole","float","lure"],"creek":["float","gyeonji"],"reservoir":["pole","float","lure"],
 	"coast":["sea_float","surf","lure"],"boat":["boat_jig","sea_float","lure"],
 	"rocks":["rock_float","surf","lure"],"island":["rock_float","sea_float"],"pond":["pole","float"]}
 const PREFERRED := {
@@ -19,7 +21,7 @@ const PREFERRED := {
 	"surf":["fish_rockfish","fish_flounder"]
 }
 const SITE_NAMES := {"creek":"계곡","reservoir":"저수지","coast":"바닷가"}
-const SPOTS:={"creek":"계곡","reservoir":"저수지","coast":"방파제","boat":"배낚시","rocks":"갯바위","island":"달숨섬"}
+const SPOTS:={"river":"솔내강","fishery":"산울 낚시터","creek":"계곡","reservoir":"저수지","coast":"방파제","boat":"배낚시","rocks":"갯바위","island":"달숨섬"}
 const ROD_NAMES:=["기본","탄소","명인"]
 const UPGRADE:=[1800,5800]
 const SINCE:=[8,29]
@@ -138,6 +140,11 @@ static func available_fish(season: String, weather: String, minute: int, site: S
 	var result: Array[String] = []
 	if minute < 0 or minute >= 1440:
 		return result
+	if site=="fishery":site="reservoir"
+	if site=="river":
+		result=available_fish(season,weather,minute,"creek")
+		result.append_array(available_fish(season,weather,minute,"reservoir"))
+		return result
 	# The farm pond is fed by the creek. No sea or reservoir species spawn here.
 	if site == "pond":
 		site = "creek"
@@ -196,16 +203,22 @@ func _choose(pool: Array[String], day: int, slot: int, skill_success: bool, spir
 
 # Rendering may inspect the deterministic successful slot while the farm
 # is paused. Inventory, stamina and attempt history still change only in attempt().
-func preview_catch(farm, site: String = "creek", rig: String = "") -> String:
+func length_for(farm,site:String,species:String,booking:=false)->int:
+	var ticket:bool=booking or logbook.spot==site
+	var n:=41+logbook.paid_casts if ticket else MAX_ATTEMPTS-remaining(farm.day)
+	return Lengths.measure(species,farm.day,n,rod_grade,use_bait,ticket)
+
+func preview_catch(farm, site: String = "creek", rig: String = "",booking:=false) -> String:
 	var day: int = farm.day
 	if not RIGS.has(site) or (rig != "" and rig not in RIGS[site]):
 		return ""
 	var pool := _active_pool(farm,site)
-	if remaining(day) == 0 or pool.is_empty() or not farm.vitals.can_spend(STAMINA_COST):
+	var ticket:bool=booking or logbook.spot==site
+	if (not ticket and remaining(day)==0) or pool.is_empty() or not farm.vitals.can_spend(3 if ticket else STAMINA_COST):
 		return ""
 	var pet = farm.get("guardians")
 	var bonus: int = pet.rare_weight_extra() if pet != null else 0
-	return _choose(pool,day,MAX_ATTEMPTS-remaining(day),true,bonus,rig if rig != "" else RIGS[site][0])
+	return _choose(pool,day,41+logbook.paid_casts if ticket else MAX_ATTEMPTS-remaining(day),true,bonus+int(ticket)*2,rig if rig != "" else RIGS[site][0])
 
 func attempt(farm, skill_success: bool = false, outcome: int = 0, site: String = "creek", rig: String = "") -> Dictionary:
 	var day: int = farm.day
@@ -213,14 +226,15 @@ func attempt(farm, skill_success: bool = false, outcome: int = 0, site: String =
 		return _result(false,false,"","이 물가에 맞는 채비를 골라 주세요.",day)
 	if outcome not in [-1,0,1]:
 		return _result(false,false,"","유효하지 않은 낚시 결과입니다.",day)
-	if remaining(day) == 0:
+	var ticket:bool=site==logbook.spot
+	if not ticket and remaining(day) == 0:
 		return _result(false,false,"","오늘의 낚시 횟수를 모두 사용했습니다.",day)
 	var pool := _active_pool(farm,site)
 	if pool.is_empty():
 		return _result(false,false,"","지금은 물고기가 활동하지 않는 시간입니다.",day)
-	if not farm.vitals.can_spend(STAMINA_COST):
+	if not farm.vitals.can_spend(3 if ticket else STAMINA_COST):
 		return _result(false,false,"","낚시에 필요한 스태미너가 부족합니다.",day)
-	var slot := MAX_ATTEMPTS - remaining(day)
+	var slot := 41+logbook.paid_casts if ticket else MAX_ATTEMPTS-remaining(day)
 	# First legal cast of each day is guaranteed a bite, so quiet play remains
 	# profitable. Further casts can miss; rain and optional timing skill help.
 	var chance: int = {"Clear":75,"Rain":85,"Wind":65,"Snow":70}.get(farm.weather_name(),65)
@@ -231,26 +245,34 @@ func attempt(farm, skill_success: bool = false, outcome: int = 0, site: String =
 	var spirit_weight: int = pet.rare_weight_extra() if pet != null else 0
 	chance = mini(100,chance+spirit_chance)
 	var caught := outcome == 1 or (outcome == 0 and (slot == 0 or _roll(day,slot,1,100) < chance))
-	var item := _choose(pool,day,slot,skill_success or outcome == 1,spirit_weight,rig if rig != "" else RIGS[site][0]) if caught else ""
-	if caught and not farm.add_item(item,1):
+	var item := _choose(pool,day,slot,skill_success or outcome == 1,spirit_weight+int(ticket)*2,rig if rig != "" else RIGS[site][0]) if caught else ""
+	var mm:=length_for(farm,site,item)
+	var released:=caught and Lengths.release(item,mm)
+	if caught and not released and not farm.add_item(item,1):
 		return _result(false,false,"","물고기를 넣을 보관함 공간이 부족합니다.",day)
 	# Commit only after all validation and the inventory capacity check.
-	farm.vitals.spend(STAMINA_COST)
+	farm.vitals.spend(3 if ticket else STAMINA_COST)
 	if use_bait:
 		bait-=1
 		use_bait=bait>0
-	_day = day
-	_attempts = slot+1
+	if ticket:logbook.settle(site,caught and not released,mm)
+	else:
+		_day = day
+		_attempts = slot+1
 	if caught and not _discovered.has(item):
 		_discovered.append(item)
-	_missed_only = _discovered.is_empty()
+	_missed_only = _discovered.is_empty() and _day!=0
 	var message := "%s 1마리 낚았습니다!" % FISH[item].label if caught else "물고기가 미끼를 놓고 달아났습니다."
+	if caught:message=FISH[item].label+"   "+logbook.note(item,mm)
 	if caught and farm.has_method("train_class"): farm.train_class("water",2)
 	if caught and pet != null:
 		var note: String = pet.record("cheongryong",day)
 		if not note.is_empty():
 			message += " · "+note
-	return _result(true,caught,item,message,day)
+	var result:=_result(true,caught,item,message,day)
+	result.mm=mm
+	result.released=released
+	return result
 
 # A farm day starts at 06:00. Count the hours skipped during sleep as well.
 static func _stamp(day: int, minute: int) -> int:
@@ -320,12 +342,25 @@ func haul(farm, site: String, kind: String) -> Dictionary:
 	if not row.ready:
 		return {"ok":false,"message":"아직 %d분 더 기다려야 해요." % row.remaining}
 	var entry: Dictionary = _gear[kind]
-	var items := _haul_items(farm,entry,kind)
-	if items.is_empty() or not farm._exchange({},items):
+	var raw:=_haul_items(farm,entry,kind)
+	var items:={}
+	var measured:=[]
+	var released:=0
+	for id in raw:
+		for j in raw[id]:
+			var mm:=Lengths.measure(id,entry.day,(10 if kind=="net" else 20)+measured.size())
+			measured.append([id,mm])
+			if Lengths.release(id,mm):released+=1
+			else:items[id]=int(items.get(id,0))+1
+	if raw.is_empty() or (not items.is_empty() and not farm._exchange({},items)):
 		return {"ok":false,"message":"가방에 자리를 비우고 다시 거두세요."}
 	entry.site = ""
 	entry.hauls += 1
 	var names: Array[String] = []
+	for row_ in measured:
+		logbook.note(row_[0],row_[1])
+		if row_[0] not in _discovered:_discovered.append(row_[0])
+	if released:names.append("어린 물고기 %d마리 방류"%released)
 	for id in items:
 		if not _discovered.has(id):
 			_discovered.append(id)
@@ -338,6 +373,7 @@ func haul(farm, site: String, kind: String) -> Dictionary:
 
 func snapshot() -> Dictionary:
 	var data := {"day":_day,"attempts":_attempts,"discovered":_discovered.duplicate()}
+	if not logbook.snapshot().is_empty():data["lengths"]=logbook.snapshot()
 	if rod_grade!=1 or bait>0: data["tackle"]=[rod_grade,bait,use_bait]
 	if _missed_only:
 		data["missed_only"] = true
@@ -351,6 +387,8 @@ static func _whole(value: Variant, minimum: int, maximum: int) -> bool:
 func restore(data: Variant, max_day: int = MAX_DAY, current_minute: Variant = 119) -> bool:
 	if not data is Dictionary:
 		return false
+	var logs:=Lengths.new()
+	if data.has("lengths") and not logs.restore(data.lengths,max_day):return false
 	var gear := {}
 	var hauls := 0
 	var haul_capacity := 0
@@ -382,7 +420,7 @@ func restore(data: Variant, max_day: int = MAX_DAY, current_minute: Variant = 11
 	var missed: bool = data.has("missed_only")
 	if missed and (typeof(data["missed_only"]) != TYPE_BOOL or not data["missed_only"]):
 		return false
-	if data.size() != 3+int(missed)+int(data.has("gear"))+int(data.has("tackle")) or not _whole(data.get("day"),0,mini(MAX_DAY,max_day)) or not _whole(data.get("attempts"),0,MAX_ATTEMPTS):
+	if data.size() != 3+int(missed)+int(data.has("lengths"))+int(data.has("gear"))+int(data.has("tackle")) or not _whole(data.get("day"),0,mini(MAX_DAY,max_day)) or not _whole(data.get("attempts"),0,MAX_ATTEMPTS):
 		return false
 	var day := int(data.day)
 	var attempts := int(data.attempts)
@@ -396,11 +434,15 @@ func restore(data: Variant, max_day: int = MAX_DAY, current_minute: Variant = 11
 	if missed:
 		if day == 0 or not found.is_empty() or hauls > 0:
 			return false
-	elif (day == 0 and hauls == 0) != found.is_empty():
+	elif (day == 0 and hauls == 0 and logs.records.is_empty()) != found.is_empty():
 		return false
 	var casts := (day-1)*MAX_ATTEMPTS+attempts if day > 0 else 0
-	if found.size() > casts+haul_capacity:
+	for species in logs.records:
+		if species not in found:return false
+	if logs.freed>casts+haul_capacity+logs.paid_casts:return false
+	if found.size() > casts+haul_capacity+logs.paid_casts:
 		return false
+	logbook=logs
 	rod_grade=int(tackle[0])
 	bait=int(tackle[1])
 	use_bait=tackle[2]

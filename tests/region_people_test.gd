@@ -45,7 +45,12 @@ func run() -> void:
 			seasonal_lines.append(follow_up)
 			area.interact()
 			check(area.message==introduction,"repeat dialogue is reversible "+location)
-			check(farm.snapshot()==before,"conversation does not change the save "+location)
+			var after:=farm.snapshot()
+			if location in ["backmountain","reservoir","coast"]:
+				check(after.has("rumors"),"a first local story persists "+location)
+				after.erase("rumors")
+				before.erase("rumors")
+			check(after==before,"conversation only records the local story "+location)
 
 	var requested: Array[String] = []
 	area.fishing_requested.connect(func(location: String): requested.append(location))

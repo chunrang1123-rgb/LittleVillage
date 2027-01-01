@@ -168,6 +168,10 @@ func input(c,event:InputEvent)->void:
 		if not event.pressed or event.echo:return
 		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
 		match k:
+			KEY_P:
+				if c._shop=="seeds" and not c._farm.paddy.ship_label().is_empty():
+					_pending.clear()
+					_note=c._farm.paddy.ship(c._farm,c)
 			KEY_ESCAPE,KEY_E:_exit(c)
 			KEY_TAB:_switch(c,not selling)
 			KEY_UP,KEY_W:_choose(c,index-1)
@@ -284,4 +288,7 @@ func draw(c)->void:
 		c._t(("받을 돈    " if selling else "낼 돈    ")+"%d원"%(count*_price(f,id)),Vector2(377,234),212,13,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		_button(c,ACCEPT,"Enter   거래 확정" if not _pending.is_empty() else "Enter   "+("판매" if selling else "구입"),true)
 	c._t(_note,Vector2(46,305),548,13,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-	c._t("Tab  구입·판매    ↑ ↓  품목    ← →  수량    End  최대    Enter  선택·확정",Vector2(45,330),550,12,MINT,HORIZONTAL_ALIGNMENT_CENTER)
+	var help:="Tab  구입·판매    ↑ ↓  품목    ← →  수량    End  최대    Enter  선택·확정"
+	if c._shop=="seeds" and not f.paddy.ship_label().is_empty():
+		help="P  쌀 출하  "+f.paddy.ship_label()+"    ·    Tab 거래 전환   Enter 선택·확정"
+	c._t(help,Vector2(45,330),550,12,MINT,HORIZONTAL_ALIGNMENT_CENTER)

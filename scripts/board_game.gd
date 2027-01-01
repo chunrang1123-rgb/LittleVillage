@@ -11,6 +11,13 @@ var waiting:=0.0
 var streak:=PackedVector2Array()
 var result:=""
 
+var league:=preload("res://scripts/sports_hall.gd").new()
+
+func _finish()->void:
+	if mode!="play":return
+	super._finish()
+	if mode=="done":league.finish(result=="내가 이겼어요!")
+
 func open_view(farm,i:int,sound_on:=true)->void:
 	if farm==null or i!=10:return
 	_farm=farm
@@ -22,6 +29,7 @@ func open_view(farm,i:int,sound_on:=true)->void:
 
 func _reset()->void:
 	super._reset()
+	league.setup(_farm,site)
 	board.resize(N*N)
 	board.fill(0)
 	cursor=Vector2i(5,5)
@@ -52,11 +60,18 @@ func _value(p:Vector2i,color:int)->int:
 
 func reply()->Vector2i:
 	var best:=Vector2i(-1,-1)
-	var score:=-1
+	var score:=-1000
 	for j in N*N:
 		if board[j]:continue
 		var p:=Vector2i(j%N,j/N)
 		var value:=_value(p,2)*11+_value(p,1)*9+posmod(19*j+13*_day+17*_round,33)
+		if league.active:
+			var attack:=_value(p,2)
+			var guard:=_value(p,1)
+			var noise:int=[1500,700,170,33,7][league.level]
+			value=attack*11+guard*(5+league.level)+posmod(19*j+13*_day+17*_round,noise)
+			if league.level==4 and maxi(attack,guard)<100000:
+				value-=absi(p.x-5)+absi(p.y-5)
 		if value>score:
 			best=p
 			score=value
@@ -96,6 +111,7 @@ func _main()->void:
 
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree() or _away:return
+	if mode=="ready" and league.handle(self,e):return
 	if e is InputEventKey:
 		get_viewport().set_input_as_handled()
 		if not e.pressed:return
@@ -117,6 +133,11 @@ func _input(e:InputEvent)->void:
 	super._input(e)
 
 func _draw()->void:
+	if not visible or _farm==null:return
+	_paint_match()
+	if mode in ["ready","done"]:league.draw(self,mode=="done")
+
+func _paint_match()->void:
 	if not visible or not _farm:return
 	draw_rect(Rect2(0,0,640,360),Color("222733"))
 	_box(Rect2(22,30,316,305),Color("854731"),9)
@@ -135,16 +156,27 @@ func _draw()->void:
 		var center:=_pos(pt)
 		draw_circle(center+Vector2(1,2),11,Color("472914a9"))
 		draw_circle(center,10.8,Color("14181d") if value==1 else Color("e2ddce"))
-		draw_circle(center-Vector2(1,1),9.1,Color("2a3040") if value==1 else Color("fffbed"))
+		draw_circle(center-Vector2(1,1),9.1,GOLD if value==1 and league.gear else Color("2a3040") if value==1 else Color("fffbed"))
 		draw_circle(center-Vector2(3,4),2.7,Color("ffffff45"))
 		if pt==last:draw_circle(center,3,Color("fc6140"))
+	if mode=="play" and league.gear and waiting<=0:
+		var best:=-1000
+		var move:=Vector2i(5,5)
+		for k in N*N:
+			var p:=Vector2i(k%N,k/N)
+			if _at(p)!=0:continue
+			var choice:=_value(p,1)*11+_value(p,2)*9-absi(5-p.x)-absi(5-p.y)
+			if choice>best:
+				best=choice
+				move=p
+		draw_arc(_pos(move),8,0,TAU,24,Color("ce3d3a"),3)
 	if mode=="play":draw_arc(_pos(cursor),11,0,TAU,28,Color("098682"),2)
 	if streak.size()==2:draw_line(streak[0],streak[1],Color("eb5733"),3)
-	_text("한판 당구장   /   2층 보드게임방",355,64,258,13,GOLD)
+	if mode=="play":_text(league.rival+"   /   "+league.badge if league.active else "한판 당구장   /   2층 보드게임방",355,64,258,13,GOLD)
 	_text("동네 오목 한 판",350,101,268,24,CREAM)
 	_box(Rect2(365,122,238,38),Color("305b55"))
 	var status:="먼저 다섯 알을 이으세요."
-	if mode=="play":status="이웃이 생각 중이에요." if waiting>0 else "내 차례   ·   검은 돌"
+	if mode=="play":status="이웃이 생각 중이에요." if waiting>0 else "내 차례   ·   황금 돌" if league.gear else "내 차례   ·   검은 돌"
 	if mode=="late":status="내일 다시 만나요."
 	if mode=="done":status=result
 	_text(status,365,147,238,15,CREAM)

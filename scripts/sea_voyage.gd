@@ -219,7 +219,7 @@ func draw(c)->void:
 			if i==0 or special: Art.sprite(c,"bluebay",6+i,Rect2(x+61,90,135,78))
 			else: _print(c,"?",x,146,257,42,Color("#acc7c0"))
 			_print(c,("▶  " if i==selected else "")+["앞바다 배낚시","달숨섬" if special else "안개에 가린 섬"][i],x,195,257,17,GOLD if i==selected else PAPER)
-			_print(c,["참돔 · 방어  /  매일 출항","달비늘치 · 별꽃비단어" if special else "매 계절 7일 · 21일 개방"][i],x,229,257,12)
+			_print(c,["참돔 · 방어  /  첫 투척 시 720원","달비늘치 · 별꽃비단어" if special else "매 계절 7일 · 21일 개방"][i],x,229,257,12)
 		prompt="← → 항로 선택    ·    Enter 승선    ·    Esc 취소"
 		line=notice if notice!="" else ("오늘은 안개가 걷혔어요. 달빛이 비치는 섬으로 갈 수 있어요." if special else "영수 아저씨  ·  낚싯대만 챙겨. 내가 태워다 줄게.")
 	elif mode=="sail":
@@ -239,7 +239,7 @@ func draw(c)->void:
 		c.draw_line(Vector2(0,192+lift),Vector2(640,192+lift),Color("#f0f4ec"),3)
 		Actor.draw_actor(c,Vector2(319,252+lift),Vector2.UP,false,0,false,false)
 		Art.sprite(c,"wildlife",3,Rect2(99,212+lift,78,53))
-		prompt="E  배낚시    ·    고패질, 릴찌, 루어    ·    Esc 포구로"
+		prompt="E  배낚시    ·    720원 · 36초    고패질, 릴찌, 루어    ·    Esc 포구로"
 		if line=="": line="선장 영수  ·  고기가 배 밑에 붙었어. 미끼를 내려서 천천히 들어 봐."
 	else:
 		title="달숨섬  ·  달빛 물목"

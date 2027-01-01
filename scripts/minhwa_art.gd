@@ -154,7 +154,7 @@ static func tile(c,index: int,bounds: Rect2,tint: Color = Color.WHITE,tile_size:
 	return true
 
 static func fishing_background(c,bounds: Rect2,tint: Color = Color.WHITE,location: String = "산골 계곡") -> bool:
-	var water: String = {"달숨섬":"moonsea","동해 갯바위":"bluerocks","동해 앞바다":"blueboat","동해 방파제":"seafront","동해 바닷가":"seafront","산골 연못":"pond","호수와 댐":"reservoir"}.get(location,"fishing")
+	var water: String = {"산울 낚시터":"reservoir","솔내강":"fishing","달숨섬":"moonsea","동해 갯바위":"bluerocks","동해 앞바다":"blueboat","동해 방파제":"seafront","동해 바닷가":"seafront","산골 연못":"pond","호수와 댐":"reservoir"}.get(location,"fishing")
 	if texture(water) == null: water = "fishing"
 	return backdrop(c,water,bounds,tint,0.68)
 

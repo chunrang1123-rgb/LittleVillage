@@ -67,7 +67,7 @@ func play(r,location:String)->void:
 	if hold: r.key(KEY_SPACE,false)
 	r.verify(cast.stage==Angling.Stage.RESULT and cast.outcome==1,"낚아 올리기")
 	await r.wait_frames(37)
-	r.verify(not cast.active and farm.item_count(species)==count+1 and farm.fishing.remaining(farm.day)==attempts-1,"어획 확인 "+species)
+	r.verify(not cast.active and farm.item_count(species)==count+int(not Angling.Scale.release(species,cast.length_mm)) and farm.fishing.remaining(farm.day)==attempts-1,"어획 확인 "+species)
 	if cast.active: await r.press(KEY_ESCAPE,21)
 	await r.press(KEY_ESCAPE,3)
 	r.verify(not area.visible and not cast.visible,"농장 복귀")

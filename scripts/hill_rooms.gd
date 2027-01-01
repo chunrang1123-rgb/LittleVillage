@@ -80,7 +80,7 @@ var _elapsed:=0.0
 var _paint:=[-1,-1,-1]
 var _picture:=[0,0,1]
 var _warn:=0.0
-var _spin:=0.0
+var bench:=preload("res://scripts/hill_workbench.gd").new()
 var _tone:=COLORS[0]
 
 func _ready()->void:
@@ -111,6 +111,7 @@ func open_view(farm,site_id:int,sound_on:=true)->void:
 	queue_redraw()
 
 func _reset()->void:
+	bench.stop_input()
 	phase=0
 	note=""
 	_keys.clear()
@@ -142,7 +143,7 @@ func _act()->void:
 	_reset()
 	phase=1
 	_step=0
-	_spin=0
+	if site in [1,3]:bench.setup(self)
 	_elapsed=0
 	_warn=0
 	_cursor=1
@@ -154,9 +155,6 @@ func _finish()->void:
 	phase=2
 	note=_farm.hills.finish(_farm,site)
 	_ring(1.6)
-
-func _strength()->float:
-	return 1.0-absf(fposmod(_elapsed/4.0,2.0)-1.0)
 
 func _play(key:int)->void:
 	_warn=0
@@ -171,14 +169,7 @@ func _play(key:int)->void:
 				_step+=1
 				_ring(0.83+_step*0.18)
 				if _step==3: _finish()
-		1:
-			if key not in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]: return
-			if (_step%2==0)!=(key in [KEY_A,KEY_LEFT]):
-				_warn=0.7
-				return
-			_step+=1
-			_ring(0.65+0.13*(_step%2))
-			if _step==8: _finish()
+		1,3:bench.press(self,key)
 		2:
 			if key<KEY_1 or key>KEY_3: return
 			_paint[_step]=key-KEY_1
@@ -187,10 +178,6 @@ func _play(key:int)->void:
 			if _step==3:
 				_picture=_paint.duplicate()
 				_finish()
-		3:
-			if key not in [KEY_SPACE,KEY_ENTER]: return
-			if _strength()>=0.49 and _strength()<=0.82: _finish()
-			else: _warn=1.0
 
 func _click(p:Vector2)->void:
 	if EXIT.has_point(p):
@@ -205,13 +192,9 @@ func _click(p:Vector2)->void:
 				if Rect2(176,143,288,74).has_point(p):
 					_cursor=int((p.x-176)/72)
 					_play(KEY_SPACE)
-			1:
-				if Rect2(138,137,364,90).has_point(p):
-					_play(KEY_LEFT if p.x<320 else KEY_RIGHT)
+			1,3:bench.click(self,p)
 			2:
 				if Rect2(176,215,288,39).has_point(p): _play(KEY_1+int((p.x-176)/96))
-			3:
-				if Rect2(145,105,350,165).has_point(p): _play(KEY_SPACE)
 	elif ACTION.has_point(p) or Rect2(station-Vector2(64,130),Vector2(128,152)).has_point(p):
 		_act()
 	elif Rect2(280,291,80,22).has_point(p): close_view()
@@ -222,14 +205,16 @@ func _click(p:Vector2)->void:
 
 func _input(event:InputEvent)->void:
 	if not is_visible_in_tree(): return
-	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		_click(get_local_mouse_position())
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:_click(get_global_transform_with_canvas().affine_inverse()*event.position)
+		elif phase==1 and site==3:bench.release(self,KEY_SPACE)
 		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey: return
 	get_viewport().set_input_as_handled()
 	var key:int=event.physical_keycode if event.physical_keycode else event.keycode
 	if not event.pressed:
+		if phase==1 and site==3:bench.release(self,key)
 		_keys.erase(key)
 		return
 	if event.echo: return
@@ -247,6 +232,7 @@ func _input(event:InputEvent)->void:
 
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		bench.stop_input()
 		_keys.clear()
 		_route.clear()
 
@@ -259,7 +245,7 @@ func _process(delta:float)->void:
 	_talk=maxf(0,_talk-delta)
 	_warn=maxf(0,_warn-delta)
 	if phase==1: _elapsed+=delta
-	_spin=move_toward(_spin,_step,delta*6)
+	if phase==1 and site in [1,3]:bench.tick(delta)
 	if phase==0: _walk(delta)
 	queue_redraw()
 
@@ -474,6 +460,9 @@ func _cup(p:Vector2,k:float,strong:float)->void:
 	draw_set_transform(Vector2.ZERO)
 
 func _activity()->void:
+	if phase==1 and site in [1,3]:
+		bench.draw(self)
+		return
 	draw_rect(Rect2(0,34,640,326),Color("211b27b9"))
 	_box(Rect2(104,52,432,261),INK,12)
 	_box(Rect2(107,55,426,255),WHITE,10)
@@ -496,16 +485,8 @@ func _activity()->void:
 			guide="좌우 이동 후 스페이스로 빨간 칸 찍기   ·   칸 클릭도 가능"
 			if _warn>0: guide="지금은 빨간 표시가 있는 칸에 찍어 보세요."
 		1:
-			_mill(Vector2(320,177),1.2,PI*_spin/2)
-			for i in 8:
-				_box(Rect2(207+i*29,233,24,9),_tone if i<_step else Color("d5c5a9"))
-			for i in 2:
-				var hit:=_step%2==i and phase==1
-				_button(Rect2(144+i*266,154,86,46),["왼쪽  A","오른쪽  D"][i],_tone if hit else Color("e2cfb1"),WHITE if hit else INK)
-			for i in _step*3:
-				draw_rect(Rect2(248+int(i*13)%132,217-i%5,4,4),Color("b68a62"))
-			guide="왼쪽과 오른쪽을 번갈아 누르세요   ·   방향키 또는 클릭"
-			if _warn>0: guide="이번에는 반대쪽으로 돌려 보세요."
+			_mill(Vector2(320,162),1.3,0)
+			_text("갓 빻은 메밀 향이 마당까지 퍼져요.",140,228,360,14,_tone)
 		2:
 			_landscape(220,115,5,_paint)
 			if phase==1:
@@ -516,16 +497,8 @@ func _activity()->void:
 					_box(Rect2(x+31,221,51,25),PALETTE[_step][i])
 				guide=["하늘","산등성이","들꽃"][_step]+"에 어울리는 색을 골라요   ·   1 / 2 / 3 또는 클릭"
 		3:
-			var strength:=_strength()
-			_box(Rect2(171,112,298,86),Color("b7a37c"))
-			_cup(Vector2(320,168),1.04,strength)
-			_box(Rect2(169,216,302,18),INK)
-			draw_rect(Rect2(173,220,294,10),Color("d6b277"))
-			draw_rect(Rect2(317,220,97,10),Color("48964d"))
-			_box(Rect2(169+294*strength,211,8,28),INK)
-			_box(Rect2(171+294*strength,213,4,24),WHITE)
-			guide="바늘이 초록 구간에 닿으면 스페이스 또는 찻잔 클릭"
-			if _warn>0: guide="조금 이르네요. 더 기다려 봐요." if strength<0.49 else "바늘이 돌아올 때 한 번 더 눌러요."
+			_cup(Vector2(320,166),1.65,.48)
+			_text(bench.TEA[bench.kind]+"   ·   "+bench.TASTE[bench.kind],128,230,384,13,_tone)
 	if phase==1:
 		_text(guide,121,284,398,13,_tone if _warn<=0 else Color("af3021"))
 	else:

@@ -1,6 +1,6 @@
 extends RefCounted
 ## A sports park in the east quarter. Elapsed time, targets and the walking
-## circuit belong to this visit. Only today's shared recovery is durable.
+## circuit belong to this visit. Completed ranked events update the sports log.
 const Art=preload("res://scripts/minhwa_art.gd")
 const Runners=preload("res://scripts/resident_art.gd")
 const ENTRY:=Vector2(3450,620)
@@ -32,6 +32,8 @@ const PROPS:=[
 	[5,3813,711,47,39],[5,3813,853,54,38],[6,3290,703,80,81],
 	[4,3298,770,67,68],[2,3364,770,59,61],[3,3514,779,67,77],[3,3710,779,67,77]
 ]
+var league:=preload("res://scripts/sports_hall.gd").new()
+var _saved_grip:=false
 var playing:=false
 var sport:=""
 var laps:=-1
@@ -141,6 +143,8 @@ func interact(c)->bool:
 		return true
 	playing=true
 	sport=where
+	league.setup(c._farm,11+["basket","bars","step"].find(sport))
+	_saved_grip=false
 	score=0
 	tries=0
 	_timer=0
@@ -246,10 +250,13 @@ func _aim_at(pos:Vector2)->void:
 	aim=(pos-START).clamp(Vector2(30,-123),Vector2(167,-47))
 	_driven=true
 
+func _reach()->float:
+	return (REACH-(float(league.level)*1.2 if league.active else 0.0))*(1.25 if league.gear else 1.0)
+
 func _shoot()->void:
 	_release=aim*3
 	var diff:=_error(_release)
-	_success=absf(diff)<=REACH
+	_success=absf(diff)<=_reach()
 	_airtime=_fall(_release,_rim().y)
 	_flight=THROW
 	result="골인!" if _success else "조금 낮아요" if _airtime<0 else "조금 짧아요" if diff<0 else "조금 길어요"
@@ -262,6 +269,10 @@ func _pull(side:int)->void:
 	_pulse=0.25
 	_hand=side
 	if side!=_next_hand():
+		if league.gear and not _saved_grip:
+			_saved_grip=true
+			result="황금 장갑으로 버텼어요!"
+			return
 		_slips+=1
 		result="반대 손을 써 보세요."
 		# A misplaced grip lowers the player one notch. Keep the next
@@ -296,7 +307,7 @@ func _pedal(dt:float)->void:
 		if _success:score=3
 
 func _steady()->bool:
-	return cadence>=0.38 and cadence<=0.71
+	return cadence>=(0.32 if league.gear else 0.38) and cadence<=(0.77 if league.gear else 0.71)
 
 func _leave()->void:
 	playing=false
@@ -304,8 +315,12 @@ func _leave()->void:
 	_toast=0
 	cancel_input()
 
+func _available()->bool:
+	return tries==0 and _flight<=0 and not finished and not _started and not dragging and _grips==0 and _slips==0 and not _saved_grip
+
 func input_event(c,event:InputEvent)->void:
 	if not playing:return
+	if _available() and league.handle(c,event):return
 	if event is InputEventKey:
 		if event.echo:return
 		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
@@ -370,7 +385,7 @@ func advance(c,delta:float)->void:
 	if not playing:
 		_lap(c,delta)
 		return
-	if finished:return
+	if finished or league.menu:return
 	_pulse=maxf(0,_pulse-delta)
 	if sport=="step":
 		if not _started:return
@@ -396,6 +411,12 @@ func advance(c,delta:float)->void:
 	cancel_input()
 	var ok:=_success if sport=="step" else score>=2
 	result="운동 성공!    "+_reward(c) if ok else "연습 끝!   다음에는 더 잘할 수 있어요."
+	if league.active:
+		var won:=score>=league.target
+		if sport=="bars":won=_slips<=league.target
+		if sport=="step":won=_success and _timer<=league.target/10.0+0.001
+		league.finish(won)
+		if not won and ok:result=result.replace("운동 성공!", "일일 운동 완료")
 
 func _court(c)->void:
 	c.draw_rect(COURT.grow(6),Color("#7b5441"))
@@ -588,7 +609,7 @@ func _basket(c)->void:
 	c._r(Rect2(right.x+2,right.y+5,3,51),"#df8253")
 	var marker:=Color("ffd374")
 	var doing:=_flight>0
-	var aimed:=absf(_error(aim*3.0))<=REACH
+	var aimed:=absf(_error(aim*3.0))<=_reach()
 	if not doing and not finished:
 		var stop:=_fall(aim*3,238)
 		for j in 32:
@@ -640,7 +661,9 @@ func _basket(c)->void:
 	var hand:=Vector2(160,200-bob-37*extend)
 	_limb(c,Vector2(121,199-bob),elbow,Color("e2a350"),14)
 	_limb(c,elbow,hand,Color("ffca8e"),10)
-	if not finished:_ball(c,ball,10,launch_time*8 if doing else 0)
+	if not finished:
+		if league.gear:c.draw_circle(ball,13,SUN)
+		_ball(c,ball,10,launch_time*8 if doing else 0)
 	c._box(Rect2(rim-Vector2(27,2),Vector2(59,5)),"#e55a33","#8b3c2e")
 	c.draw_line(rim-Vector2(27,2),rim+Vector2(32,-2),marker,2)
 	if doing and launch_time>0.79:
@@ -670,7 +693,7 @@ func _bars(c)->void:
 		var elbow:=Vector2(320+side*(38+16*_lift),lerpf(mid.y-17,107,0.55)+20*_lift)
 		_limb(c,mid+Vector2(14*side,-7),elbow,Color("e99e4c"))
 		_limb(c,elbow,grip,Color("f8c18e"),9)
-		c._box(Rect2(grip-Vector2(8,8),Vector2(16,13)),"#fac180","#754238")
+		c._box(Rect2(grip-Vector2(8,8),Vector2(16,13)),"#ffcc45" if league.gear else "#fac180","#754238")
 		if _hand==k and _pulse>0:c.draw_arc(grip,12+(0.25-_pulse)*20,0,TAU,20,SUN,2)
 		var on:=_next_hand()==k and _flight<=0
 		var r:Rect2=HANDS[k]
@@ -721,14 +744,14 @@ func _bike(c)->void:
 	var dial:=Vector2(438,178)
 	_plaque(c,Rect2(324,54,226,209),Color("193542f7"),Color("dab075"))
 	c.draw_arc(dial,80,PI,TAU,56,Color("757e84"),12)
-	c.draw_arc(dial,80,PI*1.38,PI*1.71,32,MINT,12)
+	c.draw_arc(dial,80,PI*(1.32 if league.gear else 1.38),PI*(1.77 if league.gear else 1.71),32,SUN if league.gear else MINT,12)
 	for i in 11:
 		var needle:=Vector2.from_angle(PI*(1+i*0.1))
 		c.draw_line(dial+needle*68,dial+needle*62,PALE,1.5)
 	c.draw_line(dial,dial+Vector2.from_angle(PI*(1+cadence))*69,CHERRY,4)
 	c.draw_circle(dial,7,SUN)
 	_label(c,"페달 속도",326,80,225,13)
-	_label(c,"누르기" if cadence<0.38 else "떼기" if cadence>0.71 else "좋아요!",326,203,225,14,MINT if _steady() else PALE)
+	_label(c,"좋아요!" if _steady() else "누르기" if cadence<0.38 else "떼기",326,203,225,14,MINT if _steady() else PALE)
 	_label(c,"유지  %.1f / 5초"%_good,333,226,205,15,MINT if _steady() else PALE)
 	c._r(Rect2(345,235,186,11),"#45606a")
 	c.draw_rect(Rect2(345,235,186*_good/EFFORT,11),MINT)
@@ -751,7 +774,9 @@ func hud(c)->void:
 		"step":_bike(c)
 	c._r(Rect2(0,0,640,44),"#163937")
 	c._r(Rect2(0,41,640,3),"#eebf6d")
-	c._t("솔내공원    /    "+NAMES[sport],Vector2(20,28),244,16,PALE)
+	var header:String="솔내공원    /    "+NAMES[sport]
+	if league.active and not finished and not _available():header=league.rival+"   ·   "+league.goal()
+	c._t(header,Vector2(18,28),266,14,PALE)
 	var tally:="성공 %d회    ·    %d / 3"%( [score,mini(tries+1,3)] )
 	if sport=="step":tally="남은 시간  %.1f초"%maxf(0,LIMIT-_timer)
 	if sport=="bars":tally="철봉  %d / 3회    ·    손 놓침 %d회"%[tries,_slips]
@@ -772,3 +797,4 @@ func hud(c)->void:
 		_label(c,result,119,185,402,15,MINT)
 		_plaque(c,NEXT,Color("365960"),Color("65a09a"))
 		_label(c,"Enter  마치기",224,243,192,14,PALE)
+	if finished or _available():league.draw(c,finished)

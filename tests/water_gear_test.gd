@@ -52,10 +52,12 @@ func test_habitats() -> void:
 			if site=="island": state.day=7
 			var preview := state.fishing.preview_catch(state,site,rig)
 			var catch_data := state.fishing.attempt(state,true,1,site,rig)
-			check(catch_data.ok and catch_data.item == preview and state.item_count(preview) == 1, "preview equals actual catch")
+			var should_release:bool=Fishing.Lengths.release(preview,catch_data.mm)
+			check(catch_data.ok and catch_data.caught and catch_data.item==preview and should_release==catch_data.released,"preview and release threshold")
+			check(state.item_count(preview)==int(not should_release),"only legal catches enter inventory")
 			var coins := state.coins
 			state.sell_goods({preview:1})
-			check(state.coins == coins+Fishing.FISH[preview].price and preview in state.fishing.discovered(), "sale and discovery")
+			check(state.coins == coins+(0 if should_release else Fishing.FISH[preview].price) and preview in state.fishing.discovered(), "sale and discovery")
 	check(seen.size() == 20 and Fishing.RIG_NAMES.size() == 8, "all fish accessible")
 	var before := farm.snapshot()
 	check(not farm.fishing.attempt(farm,true,1,"creek","surf").ok and not farm.fishing.attempt(farm,true,1,"mine").ok, "wrong rig or location")

@@ -78,13 +78,17 @@ func indoors(i:int)->void:
 			for k in [KEY_LEFT,KEY_SPACE,KEY_RIGHT,KEY_RIGHT,KEY_SPACE,KEY_RIGHT,KEY_SPACE]:
 				await press(k,8)
 		1:
-			for k in 8:
-				await press(KEY_LEFT if k%2==0 else KEY_RIGHT,7)
+			for n in 5:await press(KEY_RIGHT if room.bench.right_grain() else KEY_LEFT,7)
+			for k in 8:await press(KEY_LEFT if k%2==0 else KEY_RIGHT,7)
+			for k in 6:await press(KEY_UP if k%2==0 else KEY_DOWN,7)
 		2:
 			for k in [KEY_2,KEY_1,KEY_1]:await press(k,16)
 		3:
-			await wait_frames(22)
-			await press(KEY_SPACE,7)
+			await press(KEY_2,11)
+			await walk(KEY_SPACE,19)
+			await wait_frames(36)
+			await press(KEY_SPACE,10)
+			for sip in 3:await press(KEY_SPACE,14)
 	await wait_frames(25)
 	verify(room.phase==2 and farm.hills.done(DAY,i),"체험 완료 · "+room.note)
 	await press(KEY_ENTER,8)

@@ -173,13 +173,13 @@ func fishing():
 							check(r.ok and r.caught,"valid habitat "+site)
 							if not r.caught:continue
 							seen[r.item]=1
-							species[r.item]=species.get(r.item,0)+1
+							if not r.released:species[r.item]=species.get(r.item,0)+1
 							if previous.has(n) and w.FISH[previous[n]].rare and not w.FISH[r.item].rare:
 								downgraded+=1
 							previous[n]=r.item
 							n+=1
 							rare+=int(w.FISH[r.item].rare)
-							price+=w.FISH[r.item].price
+							if not r.released:price+=w.FISH[r.item].price
 						check(not w.attempt(f,true,1,site,rig).ok,"fourth cast")
 					f.sleep_until_morning()
 				add("catch_model",n)

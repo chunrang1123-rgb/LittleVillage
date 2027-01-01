@@ -79,6 +79,14 @@ const Council=preload("res://scripts/council.gd")
 var council:=Council.new()
 const Hills=preload("res://scripts/hill_stamps.gd")
 var hills:=Hills.new()
+const Rumors=preload("res://scripts/rumors.gd")
+var rumors:=Rumors.new()
+const Dives=preload("res://scripts/dive_log.gd")
+var dives:=Dives.new()
+const Sports=preload("res://scripts/sports.gd")
+var sports:=Sports.new()
+const Paddy=preload("res://scripts/paddy.gd")
+var paddy:=Paddy.new()
 const Travel=preload("res://scripts/local_travel.gd")
 var travel:=Travel.new()
 
@@ -1416,6 +1424,7 @@ func _complete_sleep(forced: bool) -> bool:
 	travel.receive(self)
 	minute_of_day = WAKE_MINUTE
 	_clock_fraction = 0.0
+	paddy.dawn(self)
 	civic.new_day(self)
 	if forced:
 		auto_sleep_serial += 1
@@ -1670,6 +1679,14 @@ func snapshot() -> Dictionary:
 	if tool_grade>1: data["tool_grade"]=tool_grade
 	if auto_reap: data["auto_reap"]=true
 	if mushroom_day>0: data["mushroom_day"]=mushroom_day
+	var data_paddy:=paddy.snapshot()
+	if not data_paddy.is_empty():data["paddy"]=data_paddy
+	var data_sports:=sports.snapshot()
+	if not data_sports.is_empty():data["sports"]=data_sports
+	var data_dives:=dives.snapshot()
+	if not data_dives.is_empty():data["dives"]=data_dives
+	var data_rumors:=rumors.snapshot()
+	if not data_rumors.is_empty():data["rumors"]=data_rumors
 	if hills.last.max()>0:data["hill_walk"]=hills.snapshot()
 	if not council.empty():data["council"]=council.snapshot()
 	if snowman_stage > 0 and weather_name()=="Snow": data["snowman_stage"] = snowman_stage
@@ -1799,6 +1816,14 @@ func restore(data: Dictionary) -> bool:
 	var crop_schema := _whole_in_range(data.get("schema_version"), CROP_SCHEMA_VERSION, SCHEMA_VERSION)
 	var next_travel:=Travel.new()
 	if data.has("travel") and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_travel.restore(data.travel,int(data.day))): return false
+	var next_paddy:=Paddy.new()
+	if data.has("paddy") and (not current_schema or not next_paddy.restore(data.paddy,int(data.day))):return false
+	var next_sports:=Sports.new()
+	if data.has("sports") and (not current_schema or not next_sports.restore(data.sports,int(data.day))):return false
+	var next_dives:=Dives.new()
+	if data.has("dives") and (not current_schema or not next_dives.restore(data.dives,int(data.day))):return false
+	var next_rumors:=Rumors.new()
+	if data.has("rumors") and (not current_schema or not next_rumors.restore(data.rumors,int(data.day))):return false
 	var next_hills:=Hills.new()
 	if data.has("hill_walk") and (not current_schema or not next_hills.restore(data.hill_walk,int(data.day))):return false
 	var next_council:=Council.new()
@@ -1814,6 +1839,7 @@ func restore(data: Dictionary) -> bool:
 	var next_career:=Career.new()
 	if data.has("career") and (not current_schema or not next_career.restore(data.career,int(data.day))): return false
 	if not _whole_in_range(data.get("dive_day",0),0,int(data.day)): return false
+	if data.has("dives") and next_dives.last_day!=int(data.get("dive_day",0)):return false
 	var next_vitals := Vitals.new()
 	next_vitals.apply_level(next_career.level())
 	if data.get("auto_reap",false) and (int(data.get("tool_grade",1))!=3 or not next_inventory.has("irrigator")): return false
@@ -2154,6 +2180,10 @@ func restore(data: Dictionary) -> bool:
 	family=next_family
 	jobs=next_jobs
 	hills=next_hills
+	rumors=next_rumors
+	dives=next_dives
+	sports=next_sports
+	paddy=next_paddy
 	council=next_council
 	travel=next_travel
 	civic=next_civic
