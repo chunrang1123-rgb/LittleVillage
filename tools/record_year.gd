@@ -71,7 +71,7 @@ func next_day()->void:
 
 func date(day:int,minute:=360)->void:
 	verify(not world._modal_open() and day>=farm.day,"농장 달력 %d일"%day)
-	while farm.day<day and sleeps<113:next_day()
+	while farm.day<day and sleeps<1120:next_day()
 	farm.tick(maxi(0,minute-farm.minute_of_day)/farm.GAME_MINUTES_PER_SECOND)
 	place(world.START_POSITION)
 	print("DATE ",Engine.get_process_frames()," ",farm.day," ",farm.weather_name())
@@ -82,6 +82,8 @@ func chapter(part:int)->void:
 	root.add_child(layer)
 	var panel:=Chapter.new()
 	panel.part=part
+	if "--decade" in OS.get_cmdline_user_args():
+		panel.caption=["솔내마을에서 보낸 십 년     /     "+("1년 차  "+Chapter.STAMPS[part] if part<4 else "2년 차  봄"),Chapter.TITLES[part],Chapter.LINES[part]]
 	layer.add_child(panel)
 	var total:=54 if part in [0,4] else 45
 	for f in total:
@@ -198,6 +200,10 @@ func run()->void:
 	await press(KEY_U,32)
 	verify(farm.day==113 and sleeps==112 and Farm.new().restore(farm.snapshot()),"두 번째 봄에 저장 상태 복원 확인")
 	await wait_frames(19)
+	if "--decade" in OS.get_cmdline_user_args():
+		var cache:=FileAccess.open("user://decade_y1.save",FileAccess.WRITE)
+		cache.store_var(farm.snapshot())
+		cache.close()
 	await finish()
 
 func finish()->void:

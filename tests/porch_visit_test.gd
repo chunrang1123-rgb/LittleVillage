@@ -5,6 +5,7 @@ const Scene=preload("res://scenes/main.tscn")
 const Art=preload("res://scripts/minhwa_art.gd")
 const Stories=preload("res://scripts/porch_stories.gd")
 const MARKET:=15
+const Tools=preload("res://scripts/household_tools.gd")
 var checks:=0
 var failures:=0
 var game
@@ -32,16 +33,25 @@ func tap(code:int)->void:
 	key(code,true)
 	key(code,false)
 
+func click_host()->void:
+	var e:=InputEventMouseButton.new()
+	e.button_index=MOUSE_BUTTON_LEFT
+	e.position=room.get_global_transform_with_canvas()*(room._plan.guest-Vector2(0,28))
+	e.pressed=true
+	root.push_input(e,true)
+	e.pressed=false
+	root.push_input(e,true)
+
 func clear_path(start:Vector2)->bool:
 	var plan=room._plan
 	if not plan.free_at(start): return false
 	var previous:=start
-	for waypoint in plan.route(start,room.SEAT):
+	for waypoint in plan.route(start,room._plan.service_point()):
 		var steps:=maxi(1,ceili(previous.distance_to(waypoint)))
 		for k in range(1,steps+1):
 			if not plan.free_at(previous.lerp(waypoint,float(k)/steps)): return false
 		previous=waypoint
-	return previous.is_equal_approx(room.SEAT)
+	return previous.is_equal_approx(room._plan.service_point())
 
 func year_at_the_gate(i:int)->void:
 	var first_day:int=farm.day
@@ -74,6 +84,9 @@ func visit(i:int)->void:
 	check(not town.workplace.visible and not game.stall.visible,"only one interior "+id)
 	check(room.foot==Vector2(320,282) and not room.labels,"initial floor position "+id)
 	check(not room._plan.talked and not room._plan.free_at(room._plan.guest),"host waiting "+id)
+	var plan=room._plan
+	check(plan.free_at(plan.service_point()) and clear_path(room.foot),"approach from doorway "+id)
+	check(plan.service_hit(plan.guest-Vector2(0,29)) and not plan.service_hit(Vector2(320,67)),"new click target "+id)
 	for side in 2:
 		var p:=Vector2(95 if side==0 else 545,211)
 		check(room._plan.hint(p)==story[7+side],"matching side area "+id)
@@ -82,7 +95,11 @@ func visit(i:int)->void:
 		check(clear_path(Vector2(320,100)),"walk around the host "+id)
 	for prop in room._plan.furniture:
 		if prop[0]<0: continue
-		check(Art.source_box("homely",prop[0]).has_area(),"furniture art "+id)
+		if prop[0]>=Tools.RICE:
+			check(prop[0]<=Tools.CUPBOARD,"indoor preparation station "+id)
+		else:
+			check(Art.source_box("homely",prop[0]).has_area(),"furniture art "+id)
+		check(prop[0]!=7,"no outdoor firebox indoors "+id)
 		check(not room._plan.free_at(Vector2(prop[1],prop[2]-6)),"furniture base "+id)
 	tap(KEY_V)
 	check(room.labels and room.mode=="walk","show floor labels "+id)
@@ -99,7 +116,7 @@ func visit(i:int)->void:
 	for j in 60:
 		if room.mode=="chat": break
 		room._process(0.05)
-	check(room.mode=="chat" and room._plan.talked and room.foot==room.SEAT and room.foot!=initial,"approach host "+id)
+	check(room.mode=="chat" and room._plan.talked and room.foot==room._plan.service_point() and room.foot!=initial,"approach host "+id)
 	tap(KEY_M)
 	tap(KEY_O)
 	game._physics_process(60.0)
@@ -107,6 +124,13 @@ func visit(i:int)->void:
 	check(farm.snapshot()==before and not farm.jobs.active(),"visiting pauses time without starting a shift "+id)
 	tap(KEY_ESCAPE)
 	check(room.visible and room.mode=="walk" and town.suspended,"leave chat only "+id)
+	room.foot=room.START
+	click_host()
+	for j in 60:
+		if room.mode=="chat": break
+		room._process(.05)
+	check(room.mode=="chat" and room.foot==plan.service_point(),"click actual speaker "+id)
+	tap(KEY_ESCAPE)
 	tap(KEY_ESCAPE)
 	check(not room.visible and town.visible and not town.suspended and not town.browsing(),"leave house "+id)
 	check(town.avatar==at and farm.snapshot()==before,"return to same street position "+id)
@@ -141,6 +165,7 @@ func run()->void:
 	check(Stories.ROOMS.size()==16,"one story per building")
 	var points:={}
 	var hosts:={}
+	var positions:={}
 	for i in 16:
 		var entry:Vector2=room.door(town,i)
 		var host:String=Stories.ROOMS[i][1]
@@ -150,6 +175,8 @@ func run()->void:
 		hosts[host]=i
 		if i<13:year_at_the_gate(i)
 		visit(i)
+		check(not positions.has(room._plan.guest),"host at own station "+host)
+		positions[room._plan.guest]=i
 		if room.visible or not town.visible: break
 	if failures==0:
 		market()

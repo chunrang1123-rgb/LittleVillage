@@ -6,6 +6,7 @@ const District=preload("res://scripts/district.gd")
 const Food=preload("res://scripts/eateries.gd")
 const Actor=preload("res://scripts/rural_actor.gd")
 const Chime=preload("res://scripts/neighborhood_sound.gd")
+const Moments=preload("res://scripts/room_moments.gd")
 const Plan=preload("res://scripts/room_plan.gd")
 const Floors=preload("res://scripts/upper_rooms.gd")
 const TINT:=["355777","973c35","2c664a","a9402b","1f4b80","12685d","965030","604364","a04228","85502e","91352a","29604d","507230","83502d","206e76","385c60","a65836"]
@@ -15,7 +16,6 @@ const GOLD:=Color("ffda84")
 const ACTION:=Rect2(450,320,175,32)
 const CLOSE:=Rect2(532,4,94,26)
 const BACK:=Rect2(230,320,190,32)
-const DESK:=Vector2(320,144)
 const START:=Vector2(320,282)
 const MOVE:=[KEY_A,KEY_S,KEY_W,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]
 var site:=-1
@@ -107,7 +107,7 @@ func _process(delta:float)->void:
 	if not visible:return
 	room_time+=delta
 	set_meta("room_time",room_time)
-	if mode in ["walk","chat","visit","offer"]:queue_redraw()
+	if mode in ["walk","chat","visit","look","offer"]:queue_redraw()
 	if mode!="walk": return
 	var dir:=Vector2(_down(KEY_D,KEY_RIGHT)-_down(KEY_A,KEY_LEFT),_down(KEY_S,KEY_DOWN)-_down(KEY_W,KEY_UP)).normalized()
 	var start:=foot
@@ -123,13 +123,19 @@ func _process(delta:float)->void:
 			close_view()
 			return
 	elif not _route.is_empty():
-		foot=foot.move_toward(_route[0],minf(delta,0.1)*180)
-		if foot.is_equal_approx(_route[0]):
-			_route.pop_front()
-			if _route.is_empty():
-				if _room_target=="": _change("offer")
-				else: _arrive(_room_target)
-				return
+		# Preserve walking speed through short bends in an offset aisle.
+		var remaining:=minf(delta,0.1)*180
+		while remaining>0 and not _route.is_empty():
+			var distance:=foot.distance_to(_route[0])
+			foot=foot.move_toward(_route[0],remaining)
+			remaining-=distance
+			if foot.is_equal_approx(_route[0]):_route.pop_front()
+		if _route.is_empty():
+			if _room_target=="":
+				_facing=Vector2.UP
+				_change("offer")
+			else: _arrive(_room_target)
+			return
 	var moved:=start!=foot
 	if moved or moved!=_moving or (dir!=Vector2.ZERO and dir!=_facing):
 		_moving=moved
@@ -151,7 +157,8 @@ func _arrive(where:String)->void:
 		_change("walk")
 		_ring(1.3 if where=="up" else 0.9)
 	elif _floors.storey==1:
-		foot=DESK
+		foot=_plan.service_point()
+		_facing=Vector2.UP
 		_change("offer")
 	else:
 		_note=_floors.visit(_farm,where)
@@ -165,7 +172,7 @@ func _approach()->void:
 
 func _walk_over(where:String)->void:
 	if where=="" and _upstairs(): where=_floors.nearest(foot,INF)
-	var target:Vector2=DESK if where=="" else _floors.places[where]
+	var target:Vector2=_plan.service_point() if where=="" else _floors.places[where]
 	if foot.distance_to(target)<16 or (where!="" and where==_floors.nearest(foot)):
 		_arrive(where)
 	else:
@@ -173,7 +180,7 @@ func _walk_over(where:String)->void:
 		_route=_plan.route(foot,target)
 
 func _leave()->void:
-	if mode in ["chat","visit"]: _change("walk")
+	if mode in ["chat","visit","look"]: _change("walk")
 	elif mode=="walk" and _upstairs(): _arrive("down")
 	elif mode=="cancel": _change(_saved)
 	elif mode in ["card","result"]:
@@ -204,8 +211,19 @@ func _accept()->void:
 			_change("finished" if _result.done else "result")
 			if _result.correct: _ring(1.5 if _result.done else 1.1)
 		"result": _change("card")
-		"finished","chat","visit": _change("walk")
+		"finished","chat","visit","look": _change("walk")
 		"cancel": _change(_saved)
+
+func _moment()->Array:
+	if _plan!=_floors or not _route.is_empty():return []
+	return Moments.nearby(site,_floors.storey,foot)
+
+func _look()->void:
+	var found:=_moment()
+	if found.is_empty():return
+	_note=found
+	_change("look")
+	_ring(1.13)
 
 func _ask()->void:
 	if mode!="chat" or _plan!=_floors or reply>=2:return
@@ -225,8 +243,9 @@ func _input(e:InputEvent)->void:
 		if not e.pressed or e.echo: return
 		if mode=="chat" and key in [KEY_1,KEY_KP_1]: _ask()
 		elif key==KEY_ESCAPE: _leave()
+		elif key==KEY_R and mode=="walk": _look()
 		elif key==KEY_T and mode=="walk": _talk()
-		elif key==KEY_T and mode in ["chat","visit"]: _change("walk")
+		elif key==KEY_T and mode in ["chat","visit","look"]: _change("walk")
 		elif key==KEY_V and mode=="walk":
 			labels=not labels
 			queue_redraw()
@@ -252,9 +271,10 @@ func _input(e:InputEvent)->void:
 		if CLOSE.has_point(_hover): _leave()
 		elif ACTION.has_point(_hover): _accept()
 		elif mode=="chat" and BACK.has_point(_hover):_ask()
+		elif mode=="walk" and Rect2(116,317,315,40).has_point(_hover): _look()
 		elif mode=="walk" and _floors.clicked(_hover)!="": _walk_over(_floors.clicked(_hover))
 		elif mode=="walk" and Rect2(_plan.guest-Vector2(25,74),Vector2(50,83)).has_point(_hover): _talk()
-		elif mode=="walk" and not _upstairs() and Rect2(255,36,130,111).has_point(_hover): _approach()
+		elif mode=="walk" and not _upstairs() and _plan.service_hit(_hover): _approach()
 		elif mode=="walk" and Rect2(6,317,210,40).has_point(_hover): labels=not labels
 		elif mode=="card" and _choice(_pick).has_point(_hover): _accept()
 		elif mode=="offer" and BACK.has_point(_hover): _change("walk")
@@ -286,7 +306,7 @@ func _draw()->void:
 	var color:Color=Floors.TONES[_floors.index()] if upstairs else Color(TINT[site])
 	var o:Dictionary=_farm.jobs.offer(_farm,site)
 	draw_rect(Rect2(0,0,640,360),INK.darkened(0.32))
-	if mode in ["walk","chat","visit","offer"]: _plan.draw(self,foot,_facing,_moving,_phase,labels and mode=="walk",color)
+	if mode in ["walk","chat","visit","look","offer"]: _plan.draw(self,foot,_facing,_moving,_phase,labels and mode=="walk",color)
 	else: _dialogue(color,o)
 	draw_rect(Rect2(0,0,640,34),color)
 	draw_rect(Rect2(0,33,640,2),GOLD)
@@ -294,10 +314,13 @@ func _draw()->void:
 	line(Floors.NAMES[_floors.index()] if upstairs else o.title,135,22,128,13,GOLD)
 	var t:int=_farm.minute_of_day
 	line("%02d:%02d     기력 %d     %d원"%[(t/60)%24,t%60,_farm.vitals.stamina,_farm.coins],270,22,247,13,CREAM,HORIZONTAL_ALIGNMENT_RIGHT)
-	_button(CLOSE,"Esc  "+("닫기" if mode in ["chat","visit"] else "아래층" if upstairs else "계속" if mode=="cancel" else "중단" if mode in ["card","result"] else "나가기"),color.darkened(0.25),CREAM,12)
+	_button(CLOSE,"Esc  "+("닫기" if mode in ["chat","visit","look"] else "아래층" if upstairs else "계속" if mode=="cancel" else "중단" if mode in ["card","result"] else "나가기"),color.darkened(0.25),CREAM,12)
 	if mode=="walk":
 		line("V  안내 끄기" if labels else "V  실내 안내",14,340,91,13,GOLD)
-		line(_plan.hint(foot) if _route.is_empty() else "걸어가는 중  ·  방향키로 멈추기",119,340,320,13,CREAM)
+		var near:=_moment()
+		var tip:=_plan.hint(foot) if _route.is_empty() else "걸어가는 중  ·  방향키로 멈추기"
+		if near:tip="R  "+near[2]+("     T  말 걸기" if foot.distance_to(_plan.guest)<77 else "")
+		line(tip,119,340,320,13,CREAM if not near else GOLD)
 		_button(ACTION,"E   "+_floors.action(_floors.nearest(foot)),GOLD,INK)
 	elif mode=="offer":
 		var statement:String="한 시간만 도와주실래요? 부탁이 세 가지 있어요." if o.enabled else o.reason
@@ -306,6 +329,15 @@ func _draw()->void:
 		line("오늘 남은 일자리  %d곳"%o.remaining,18,341,204,13,CREAM)
 		_button(BACK,"Backspace  실내로",Color("3c525e"),CREAM)
 		_button(ACTION,"Enter  일 시작하기" if o.enabled else "Enter  둘러보기",GOLD,INK)
+	elif mode=="look":
+		var y:=42 if _note[1]>=216 else 207
+		_panel(Rect2(34,y+3,572,97),Color("192739bf"),7)
+		_panel(Rect2(34,y,572,97),CREAM,7)
+		draw_rect(Rect2(46,y+11,4,17),color)
+		line(_note[3],58,y+25,530,16,color)
+		line(_note[4],52,y+53,540,14,INK)
+		line(_note[5],52,y+79,540,14,INK)
+		_button(ACTION,"Enter   돌아가기",GOLD,INK)
 	elif mode=="visit" and host_chat:
 		Chat.panel(self,["village","nurse","grandma"][_floors.index()],_note[0],_note[1]+"  "+_note[2],room_time,false,"warm",210,room_time-said_at)
 		_button(ACTION,"Enter   돌아가기",GOLD,INK)

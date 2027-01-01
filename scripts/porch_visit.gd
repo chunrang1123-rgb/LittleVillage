@@ -3,7 +3,6 @@ extends "res://scripts/workplace.gd"
 const Tales=preload("res://scripts/porch_stories.gd")
 const VisitPlan=preload("res://scripts/porch_plan.gd")
 const Villas:=[1,4,5,6,7,10,11,14,15,18,19]
-const SEAT:=Vector2(320,184)
 var news:=""
 
 func _init()->void:
@@ -20,13 +19,15 @@ func door(town,i:int)->Vector2:
 func _change(next:String)->void:
 	if next=="offer":
 		_plan.talked=true
+		_facing=foot.direction_to(_plan.guest)
 		super._change("chat")
 		return
 	super._change(next)
 
 func _approach()->void:
-	if foot.distance_to(SEAT)<22: _change("offer")
-	else: _route=_plan.route(foot,SEAT)
+	var greeting:Vector2=_plan.service_point()
+	if foot.distance_to(greeting)<14: _change("offer")
+	else: _route=_plan.route(foot,greeting)
 
 func _accept()->void:
 	if mode=="walk": _approach()

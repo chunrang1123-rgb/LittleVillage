@@ -125,7 +125,7 @@ func arrive(i:int,offset:int)->void:
 		if room.mode=="offer": break
 		await process_frame
 	if not check(room.mode=="offer","reached the counter"): return
-	check(room.foot.distance_to(Vector2(320,144))<15,"walked to reception")
+	check(room.foot.distance_to(room._plan.service_point())<15,"walked to reception")
 	mark(farm.jobs.offer(farm,i).title)
 	await frames(31)
 

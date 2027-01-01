@@ -98,7 +98,7 @@ func play(r,activity:int)->void:
 				8,9:await club(r,activity)
 				10:await omok(r)
 	else:
-		r.place([Vector2(3550,775),Park.BARS+Vector2(0,18),Park.STEPPER+Vector2(0,18)][activity-11])
+		r.place([Park.COURT.get_center(),Park.BARS+Vector2(0,18),Park.STEPPER+Vector2(0,18)][activity-11])
 		await r.wait_frames(19)
 		await r.press(KEY_E,15)
 		r.verify(a.park.playing and a.park.sport==["basket","bars","step"][activity-11],label+" 시작")

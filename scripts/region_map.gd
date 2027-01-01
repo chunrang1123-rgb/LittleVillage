@@ -53,6 +53,8 @@ var wild:=preload("res://scripts/wild_encounter.gd").new()
 var _away:=false
 var stroll_stop:=-1
 var scenery:=District.new()
+const CourtyardLife=preload("res://scripts/courtyard_life.gd")
+var passing_notice:=preload("res://scripts/passing_notice.gd").new()
 const Vista=preload("res://scripts/maeul_hud.gd")
 const Square=preload("res://scripts/spring_square.gd")
 const Alley=preload("res://scripts/spring_lane.gd")
@@ -504,6 +506,7 @@ func market_day() -> bool:
 	return _farm != null and _farm.day % 5 == 0
 
 func _change(destination: String, origin: String) -> void:
+	passing_notice.clear()
 	chat.reset(self)
 	id = destination
 	traffic.reset(_farm if id=="village" else null)
@@ -607,6 +610,7 @@ func _process(delta: float) -> void:
 		voyage.advance(self,delta)
 		return
 	if id=="village" and _shop.is_empty():
+		passing_notice.step(avatar,delta)
 		traffic.advance(delta,_farm,avatar,residents())
 		if listening: road_sounds.advance(delta,avatar,traffic.vehicles)
 		park.advance(self,delta)
@@ -2029,6 +2033,7 @@ func _draw() -> void:
 			Precinct.front(self,canvas)
 			Square.front(self,canvas)
 			Alley.Gardens.front(self,canvas)
+			CourtyardLife.draw(self,canvas)
 			District.Ridge.mark(self,canvas)
 	else:
 		if _upland:

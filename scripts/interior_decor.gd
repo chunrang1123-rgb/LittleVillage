@@ -201,8 +201,10 @@ static func room(c,site:int,left:int,right:int,tone:Color,home:=false)->void:
 		for y in range(39,309,46): _rect(c,x-1,y,9,3,INK)
 	if home:
 		_home(c,site,left,right,wood,tone,tiles,night,rain,wall)
+	elif site<6:
+		_civic(c,site,tone,night,rain)
 	else:
-		var open_shop:=diner or site in [2,12,14]
+		var open_shop:=diner or site in [12,14]
 		var mid:=clerk(site)
 		for x in [48,mid-67,mid+73,592]:
 			_window(c,x,night,c._farm.season_name(),rain)
@@ -223,9 +225,6 @@ static func room(c,site:int,left:int,right:int,tone:Color,home:=false)->void:
 			_plaque(c,x,54 if open_shop else 45,85,HEADERS[site][side],tone)
 		for x in [mid-112,mid+111]:
 			if diner:_lamp(c,x,48 if site%2==0 else 55,tone,night)
-		if site in [0,1,5]:
-			_rect(c,mid+77,42,68,24,INK)
-			c.line("대기 "+str(1+(c._farm.minute_of_day/7)%8)+"명",mid+82,59,58,11,Color("8efee2"),HORIZONTAL_ALIGNMENT_CENTER)
 	if night: _rect(c,11,88,618,220,Color("27153342"))
 	_rug(c,Rect2(284,272,72,42),tone)
 	c.draw_polyline(PackedVector2Array([Vector2(314,299),Vector2(320,304),Vector2(326,299)]),GOLD,2)
@@ -342,8 +341,187 @@ static func craft(c,site:int,x:int,y:int)->void:
 static func divider(site:int,on_left:bool)->bool:
 	return site in ([0,2,3,5,6,8,11] if on_left else [0,1,3,5,6,7,9,11,12])
 
+# The position shared by the counter art, interaction target and pathfinding
+# is the public edge of the desk, not the position of the clerk's feet.
+const CIVIC_DESKS:=[
+	Rect2(66,115,214,35),Rect2(395,108,184,35),Rect2(218,96,192,35),
+	Rect2(69,147,125,35),Rect2(417,130,164,35),Rect2(184,112,207,35)]
+const CIVIC_STAFF:=[156,496,320,132,508,264]
+const CIVIC_GLAZING:=[
+	[43,315,378,595],[42,225,290,354],[52,186,451,588],
+	[44,111,178,586],[46,272,336,400],[44,109,387,581]]
+
+static func _call_number(c,x:int,minute:int)->void:
+	_rect(c,x-33,43,66,25,INK)
+	_rect(c,x-31,45,62,21,Color("20373c"))
+	c.line("대기 "+str(1+(minute/7)%8)+"명",x-31,60,62,11,Color("8efee2"),HORIZONTAL_ALIGNMENT_CENTER)
+
+static func _dial(c,x:int,m:int)->void:
+	var mid:=Vector2(x,59)
+	c.draw_circle(mid,17,INK)
+	c.draw_circle(mid,15,Color("fff7dc"))
+	for k in 12:
+		c.draw_circle(mid+Vector2.UP.rotated(k*TAU/12)*12,1,INK)
+	c.draw_line(mid,mid+Vector2.UP.rotated(m*TAU/720)*8,INK,2)
+	c.draw_line(mid,mid+Vector2.UP.rotated(m*TAU/60)*11,INK,1)
+	c.draw_circle(mid,2,Color("be4836"))
+
+static func _civic(c,site:int,tone:Color,night:bool,rain:bool)->void:
+	var minute:=int(c._farm.minute_of_day)
+	var desk:Rect2=CIVIC_DESKS[site]
+	var y:=int(desk.end.y)
+	var a:=int(desk.position.x)
+	var b:=int(desk.end.x)
+	var x:=clerk(site)
+	var trim:=tone.lightened(.13)
+	_rect(c,14,72,612,11,tone)
+	_rect(c,14,72,612,2,trim)
+	_rect(c,a,87,b-a,y-89,Color(tone,.22))
+	_rect(c,a+3,y-2,b-a-6,5,Color("351f3141"))
+	for k in CIVIC_GLAZING[site]:
+		_window(c,k,night,c._farm.season_name(),rain)
+	match site:
+		0:
+			# Filing office. The blue floor stripe follows the left counter.
+			_plaque(c,107,50,66,"민원 · 토지",tone)
+			_call_number(c,231,minute)
+			_dial(c,426,minute)
+			_plaque(c,518,48,92,"문서 발급",tone)
+			_mark(c,Vector2(319,267),Vector2(319,194),tone)
+			_mark(c,Vector2(319,194),Vector2(x,194),tone)
+			_mark(c,Vector2(x,194),Vector2(x,160),tone)
+			for j in [189,233,277]:
+				c.draw_polyline(PackedVector2Array([Vector2(j+5,189),Vector2(j,194),Vector2(j+5,199)]),Color("f8ebac"),2)
+		1:
+			# Airmail stripes and parcel weighing area.
+			for k in range(16,613,16):
+				_poly(c,[Vector2(k,78),Vector2(k+8,78),Vector2(k+13,83),Vector2(k+5,83)],[Color("fff7e6"),Color("7cbac7")][(k/16)%2])
+			_plaque(c,142,47,92,"우편 분류",tone)
+			_dial(c,408,minute)
+			_plaque(c,553,46,76,"소포 접수",tone)
+			for j in 4:
+				_rect(c,454,155+16*j,84,2,Color("9f5e47a0"))
+				_rect(c,455,157+16*j,83,1,Color("fff8c885"))
+		2:
+			# Grain counter under an awning with bundles at each end.
+			_awning(c,14,228,tone,true)
+			_awning(c,394,626,tone,true)
+			_plaque(c,117,54,73,"육묘장",tone)
+			_plaque(c,517,54,75,"수매장",tone)
+			for beam in [236,390]:
+				_rect(c,beam,38,9,49,INK)
+				_rect(c,beam+2,39,5,47,Color("965534"))
+				_rect(c,beam+2,39,1,47,Color("e3ad69"))
+			_rug(c,Rect2(244,140,150,59),Color("9d693f"))
+			for j in [259,378]:_stitch(c,j,166,9,Color("fbe8948a"))
+		3:
+			# Roll-up turnout door with a visibly unobstructed exit lane.
+			_rect(c,211,36,195,54,INK)
+			for j in 7:
+				_rect(c,215,39+7*j,187,6,Color("807f7d"))
+				_rect(c,215,39+7*j,187,2,Color("bebfb9"))
+			_rect(c,214,81,189,5,Color("d9492d"))
+			_plaque(c,309,49,105,"출동 전용",tone)
+			_plaque(c,494,51,106,"방화복 · 장비",tone)
+			_rect(c,226,90,166,213,Color("493f4845"))
+			for j in [210,398]:
+				for v in range(90,299,11):
+					_rect(c,j,v,10,11,INK)
+					for k in 10:_rect(c,j+k,v+5-k/2,1,6,GOLD)
+			for v in [126,168,210,252]:
+				c.draw_polyline(PackedVector2Array([Vector2(291,v-8),Vector2(309,v),Vector2(327,v-8)]),Color("fff3b796"),5)
+		4:
+			_plaque(c,183,48,104,"교통안전 체험",tone)
+			_plaque(c,518,46,111,"생활안전 상담",tone)
+			# The practice crossing lives next to the signal simulator.
+			_rect(c,21,180,206,87,Color("4b575f"))
+			_rect(c,22,181,204,85,Color("626e74"))
+			for j in range(27,213,28):_rect(c,j,222,14,3,GOLD)
+			for j in range(185,263,10):_rect(c,106,j,39,6,Color("fff6df"))
+			for j in [183,261]:_rect(c,24,j,200,2,Color("fff6df"))
+		5:
+			_plaque(c,176,45,70,"외래",tone)
+			_call_number(c,318,minute)
+			_plaque(c,491,47,72,"진료실",tone)
+			_rect(c,427,88,197,92,Color("c5eddf"))
+			_rect(c,425,68,13,111,INK)
+			for k in 5:_rect(c,426+k*2,69,2,109,Color("6fc4ab").lightened((k%2)*.33))
+			for v in range(83,170,14):_rect(c,426,v,10,2,Color("e1fff8"))
+			for j in [154,184,214,244]:
+				_rect(c,368,j,5,18,Color("3f9a93"))
+			_mark(c,Vector2(373,210),Vector2(520,210),Color("408986"))
+			c.draw_polyline(PackedVector2Array([Vector2(516,205),Vector2(523,210),Vector2(516,215)]),tone,3)
+			_rect(c,48,224,136,3,Color("96c7ba"))
+
+static func _monitor(c,x:int,y:int)->void:
+	_rect(c,x-2,y-7,4,7,INK)
+	_rect(c,x-10,y-2,20,3,INK)
+	_rect(c,x-13,y-20,26,16,INK)
+	_rect(c,x-11,y-18,22,12,Color("536572"))
+	_rect(c,x-8,y-15,16,1,Color("819ba3"))
+	_rect(c,x+7,y-8,2,1,Color("84efaa"))
+
+static func _civic_counter(c,site:int,tone:Color)->void:
+	var desk:Rect2=CIVIC_DESKS[site]
+	var a:=int(desk.position.x)
+	var b:=int(desk.end.x)
+	var x:=clerk(site)
+	var y:=int(desk.end.y)
+	var top:Color=[Color("d9ddd3"),Color("f1e2c6"),Color("d69a54"),Color("839193"),Color("b2c2d0"),Color("f2f7ee")][site]
+	var mid:=int(desk.get_center().x)
+	_bench(c,mid,y,b-a,top)
+	_rect(c,a+4,y-4,b-a-8,2,tone)
+	match site:
+		0:
+			_monitor(c,x-38,y-25)
+			_slip(c,x+22,y-27,tone)
+			_plaque(c,x,y-19,55,"민원",tone)
+			_plaque(c,b-37,y-19,58,"토지",tone)
+			_rect(c,b-74,y-44,3,27,INK)
+			_rect(c,b-73,y-43,2,24,Color("97bab6"))
+			_monitor(c,b-36,y-25)
+		1:
+			_rect(c,a+3,y-15,b-a-6,11,tone)
+			_monitor(c,x+36,y-24)
+			_rect(c,a+9,y-27,44,7,INK)
+			_rect(c,a+10,y-26,42,3,Color("a8bbc7"))
+			_rect(c,a+15,y-44,31,17,INK)
+			_rect(c,a+16,y-43,29,15,Color("c3824c"))
+			_rect(c,a+27,y-43,6,15,Color("f3cc84"))
+			_slip(c,x-43,y-28,tone)
+			_plaque(c,x,y-19,48,"우편",tone)
+		2:
+			Art.sprite(c,"interiors",8,Rect2(a+8,y-54,38,35))
+			_slip(c,x+22,y-26,tone)
+			_rect(c,b-29,y-42,17,22,INK)
+			_rect(c,b-27,y-40,13,17,Color("daedac"))
+			_rect(c,b-24,y-35,7,2,tone)
+			_plaque(c,x,y-19,69,"영농 상담",tone)
+		3:
+			_monitor(c,a+20,y-23)
+			_rect(c,b-22,y-54,2,23,INK)
+			_rect(c,b-25,y-41,13,19,INK)
+			_rect(c,b-23,y-38,9,5,Color("90ab91"))
+			for i in 3:_rect(c,b-23,y-31+i*3,9,1,Color("879394"))
+			_plaque(c,x,y-19,64,"안전 점검",tone)
+		4:
+			_rect(c,a+5,y-15,b-a-10,10,tone)
+			_monitor(c,x-48,y-25)
+			_slip(c,x+24,y-26,tone)
+			_plaque(c,x,y-19,65,"민원 상담",tone)
+		5:
+			_monitor(c,x-40,y-25)
+			_slip(c,x+24,y-27,tone)
+			_rect(c,b-35,y-43,9,24,tone)
+			_rect(c,b-42,y-36,23,9,tone)
+			_plaque(c,x,y-19,55,"접수",tone)
+			_plaque(c,x+61,y-19,52,"수납",tone)
+
 static func counter(c,site:int,tone:Color,left:int,right:int)->void:
-	var top:=Color("e2b47b") if site not in [0,1,3,4,5,14] else Color("edf3e8")
+	if site<6:
+		_civic_counter(c,site,tone)
+		return
+	var top:=Color("edf3e8") if site==14 else Color("e2b47b")
 	var mid:=clerk(site)
 	var width:=right-left
 	_bench(c,(left+right)/2,133,width,top)
@@ -358,16 +536,9 @@ static func counter(c,site:int,tone:Color,left:int,right:int)->void:
 		_slip(c,mid+30,99,tone)
 		Art.sprite(c,"porch_objects",3,Rect2(left+5,81,31,31))
 	else:
-		var slots:=[mid]
-		if mid-left>=128 and site<6:slots.append(left+48)
-		if right-mid>=120 and site<6:slots.append(right-49)
-		for x in slots:
-			_rect(c,x-45,90,23,15,INK)
-			_rect(c,x-43,92,19,10,Color("617680"))
-			_rect(c,x-38,105,10,2,INK)
-			_slip(c,x+21,100,tone)
-			if x!=mid:
-				_plaque(c,x,114,64,("1  " if x<mid else ("3  " if site==0 else "2  "))+("등본" if site==0 and x<mid else "토지" if site==0 else "보내기" if site==1 else "수납" if site==5 else "상담"),tone)
+		_monitor(c,mid-32,107)
+		_slip(c,mid+21,100,tone)
+
 # Fixtures have the same anchors and feet as atlas props.
 static func _plaque(c,x:int,y:int,width:int,caption:String,hue:Color)->void:
 	_rect(c,x-width/2-1,y-1,width+2,17,INK)
@@ -422,7 +593,11 @@ static func _fixture(c,id:int,x:int,y:int,w:int)->void:
 			_plaque(c,x,y-79,w,"무인발급",hue)
 		99:
 			_bench(c,x,y,w,top)
-			Art.sprite(c,"desks",11,Rect2(a+5,y-69,49,49))
+			_rect(c,a+9,y-50,36,23,INK)
+			_rect(c,a+10,y-49,34,21,Color("bd7244"))
+			_rect(c,a+10,y-49,34,7,Color("e6aa60"))
+			_rect(c,a+23,y-49,7,21,Color("fae0a8"))
+			_rect(c,a+32,y-38,9,6,Color("fffae8"))
 			_slip(c,x+3,y-31,Color("ce4f36"))
 			for i in 3:
 				_rect(c,x+w/2-29,y-35-i*4,24,5,INK)
@@ -473,13 +648,24 @@ static func _fixture(c,id:int,x:int,y:int,w:int)->void:
 				_rect(c,j+4,y-h+4,2,h-6,brass)
 			for k in [9,24]:_rect(c,a,y-k,w,4,INK)
 
+		108:
+			_rect(c,x-2,y-62,4,52,INK)
+			_rect(c,x-24,y-69,48,18,INK)
+			c.line("kg",x-19,y-57,39,10,Color("acfd9f"),HORIZONTAL_ALIGNMENT_RIGHT)
+			c.line("20",x-19,y-57,21,10,Color("acfd9f"),HORIZONTAL_ALIGNMENT_LEFT)
+			_rect(c,a,y-14,w,14,INK)
+			_rect(c,a+2,y-13,w-4,5,Color("9daeb5"))
+			_rect(c,a+3,y-8,w-6,6,Color("556773"))
+			Art.sprite(c,"desks",15,Rect2(x-24,y-54,48,45))
+
 const HEADERS:=[
-	["마을 소식","서류 발급"],["우편 분류","소포 접수"],["모종 판매","벼 수매"],["방화복","구조 장비"],["분실물","교통안전"],["외래 대기","진료실"],
-	["튀김 주방","포장 주문"],["오늘의 안주","창가 자리"],["어묵 한 꼬치","포장마차"],["묵은지 찌개","온돌방"],["주방","배달 주문"],["원두 볶는 날","동네 책장"],
+	["서류 작성","문서 발급"],["우편 분류","소포 접수"],["모종 판매","벼 수매"],["방화복","구조 장비"],["분실물","교통안전"],["외래 대기","진료실"],
+	["튀김 주방","포장 주문"],["오늘의 안주","창가 자리"],["어묵 한 꼬치","포장마차"],["묵은지 찌개","온돌방"],["면 뽑는 곳","배달 주문"],["원두 볶는 날","동네 책장"],
 	["우리 고장 채소","냉장 식품"],["수리 접수","목재 절단"],["시원한 음료","과자와 간식"],["자연 관찰","학급 문고"],["소꿉놀이","미술 놀이"]]
 
 static func clerk(site:int)->int:
-	return [312,296,325,307,347,305,328,339,282,345,334,285,349,336,296,324,304][site]
+	if site<6:return CIVIC_STAFF[site]
+	return [328,339,282,345,334,285,349,336,296,324,304][site-6]
 
 static func _mark(c,p:Vector2,q:Vector2,ink:Color)->void:
 	c.draw_line(p,q,ink,3)
@@ -487,30 +673,7 @@ static func _mark(c,p:Vector2,q:Vector2,ink:Color)->void:
 	c.draw_line(p+side,q+side,ink.lightened(.36),1)
 
 static func _zoning(c,site:int,tone:Color)->void:
-	if site==3:
-		# Keep the central aisle clear for departure.
-		for x in [206,415]:
-			for y in range(151,301,11):
-				_rect(c,x,y,10,11,INK)
-				for k in 10:_rect(c,x+k,y+5-k/2,1,6,GOLD)
-		for y in [185,222,259]:
-			c.draw_polyline(PackedVector2Array([Vector2(305,y-7),Vector2(320,y),Vector2(335,y-7)]),Color("fff3b78a"),5)
-	elif site==4:
-		_rect(c,394,185,230,82,Color("53646a"))
-		for x in range(398,615,29):_rect(c,x,224,14,3,GOLD)
-		for y in range(191,262,10):_rect(c,476,y,44,6,Color("fff6df"))
-	elif site in [0,1,5]:
-		_mark(c,Vector2(350,258),Vector2(350,153),tone)
-		_mark(c,Vector2(350,192),Vector2(535,192),Color("d16844"))
-		_mark(c,Vector2(350,224),Vector2(112,224),Color("459170"))
-		for y in [170,210,245]:
-			c.draw_polyline(PackedVector2Array([Vector2(344,y),Vector2(350,y-6),Vector2(356,y)]),tone,2)
-		if site==5:
-			_rect(c,427,88,197,92,Color("c5eddf"))
-			_rect(c,425,68,13,111,INK)
-			for k in 5: _rect(c,426+k*2,69,2,109,Color("6fc4ab").lightened((k%2)*.33))
-			for y in range(83,170,14):_rect(c,426,y,10,2,Color("e1fff8"))
-	elif site in [2,12,14]:
+	if site in [12,14]:
 		for x in [286,355]:
 			for y in range(145,250,24): _rect(c,x,y,2,15,Color(tone,.6))
 		for y in [143,174,205,236]:_rect(c,294,y,53,2,Color(tone,.6))

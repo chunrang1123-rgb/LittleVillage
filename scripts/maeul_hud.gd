@@ -74,6 +74,16 @@ static func prompts(c,action:String,note:String)->void:
 		elif elapsed>8 or c.walking or note!="":action=""
 		else:action="T  인사    ·    F  입장    ·    F2  인연    ·    Esc  귀가"
 	if c.walking and auto and not aim and c._speech_left<=0:note=""
+	# Keep the live door hint whenever one is in reach. At a public sign
+	# give priority to today's local information over the generic map tutorial.
+	if c.passing_notice.left>0 and c._speech_left<=0 and not c.pause_seat.sitting:
+		var rows:Array=c.passing_notice.lines(c._farm)
+		if not rows.is_empty() and (auto or c.message.ends_with("도착했습니다.")):
+			if common or action=="" or c.guide.strolling:
+				action=rows[0]
+				note=rows[1]
+			else:
+				note=rows[0]+"    "+rows[1] if c.passing_notice.board>=0 else rows[1]
 	if action=="" and note=="":return
 	var first:=action if action!="" else note
 	var tail:=note if action!="" and action!=note else ""

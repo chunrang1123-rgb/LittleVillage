@@ -1,5 +1,8 @@
 extends RefCounted
 ## Indoor coordinates are feet positions. Each prop owns its walk-blocking base.
+const EmergencyLife=preload("res://scripts/emergency_life.gd")
+const ClinicLife=preload("res://scripts/clinic_life.gd")
+const ShopLife=preload("res://scripts/shop_life.gd")
 const Decor=preload("res://scripts/interior_decor.gd")
 const Art=preload("res://scripts/minhwa_art.gd")
 const Cue=preload("res://scripts/npc_cue.gd")
@@ -7,19 +10,19 @@ const Actor=preload("res://scripts/rural_actor.gd")
 const DARK:=Color("382f30")
 const PALE:=Color("fff7de")
 const PLANS:=[
-	["마을 게시판","문서실",12,13,2,11,"이장님이 귀농 설명회 날짜에 동그라미를 쳐 두셨다.","갓 복사한 지적도에서 따뜻한 종이 냄새가 난다."],
+	["서류 작성대","문서실",97,13,2,11,"작성대에 이장님이 써 둔 전입신고 견본이 있다.","갓 복사한 지적도에서 따뜻한 종이 냄새가 난다."],
 	["편지 분류실","소포 보관실",10,11,13,10,"산 너머 작은 집에도 손편지가 한 통 간다.","감자 상자에 ‘우리 딸에게’라고 쓰여 있다."],
 	["육묘실","농산물 창고",14,15,24,11,"햇빛을 따라 고개를 돌린 어린 고추 모종들이다.","올해 첫 수매를 기다리는 쌀자루가 포개져 있다."],
 	["방화복 보관실","장비 차고",6,7,7,6,"소매 끝에 숯가루가 묻은 방화복이 마르고 있다.","다음 출동을 위해 소방 호스를 가지런히 감아 뒀다."],
 	["분실물 보관실","교통안전 교실",8,9,13,2,"주인 잃은 우산마다 발견한 장소가 적혀 있다.","버튼을 누르자 모형 신호등에 초록불이 켜진다."],
 	["외래 대기실","진료실",2,4,2,5,"첫 버스로 내려온 어르신들이 서로 안부를 묻는다.","새로 세탁한 이불에서 보송한 햇볕 냄새가 난다."],
-	["튀김 주방","손님 자리",18,17,26,17,"기름이 보글거린다. 저녁 주문이 벌써 밀려 있다.","막 튀긴 닭과 새콤한 치킨무가 한 상이다."],
+	["포장 준비","손님 자리",51,17,26,17,"갓 담근 치킨무와 포장 상자가 나란히 놓였다.","막 튀긴 닭과 새콤한 치킨무가 한 상이다."],
 	["음료 창고","창가 자리",19,17,26,17,"동네에서 만든 과실 음료도 놓여 있다.","이 자리에선 강물에 비친 달이 잘 보인다."],
 	["꼬치 주방","포차 좌석",20,17,26,17,"어묵 냄비에서 무를 푹 끓인 냄새가 난다.","빨간 천막 위로 빗소리가 나면 여기가 제일 인기다."],
 	["장독 선반","밥상 자리",21,17,24,17,"묵힌 된장 항아리마다 담근 달이 적혀 있다.","뚝배기에서 아직도 찌개가 보글거린다."],
-	["화덕 주방","식사 자리",22,17,24,11,"센 불에 볶은 양파 냄새가 입맛을 돋운다.","농번기에는 밭까지 배달하느라 다들 분주하다."],
+	["중화 주방","식사 자리",22,17,24,11,"센 불에 볶은 양파 냄새가 입맛을 돋운다.","농번기에는 밭까지 배달하느라 다들 분주하다."],
 	["커피 바","책 읽는 곳",23,29,26,17,"커피 향 사이로 알싸한 생강차 향이 퍼진다.","창가에 강원도 산꽃 도감이 펼쳐져 있다."],
-	["제철 채소","가공식품",24,27,15,26,"상자마다 채소를 길러 낸 이웃의 이름이 적혀 있다.","마을 아이들이 고른 과자가 눈높이에 놓여 있다."],
+	["제철 채소","생활 잡화",24,27,15,26,"상자마다 채소를 길러 낸 이웃의 이름이 적혀 있다.","뚝배기와 수세미 너머로 새 학기 공책과 색연필이 보인다."],
 	["수리 작업대","자재 창고",25,11,13,25,"닳아 버린 호미에 새 자루를 끼우고 있다.","모종삽부터 긴 톱까지 크기순으로 정돈되어 있다."],
 	["냉장 코너","주전부리",26,27,23,27,"유리문에 맺힌 물방울이 주르륵 흘러내린다.","막차를 기다릴 때 하나씩 사 먹던 과자다."],
 	["텃밭 교실","작은 도서실",28,29,14,31,"오늘 칠판에는 감자 싹이 그려져 있다.","아이들이 직접 그린 텃밭 관찰 일지가 있다."],
@@ -60,26 +63,27 @@ var ready:=false
 # Each line places one specific business. Leave the central route free for E.
 # 96+ are small purpose-built fixtures drawn by InteriorDecor.
 const FITTINGS:=[
-	# 면사무소 · 작성대와 대기석을 번호 창구 앞에 분리하고 발급기는 문 오른쪽에 둔다.
-	[[12,73,148,89],[83,133,159,40],[13,560,138,73],[1,604,172,38],
-	 [97,102,271,133],[98,408,288,55],[2,503,254,94],[2,555,295,94]],
-	# 우체국 · 분류장, 우편과 소포 창구, 포장대와 운송 수레
-	[[10,62,146,89],[10,139,148,84],[1,194,157,48],[11,531,139,88],[11,596,161,57],
-	 [2,125,273,106],[99,475,286,122],[11,577,293,72]],
-	# 농협 · 육묘 선반, 벼 수매 마대와 시식용 농산물
-	[[14,69,145,89],[14,154,145,84],[44,225,167,69],[46,452,137,80],[15,533,147,85],[11,598,170,54],
-	 [106,83,280,116],[51,216,280,51],[46,432,291,83],[15,543,269,84]],
-	# 소방서 · 방화복은 벽을 따라, 출동 장비는 넓은 차량 통로 옆에 둔다.
-	[[6,78,148,82],[6,152,148,82],[6,226,148,82],[7,453,144,83],[7,533,144,83],[7,594,158,56],
-	 [2,112,284,103],[100,501,268,74],[100,563,293,66]],
-	# 경찰서 · 분실물, 열린 상담 자리, 어린이 교통 교육장
-	[[8,74,153,84],[13,145,142,61],[9,509,154,93],[1,597,145,52],
-	 [2,76,260,94],[0,204,288,83],[100,407,268,72],[100,567,291,68]],
-	# 병원 · 두 줄 대기석과 접수대, 커튼이 쳐진 진료 공간
-	[[1,57,136,41],[2,139,143,110],[2,92,188,109],[5,572,137,58],[4,490,152,90],
-	 [2,76,263,108],[2,149,297,112],[101,460,283,49],[4,550,279,111]],
-	# 치킨집 · 튀김기, 포장 상자, 손님상
-	[[18,70,148,92],[38,161,141,75],[18,219,159,58],[26,455,136,72],[17,563,164,97],
+	# The first six counters are fitted to the public function of each room.
+	# Left circular filing desk, writing table by the stair, waiting on the right.
+	[[13,553,141,76],[83,602,162,40],[1,348,134,46],
+	 [97,105,274,133],[98,408,288,55],[2,498,189,94],[2,553,280,94]],
+	# Sort letters at the back left and roll parcels up to the right counter.
+	[[10,82,148,94],[10,171,148,84],[11,267,168,82],[1,599,219,39],
+	 [2,96,286,99],[99,463,284,132],[11,567,281,72]],
+	# Nursery, grain desk, sacks and scale.
+	[[14,78,145,88],[14,158,163,77],[46,465,145,84],[15,549,146,89],
+	 [106,92,280,115],[51,209,276,53],[46,425,286,78],[108,543,275,94]],
+	# Turnout gear and hoses flank the right side of a clear dispatch aisle.
+	[[6,443,150,82],[6,521,150,82],[6,590,153,60],[7,474,235,81],[7,558,234,86],
+	 [2,101,286,102],[100,542,293,69]],
+	# Left traffic practice mat, lost property cabinet and a separate interview desk.
+	[[9,97,153,105],[8,267,159,88],[13,352,148,65],
+	 [100,65,282,61],[100,180,295,55],[0,514,285,108],[2,413,269,74]],
+	# Clinic on the right, registration beside the curtain. Keep the stairs open.
+	[[2,91,157,110],[2,92,198,109],[5,574,143,57],[4,493,160,90],
+	 [2,96,284,112],[101,460,283,49],[4,550,279,111]],
+	# 치킨집 · 재료 손질과 포장 상자, 손님상
+	[[51,70,148,92],[38,161,141,75],[11,219,159,58],[26,455,136,72],[17,563,164,97],
 	 [99,87,274,121],[51,235,289,53],[103,393,289,41],[53,511,279,92],[103,581,293,36]],
 	# 동네 주점 · 긴 바와 둥근 등받이 없는 걸상
 	[[19,62,143,85],[19,147,143,85],[19,231,143,85],[81,485,143,67],[17,573,164,93],
@@ -87,11 +91,11 @@ const FITTINGS:=[
 	# 포차 · 어묵 가판, 길다란 입식 탁자와 빨간 의자
 	[[20,68,151,94],[20,160,151,94],[26,504,146,86],[19,583,137,72],
 	 [52,71,283,80],[103,199,288,40],[102,478,264,245],[103,400,288,38],[103,476,288,38],[103,555,288,38]],
-	# 찌개집 · 장독과 부뚜막 한쪽에 반찬대, 건너편은 좌식
-	[[21,68,151,93],[39,150,146,73],[38,209,163,57],[17,476,155,81],[53,567,169,90],
+	# 찌개집 · 장류 선반, 채소와 반찬대, 건너편은 좌식
+	[[21,68,151,93],[51,150,146,73],[38,209,163,57],[17,476,155,81],[53,567,169,90],
 	 [104,112,284,157],[83,238,284,45],[53,421,289,79],[17,547,273,87]],
-	# 중국집 · 화구 둘, 철가방 짐칸, 원탁
-	[[22,69,144,90],[22,153,146,87],[51,228,150,44],[26,445,144,67],[53,558,154,95],
+	# 중국집 · 채소 손질, 볶음팬, 철가방 짐칸, 원탁
+	[[22,69,144,90],[38,153,146,87],[51,228,150,44],[26,445,144,67],[53,558,154,95],
 	 [11,66,286,83],[99,166,274,103],[52,415,277,80],[53,538,283,92],[103,600,268,35]],
 	# 카페 · 원두 분쇄와 음료 받는 곳, 창가의 작은 서가
 	[[23,74,154,99],[77,157,143,69],[26,210,133,57],[29,465,137,87],[29,545,137,87],[79,603,159,42],
@@ -111,8 +115,30 @@ const FITTINGS:=[
 	# 유치원 · 놀이 매트, 낮은 장난감장, 물감이 놓인 미술 책상
 	[[30,72,152,98],[30,159,152,92],[83,219,144,48],[28,485,150,87],[31,579,166,81],
 	 [31,75,279,92],[42,220,289,63],[31,412,280,87],[31,550,276,104]]]
-const HOST_SIDE:=[181,411,166,456,149,421,172,503,156,473,227,467,184,479,212,454,163]
+# A customer stops at a place with a reason to stand there: sample form,
+# parcel roll, seed tray, fire hose, lost property, waiting room.
+const VISITORS:=[
+	Vector2(117,227),Vector2(421,229),Vector2(142,218),Vector2(424,251),
+	Vector2(270,216),Vector2(159,249),Vector2(172,236),Vector2(503,237),
+	Vector2(156,236),Vector2(473,224),Vector2(227,224),Vector2(467,236),
+	Vector2(184,236),Vector2(479,236),Vector2(212,229),Vector2(454,236),Vector2(163,236)
+]
 const ZONES:=[[151,510],[201,452],[248,396],[240,386],[174,434],[195,418],[249,413],[245,396],[209,451],[237,393],[261,409],[235,394],[244,385],[257,421],[252,441],[184,392],[252,417]]
+
+func desk_rect()->Rect2:
+	if site<6:return Decor.CIVIC_DESKS[site]
+	return Rect2(left,99,right-left,34)
+
+func clerk_position()->Vector2:
+	return Vector2(Decor.clerk(site),desk_rect().position.y+(9 if site<6 else 11))
+
+func service_point()->Vector2:
+	var front:=desk_rect().end.y+(18 if site<6 else 11)
+	return Vector2(Decor.clerk(site),front).snapped(Vector2(4,4))
+
+func service_hit(point:Vector2)->bool:
+	var face:=Rect2(clerk_position()-Vector2(25,52),Vector2(50,53))
+	return desk_rect().grow(3).has_point(point) or face.has_point(point)
 
 func configure(i:int)->void:
 	site=i
@@ -121,10 +147,16 @@ func configure(i:int)->void:
 	shapes.clear()
 	furniture.clear()
 	ready=false
-	guest=Vector2(HOST_SIDE[site],236)
+	guest=VISITORS[site]
+	if site<6:
+		left=int(desk_rect().position.x)
+		right=int(desk_rect().end.x)
 	talked=false
 	shapes.append(Rect2(guest.x-13,guest.y-7,26,14))
 	# The curtain really separates the consultation area.
+	if site==3:shapes.append(Rect2(490,231,28,20))
+	if site==4:shapes.append(Rect2(364,256,23,19))
+	if site==5:shapes.append(Rect2(532,153,22,16))
 	if site==5:shapes.append(Rect2(424,70,16,114))
 	for obj in FITTINGS[i]:
 		# Allow a continuous pass behind the displays even at both end walls.
@@ -137,7 +169,7 @@ func _add(id:int,x:int,y:int,w:int)->void:
 	shapes.append(Rect2(x-w*0.44-6,y-20,w*0.88+12,26))
 
 func free_at(p:Vector2)->bool:
-	if p.x>left and p.x<right and p.y<136: return false
+	if p.x>left and p.x<right and p.y<desk_rect().end.y+3: return false
 	if p.x<22 or p.x>618 or p.y<93 or p.y>305: return false
 	for r in shapes:
 		if r.has_point(p): return false
@@ -145,9 +177,6 @@ func free_at(p:Vector2)->bool:
 
 func route(start:Vector2,desk:Vector2)->Array[Vector2]:
 	var way:Array[Vector2]=[]
-	if desk==Vector2(320,144) and absf(start.x-320)<20 and start.y>=140:
-		way.append(desk)
-		return way
 	if not ready:
 		paths.region=Rect2i(5,23,151,54)
 		paths.cell_size=Vector2(4,4)
@@ -176,13 +205,21 @@ func route(start:Vector2,desk:Vector2)->Array[Vector2]:
 
 func hint(p:Vector2)->String:
 	if site==0 and p.distance_to(Vector2(408,288))<42:return "무인민원발급기 옆에 돋보기가 걸려 있어요."
-	if site==1 and p.distance_to(Vector2(475,286))<48:return "포장대에 편지가 있네요. ‘감자 싹 나기 전에 다 먹어라.’"
+	if site==1 and p.distance_to(Vector2(463,284))<48:return "포장대에 편지가 있네요. ‘감자 싹 나기 전에 다 먹어라.’"
 	if site==9 and p.distance_to(Vector2(112,284))<48:return "들기름 향이 나요. 오늘은 취나물을 무쳤대요."
 	if site==12 and p.distance_to(Vector2(88,273))<51:return "복례네 채소예요. 오늘 아침에 들어왔어요."
 	if guest.distance_to(p)<77: return "T   "+GUESTS[site][1]+"에게 말 걸기"
-	if p.x<left: return PLANS[site][6]
-	if p.x>right: return PLANS[site][7]
-	if p.y<165: return "담당자 앞이에요. 오늘 할 일을 물어보세요."
+	if p.distance_to(service_point())<35:return "담당자 앞이에요. E로 오늘 할 일을 물어보세요."
+	if site<6:
+		if site==0 and p.x<215 and p.y>181:return PLANS[site][6]
+		if site==3 and p.x>410:return PLANS[site][6 if p.y<183 else 7]
+		if site==4 and p.x<370:return PLANS[site][7 if p.x<224 else 6]
+		if site==4 and p.x>380:return "분실 신고와 상담을 받는 자리예요."
+		if p.x<215:return PLANS[site][6]
+		if p.x>410:return PLANS[site][7]
+	else:
+		if p.x<left:return PLANS[site][6]
+		if p.x>right:return PLANS[site][7]
 	if p.y>285 and absf(p.x-320)<30: return "아래로 걸으면 밖으로 나가요."
 	return "방향키로 걷고 V로 실내 안내를 보세요."
 
@@ -200,7 +237,8 @@ func _floor(c,tone:Color)->void:
 	Decor.room(c,site,left,right,tone)
 
 func _staff(c,tone:Color)->void:
-	portrait(c,Decor.clerk(site),110,48)
+	var at:=clerk_position()
+	portrait(c,int(at.x),int(at.y),48)
 	Decor.counter(c,site,tone,left,right)
 
 func _person(c,p:Vector2,d:Vector2,m:bool,f:float)->void:
@@ -211,7 +249,7 @@ func _person(c,p:Vector2,d:Vector2,m:bool,f:float)->void:
 func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 	_floor(c,tone)
 	_staff(c,tone)
-	Cue.draw(c,Vector2(Decor.clerk(site),49),"!" if c.can_work() else "...")
+	Cue.draw(c,clerk_position()-Vector2(0,60),"!" if c.can_work() else "...")
 	var placed:=false
 	var seen:=false
 	for obj in furniture:
@@ -229,8 +267,22 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 			_person(c,p,d,m,f)
 			placed=true
 		Decor.prop(c,obj[0],x,y,w,p)
+		if (site==3 and obj[0]==7 and x==474) or (site==4 and obj[0]==2 and x==413):
+			EmergencyLife.draw(c,site,p)
+	if site==5:ClinicLife.draw(c,false,p)
+	if site>=6 and site<=14:ShopLife.draw(c,site,p)
 	if not placed: _person(c,p,d,m,f)
 	if labels:
+		if site<6:
+			var positions:Array=[
+				[[101,247],[542,118]],[[128,124],[502,249]],[[110,123],[535,122]],
+				[[516,126],[513,208]],[[283,124],[124,185]],[[91,176],[532,122]]
+			]
+			for j in 2:
+				var a:Array=positions[site][j]
+				c._panel(Rect2(a[0]-60,a[1]-15,120,21),tone.darkened(0.27))
+				c.line(PLANS[site][j],a[0]-59,a[1],118,12,PALE,HORIZONTAL_ALIGNMENT_CENTER)
+			return
 		var names:Array=[PLANS[site][0],"안내 창구",PLANS[site][1]]
 		for i in 3:
 			if i==1 and p.y<255: continue

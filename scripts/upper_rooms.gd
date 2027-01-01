@@ -51,7 +51,7 @@ func move_to(level:int)->void:
 		0:
 			places["left"]=Vector2(116,172)
 			places["right"]=Vector2(516,172)
-			_add(12,116,147,97)
+			_add(0,116,147,97)
 			_add(14,516,147,98)
 			for x in [41,195,439,597]: _add(29,x,140,64)
 			for x in [64,566]: _add(10,x,290,70)
@@ -63,10 +63,11 @@ func move_to(level:int)->void:
 			_add(5,120,151,86)
 			_add(1,45,144,52)
 			_add(1,582,142,47)
-			_add(12,504,147,81)
+			_add(29,504,147,81)
 			for x in [56,145]: _add(4,x,276,83)
 			_add(2,531,282,113)
 			# The short privacy screen doesn't close the central hall.
+			shapes.append(Rect2(174,256,24,18))
 			shapes.append(Rect2(202,232,14,69))
 		2:
 			places["left"]=Vector2(220,124)
@@ -123,7 +124,7 @@ func hint(p:Vector2)->String:
 		return super(p)
 	if spot=="talk": return "T  대화   ·   아래쪽 계단에서 층을 옮겨요."
 	if spot!="": return "E로 둘러보기   ·   아래쪽 계단에서 층을 옮겨요."
-	return "방향키로 걷기   ·   안내판이나 계단을 클릭해 보세요."
+	return "방향키로 걷기   ·   활동 자리나 계단을 클릭해 보세요."
 
 # No free items, extra clock ticks, or additional paid shifts on upper floors.
 func visit(farm,where:String)->Array:
@@ -260,6 +261,7 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 		else:
 			c.draw_rect(Rect2(x-w*0.4,y-5,w*0.8,6),Color("49242036"))
 			Art.sprite(c,"desks" if obj[0]<16 else "interiors",obj[0]%16,Rect2(x-w/2,y-w,w,w))
+	if site==5 and storey==2:ClinicLife.draw(c,true,p)
 	if not placed: _person(c,p,d,m,f)
 	for key in ["left","right","talk"]:
 		var a:Vector2=places[key]

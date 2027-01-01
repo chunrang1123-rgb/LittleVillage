@@ -1,17 +1,26 @@
 extends "res://scripts/room_plan.gd"
 const Tales=preload("res://scripts/porch_stories.gd")
 
+const Tools=preload("res://scripts/household_tools.gd")
+# One footpoint determines the host, conversation mark, collision and approach.
+# Rice cakes and sewing happen by the work bench, the miller tends the
+# mixing bowl, and the photographer sorts film under the central window.
+const HOSTS:=[
+	Vector2(140,184),Vector2(364,148),Vector2(464,180),Vector2(492,184),
+	Vector2(272,148),Vector2(196,192),Vector2(124,184),Vector2(496,188),
+	Vector2(376,160),Vector2(256,160),Vector2(480,184),Vector2(368,160),
+	Vector2(184,192),Vector2(224,172),Vector2(176,180),Vector2(400,176)]
 # The 13 hosts each use a different part of their house for their work.
-# Object ids refer to the homely atlas. Every prop shares the room path grid.
+# Object ids 0..15 refer to the homely atlas. Larger ids are Tools. Every prop shares the room path grid.
 const AT_HOME:=[
-	[[7,76,154,108],[6,164,147,69],[11,246,130,54],[1,522,144,93],[3,590,159,60],[5,139,279,85],[10,540,275,80]],
+	[[Tools.RICE,74,145,96],[6,169,139,60],[11,246,130,54],[1,522,144,93],[3,590,159,60],[5,139,279,85],[10,540,275,80]],
 	[[6,76,150,86],[11,209,148,79],[4,529,151,87],[14,586,148,62],[11,70,275,61],[10,205,279,88],[0,519,290,81]],
 	[[2,98,133,85],[4,549,163,81],[11,456,155,58],[5,213,266,82],[6,85,276,73],[3,527,285,75]],
-	[[7,532,154,99],[11,591,157,52],[6,403,128,59],[4,68,163,82],[14,141,152,60],[5,541,284,83],[11,90,284,69]],
+	[[Tools.BATTER,548,149,91],[6,403,128,59],[Tools.MILL,69,151,88],[14,141,152,60],[5,541,284,83],[11,90,284,69]],
 	[[2,95,147,99],[1,173,133,65],[11,455,164,62],[11,578,138,54],[10,151,279,97],[0,477,285,95]],
 	[[11,86,152,95],[11,183,143,68],[11,540,141,66],[10,108,268,88],[11,186,280,51],[5,513,286,94]],
 	[[14,131,157,91],[11,57,139,60],[6,250,134,59],[3,552,139,75],[10,86,283,75],[11,175,266,56],[5,511,285,81]],
-	[[4,67,142,80],[4,140,142,80],[4,212,142,80],[6,494,143,79],[7,576,143,80],[4,178,284,79],[5,518,282,86]],
+	[[4,67,142,71],[4,136,141,55],[Tools.CUPBOARD,208,147,75],[6,488,141,69],[Tools.CUPBOARD,565,143,80],[4,178,284,59],[5,518,282,86]],
 	[[11,84,155,79],[11,171,139,71],[1,420,130,70],[10,500,149,80],[11,588,149,56],[10,111,266,84],[11,166,283,47],[3,546,274,65]],
 	[[14,74,150,91],[14,147,150,87],[6,242,143,68],[0,557,148,94],[11,73,268,58],[5,216,274,79],[2,510,263,78]],
 	[[15,76,157,91],[15,155,157,91],[15,223,153,68],[6,490,149,81],[1,569,141,83],[4,78,262,67],[11,180,284,65],[5,462,284,92]],
@@ -24,7 +33,7 @@ func configure(i:int)->void:
 	site=i
 	ready=false
 	talked=false
-	guest=Vector2(320,132)
+	guest=HOSTS[i]
 	left=184+16*((site*5)%3)
 	right=440+16*((site+1)%3)
 	shapes.clear()
@@ -49,9 +58,15 @@ func configure(i:int)->void:
 		_add(5 if site==13 else 10,472,149,85)
 		_add(11,191,278,58)
 		_add(4,449,278,55)
-	furniture.append([-1,320,132,52])
-	shapes.append(Rect2(299,115,42,25))
+	furniture.append([-1,int(guest.x),int(guest.y),52])
+	shapes.append(Rect2(guest-Vector2(20,17),Vector2(40,25)))
 	furniture.sort_custom(func(a,b):return a[2]<b[2])
+
+func service_point()->Vector2:
+	return guest+Vector2(0,52)
+
+func service_hit(point:Vector2)->bool:
+	return Rect2(guest-Vector2(28,78),Vector2(56,84)).has_point(point)
 
 func free_at(p:Vector2)->bool:
 	if site<13 and left<p.x and p.x<right and p.y<136:return false
@@ -87,9 +102,11 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 	else: _open_air(c,tone)
 	if site<13:
 		if site not in [2,4,6]:Art.sprite(c,"homely",8,Rect2(274,40,92,58))
-		c.draw_rect(Rect2(253,108,134,52),Color("8d4d3d"))
-		c.draw_rect(Rect2(255,110,130,48),Color("dc9e73"))
-		c.draw_rect(Rect2(258,113,124,42),Color("984938"))
+		var cushion:=Rect2(guest-Vector2(33,18),Vector2(66,29))
+		var cloth:=Color(["984938","43636a","617444","ab5939"][site%4])
+		c.draw_rect(cushion,cloth.darkened(.3))
+		c.draw_rect(cushion.grow(-2),Color("e8b479"))
+		c.draw_rect(cushion.grow(-4),cloth)
 	var placed:=false
 	for obj in furniture:
 		var w:int=obj[3]
@@ -99,9 +116,10 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 			_person(c,p,d,m,f)
 			placed=true
 		if obj[0]<0:
-			Art.sprite(c,"neighbors",Tales.ROOMS[site][2],Rect2(292,75,56,57))
-			Cue.draw(c,Vector2(320,63),"..." if talked else "?")
+			Art.sprite(c,"neighbors",Tales.ROOMS[site][2],Rect2(x-28,y-57,56,57),Color.WHITE,true,p.x<guest.x-28)
+			Cue.draw(c,guest-Vector2(0,69),"..." if talked else "?")
 		elif site>=13:Art.sprite(c,"homely",obj[0],Rect2(x-w/2,y-w,w,w))
+		elif obj[0]>=Tools.RICE:Tools.draw(c,obj[0],x,y,w)
 		else:
 			Decor.prop(c,32+obj[0],x,y,w,p)
 			if obj[0]==10 and site in [5,8,11,12]:Decor.craft(c,site,x,y)
@@ -109,5 +127,5 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 	if labels:
 		for i in 2:
 			var x:int=left/2 if i==0 else (640+right)/2
-			c._panel(Rect2(x-64,149,128,22),tone.darkened(0.23))
-			c.line(Tales.ROOMS[site][5+i],x-62,165,124,13,PALE,HORIZONTAL_ALIGNMENT_CENTER)
+			c._panel(Rect2(x-64,52,128,22),tone.darkened(0.23))
+			c.line(Tales.ROOMS[site][5+i],x-62,68,124,13,PALE,HORIZONTAL_ALIGNMENT_CENTER)

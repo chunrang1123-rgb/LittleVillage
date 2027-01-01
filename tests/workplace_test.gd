@@ -52,12 +52,12 @@ func safe_path(start:Vector2)->bool:
 	var previous:=start
 	# Inspect each segment, including the few pixels from a fractional
 	# starting point to the nearest traversable pathfinding cell.
-	for waypoint in plan.route(start,room.DESK):
+	for waypoint in plan.route(start,plan.service_point()):
 		var steps:=maxi(1,ceili(previous.distance_to(waypoint)))
 		for k in range(1,steps+1):
 			if not plan.free_at(previous.lerp(waypoint,float(k)/steps)): return false
 		previous=waypoint
-	return previous.is_equal_approx(room.DESK)
+	return previous.is_equal_approx(plan.service_point())
 
 func side_rooms(i:int)->void:
 	var plan=room._plan
@@ -94,6 +94,14 @@ func approach(i:int,mouse:bool)->void:
 	check(room.foot==Vector2(320,282) and not room.labels,"start at lobby "+place)
 	side_rooms(i)
 	var initial:Vector2=room.foot
+	var stop:Vector2=room._plan.service_point()
+	var desk:Rect2=room._plan.desk_rect()
+	check(room._plan.service_hit(desk.get_center()),"counter responds "+place)
+	check(room._plan.service_hit(room._plan.clerk_position()-Vector2(0,30)),"clerk responds "+place)
+	check(absf(stop.x-room._plan.clerk_position().x)<=2 and stop.y>desk.end.y,"visitor is in front of clerk "+place)
+	check(room._plan.free_at(stop),"clear approach "+place)
+	if i<6:
+		check((stop.x<205 if i in [0,3] else stop.x>410 if i in [1,4] else absf(stop.x-320)<70),"office layout "+place)
 	tap(KEY_V)
 	check(room.labels and room.mode=="walk","floor labels "+place)
 	tap(KEY_V)
@@ -110,7 +118,7 @@ func approach(i:int,mouse:bool)->void:
 		room._process(0.05)
 		if not room._plan.free_at(room.foot): clear=false
 	check(clear,"desk path avoids furniture "+place)
-	check(room.mode=="offer" and room.foot.distance_to(Vector2(320,144))<1.0,"approach desk "+place)
+	check(room.mode=="offer" and room.foot.distance_to(room._plan.service_point())<1.0,"approach desk "+place)
 
 func outside(i:int)->void:
 	check(town.visible and not town.suspended and not town.browsing() and not room.visible,"left room "+str(i))
@@ -145,8 +153,10 @@ func explore()->void:
 	town.avatar=door(Jobs.POLICE)
 	tap(KEY_F)
 	click(Vector2(320,105))
+	check(room._route.is_empty(),"old central spot is not the police desk")
+	click(room._plan.clerk_position()-Vector2(0,26))
 	room._process(0.08)
-	check(room.mode=="walk" and room.foot.y<282,"click desk starts walking")
+	check(room.mode=="walk" and room.foot.x>320,"click desk starts walking")
 	key(KEY_S,true)
 	room._process(0.05)
 	key(KEY_S,false)

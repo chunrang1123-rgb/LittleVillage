@@ -80,6 +80,10 @@ class Hall:
 		right=392
 		guest=Vector2(320,124)
 
+	# These ids are venues. They have a central exhibit counter on every floor.
+	func desk_rect()->Rect2:
+		return Rect2(left,99,right-left,34)
+
 	func free_at(p:Vector2)->bool:
 		return p.x>=inset+16 and p.x<=624-inset and super.free_at(p)
 
