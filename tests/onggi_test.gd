@@ -14,7 +14,6 @@ func check(ok:bool, why:String)->void:
 func farm():
 	var f=Game.new()
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
 	f.companion.adopt("cat")
 	f.coins=5000
 	return f

@@ -1,6 +1,6 @@
 extends SceneTree
 ## --fixed-fps 15. One continuous game state for 112 days plus the next morning.
-## Only the clock, travel cuts and opening guardian choice are staged. The
+## Only the clock and travel cuts are staged. The
 ## recorder does not write crop states, scores, balances or inventories.
 const Scene=preload("res://scenes/main.tscn")
 const Art=preload("res://scripts/minhwa_art.gd")
@@ -123,7 +123,7 @@ func winter_meal()->void:
 		verify(farm.item_count("redbean_porridge")==0,"동지팥죽 먹기")
 		await press(KEY_Y,6)
 
-func setup()->void:
+func setup(show_title:=false)->void:
 	world=Scene.instantiate()
 	var base:="user://year_%d_"%OS.get_process_id()
 	world.options_path=base+"options.cfg"
@@ -131,17 +131,18 @@ func setup()->void:
 	world.night_path=base+"dawn.json"
 	root.add_child(world)
 	world.toolbelt_view.setup(world.toolbelt,base+"belt.json")
-	world.title_screen.hide()
+	if not show_title:world.title_screen.hide()
+	elif not world.title_screen.visible:world._present_title()
 	area=world.regions
 	farm=world.state
-	farm.guardians.choose("hyeonmu",1)
 	if DisplayServer.get_name()=="headless":
 		area.listen(false)
 		world.music.stop()
 	place(world.START_POSITION)
 
 func run()->void:
-	setup()
+	setup(true)
+	await chores.arrival(self)
 	await chapter(0)
 	await chores.play(self)
 	date(7,550)
@@ -197,7 +198,7 @@ func run()->void:
 	verify(farm.day==112 and farm.snowman_stage==0,"겨울 마지막 밤")
 	date(113)
 	await chapter(4)
-	await press(KEY_U,32)
+	await chores.invitation(self)
 	verify(farm.day==113 and sleeps==112 and Farm.new().restore(farm.snapshot()),"두 번째 봄에 저장 상태 복원 확인")
 	await wait_frames(19)
 	if "--decade" in OS.get_cmdline_user_args():

@@ -47,7 +47,6 @@ func start()->void:
 	f=Farm.new()
 	f.start_farm()
 	f.companion.adopt("dog")
-	f.guardians.choose("hyeonmu",1)
 	logbook=f.paddy.marsh
 	plot.open_view(f,false)
 	tap(KEY_M)

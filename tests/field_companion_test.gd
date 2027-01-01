@@ -44,9 +44,8 @@ func run()->void:
 		root.add_child(w)
 		w.set_physics_process(false)
 		w._start_from_title(false)
-		tap(KEY_ENTER)
 		var panel=w.guardians_view
-		verify(panel.choosing_friend and w._modal_open(),"adoption after guardian")
+		verify(panel.choosing_friend and w._modal_open() and w.state.guardians.pet_count()==0,"adopt first")
 		tap(KEY_ESCAPE)
 		verify(panel.visible and w.state.companion.kind=="","no accidental adoption")
 		if id=="cat":

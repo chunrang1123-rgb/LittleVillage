@@ -15,6 +15,16 @@ func _initialize()->void:
 		f.frontier=true
 		f.buildings.start(f)
 	f.buildings.roll_seed=73
+	check(f.housing_level("coop")==1 and f.housing_capacity("coop")==2 and f.housing_count("coop")==1 and f.animal_count(12)==1,"첫날의 작은 닭장")
+	check(f.item_count("feed")==3 and f.buildings.in_yard(f),"첫 닭의 사료")
+	var first:=Farm.new()
+	check(first.restore(JSON.parse_string(JSON.stringify(f.snapshot()))) and first.animal_count(12)==1,"새 농장 불러오기")
+	first.start_farm()
+	check(first.item_count("feed")==3,"첫날 사료 중복 방지")
+	# Farms that saved an empty yard before v0.4.5 still build their own coop.
+	f._housing.levels.erase("coop")
+	f._livestock["12"].owned=false
+	f.remove_item("feed",3)
 	for id in Farm.Housing.SPECS:
 		check(not f.housing_built(id) and f.housing_count(id)==0,"빈 축사 부지 "+id)
 	check(f.buildings.in_yard(f),"마당 안 부지")

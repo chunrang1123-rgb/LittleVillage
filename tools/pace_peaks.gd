@@ -60,7 +60,6 @@ func walk(code:String)->bool:
 func journey(sky:bool,delay:int)->void:
 	f=State.new()
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
 	f.companion.adopt("dog")
 	m=f.mine
 	hits=0

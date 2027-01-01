@@ -14,7 +14,6 @@ func check(ok:bool,label:String)->void:
 func _initialize()->void:
 	var f:=Farm.new()
 	f.start_farm()
-	f.guardians.choose("cheongryong",1)
 	f.companion.adopt("dog")
 	check(Diary._plot_count(f)==4 and "1번" in Diary._sow(f),"starter fields")
 	for i in 4:

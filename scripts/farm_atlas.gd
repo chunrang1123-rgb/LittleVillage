@@ -85,7 +85,7 @@ func open_map(player: Vector2,farm=null) -> void:
 		if current.buildings.in_yard(current):
 			points[7][1]=Vector2(298,300)
 			points[7][2]=Vector2(147,171)
-			points[7][3]="마당 안에서 닭장을 짓고 두 마리를 길러 보세요."
+			points[7][3]="닭장 앞 E로 먹이를 주고 달걀을 모아요. V로 들어가요." if current.housing_built("coop") else "마당에 작은 닭장을 지어 보세요."
 		if current.fields.beds.size()>0:
 			points[9][1]=current.fields.beds[0]
 			points[9][0]="새 밭"

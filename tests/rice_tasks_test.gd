@@ -43,7 +43,6 @@ func cultivate()->void:
 	f=Farm.new()
 	f.start_farm()
 	f.companion.adopt("dog")
-	f.guardians.choose("hyeonmu",1)
 	p=f.paddy
 	c.open_view(f,false)
 	var before:int=f.vitals.stamina

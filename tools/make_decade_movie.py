@@ -53,8 +53,11 @@ def get_marks(data,frames):
         dates=[(0,1)]+[(int(f),int(d)) for f,d in re.findall(r'^DATE (\d+) (\d+) ',data,re.M)]
         assert [d for _,d in dates]==[d for d,_,_ in VISITS]
         rows=[(f,1 if d<=112 else 2,n) for (f,d),(_,n,_) in zip(dates,VISITS) if f<frames]
-        rows[0]=(0,1,"봄 1일  ·  당근밭에 첫 씨앗을 심다")
-        rows+= [(276,1,"봄비가 내린 날  ·  마당에 묘목 심기"),(493,1,"봄 5일  ·  수확한 당근과 장작 팔기")]
+        rows[0]=(0,1,"새 게임  ·  강아지와 첫 농사")
+        for check, label in (("봄비로 물을 먹은 텃밭", "비 오는 날  ·  나무밭에 묘목 심기"),
+                             ("수확한 당근", "첫 수확  ·  마을 장보기")):
+            match=re.search(rf'^YEAR (\d+)  \d+  {check}',data,re.M)
+            if match and int(match[1])<frames: rows.append((int(match[1]),1,label))
     assert rows and rows[0][0]==0
     return sorted(rows)
 
@@ -69,8 +72,10 @@ def encode(src,log,out,stop=None):
     assert not re.search(r'^(?:FAIL|SCRIPT ERROR|ERROR:)',data,re.M)
     rows=get_marks(data,stop)
     sub=STYLES
+    spring='새 게임  /  강아지와 고양이' in data
+    tail='솔내마을    /    첫해의 기록' if spring else '솔내마을    /    열 해의 기록'
     for (f,y,name),(end,*_) in zip(rows,rows[1:]+[(stop,)]):
-        for style,label in [('yr',f'{y}년 차'),('head',name),('tail',NOTES.get(name,'솔내마을    /    열 해의 기록'))]:
+        for style,label in [('yr',f'{y}년 차'),('head',name),('tail',NOTES.get(name,tail))]:
             x={'yr':24,'head':141,'tail':938}[style]
             sub+=f'Dialogue: 0,{stamp(f)},{stamp(end)},{style},,0,0,0,,{{\\pos({x},570)}}{label}\n'
     length=stop/FPS
@@ -104,7 +109,8 @@ def merge(parts,out):
                 with wave.open(str(part.with_suffix('.wav')),'rb') as src:
                     assert src.getnframes()==frames*RATE//FPS and src.getframerate()==RATE
                     dst.writeframes(src.readframes(src.getnframes()))
-        meta=';FFMETADATA1\ntitle=LittleVillage  ·  솔내마을에서 보낸 십 년\n'
+        title='솔내마을에서 보낸 십 년' if max(y for _,y,_ in chapters)==10 else '첫해의 생활과 두 번째 봄'
+        meta=f';FFMETADATA1\ntitle=LittleVillage  ·  {title}\n'
         for (start,y,t),(end,*_) in zip(chapters,chapters[1:]+[(total,)]):
             print(stamp(start),y,t)
             meta+=f'[CHAPTER]\nTIMEBASE=1/{FPS}\nSTART={start}\nEND={end}\ntitle={y}년 차  ·  {t}\n'

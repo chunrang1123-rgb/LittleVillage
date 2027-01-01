@@ -10,6 +10,8 @@ signal closed
 const Art = preload("res://scripts/guardian_art.gd")
 const Atlas = preload("res://scripts/minhwa_art.gd")
 const Pet = preload("res://scripts/guardian_pet.gd")
+const Career = preload("res://scripts/career.gd")
+const PRACTICE := {"cheongryong":"water","baekho":"hunt","jujak":"ranch","hyeonmu":"farm"}
 const COLORS := [Color("#87d9cb"),Color("#e3e8e4"),Color("#ffac77"),Color("#acc89f")]
 var farm
 var portraits: Texture2D
@@ -44,17 +46,18 @@ func _label(at: Vector2,bounds: Vector2,sz: int,tint: Color) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
 	return l
-func open_view(state, required := false) -> void:
+func open_view(state, focus_index := 0) -> void:
+	if not state.guardians.available(state.day): return
 	farm = state
 	choosing_friend=false
 	for item in info:item.show()
 	status.show()
 	heading.show()
 	subline.show()
-	initial = required
-	index = maxi(0,Pet.IDS.find(farm.guardians.active))
-	heading.text = "산골을 지켜 온 네 수호신" if initial else "나의 사방신"
-	subline.text = "농장을 지켜 줄 아기 수호신을 골라요." if initial else "매일 돌보고 함께 일하면 성장해요. 가호를 선택하면 멀리서도 힘을 보태 줘요."
+	initial = farm.guardians.starter.is_empty()
+	index = clampi(focus_index,0,3) if initial else maxi(0,Pet.IDS.find(farm.guardians.active))
+	heading.text = "두 번째 봄에 찾아온 손님" if initial else "나의 사방신"
+	subline.text = "1~4로 아기 사방신을 골라요. 다른 셋도 수호석에서 만날 수 있어요." if initial else "매일 돌보고 함께 일하면 성장해요. 가호를 선택하면 멀리서도 힘을 보태 줘요."
 	show()
 	set_process(true)
 	_refresh()
@@ -65,11 +68,16 @@ func _refresh() -> void:
 	for i in range(4):
 		var id: String = Pet.IDS[i]
 		var owned: bool = farm.guardians.has_pet(id)
-		var stage_text := "아기" if initial else ("미획득" if not owned else str(farm.guardians.stage_name(id)))
-		info[i].text = "%s · %s\n%s\n%s" % [Pet.SPECS[id].name,stage_text,Pet.SPECS[id].role,"가호 적용" if farm.guardians.active == id else ("인연 맺기" if initial else ("가호 선택" if owned else "수호신 돌"))]
+		if initial:
+			var skill: String = PRACTICE[id]
+			var path_name: String = Career.TITLES[Career.IDS.find(skill)]
+			info[i].text = "%d   아기 %s\n%s 가호\n내 %s %d단계" % [i+1,Pet.SPECS[id].name,Pet.SPECS[id].role,path_name,farm.career.rank(skill)]
+		else:
+			var action := "가호 적용" if farm.guardians.active == id else ("가호 선택" if owned else "수호석 찾기")
+			info[i].text = "%s · %s\n%s\n%s" % [Pet.SPECS[id].name,farm.guardians.stage_name(id),Pet.SPECS[id].role,action]
 	var id: String = Pet.IDS[index]
 	if initial:
-		status.text = "%s와 인연을 맺습니다. %s. 다른 수호신은 마을 각 방향의 돌에서 퀘스트를 받아 만나세요." % [Pet.SPECS[id].name,Pet.SPECS[id].description]
+		status.text = "%s\n아기 때의 가호  ·  %s" % [Pet.SPECS[id].description,farm.guardians.ability_text(id)]
 	elif farm.guardians.has_pet(id):
 		status.text = "%s · %s\n%s" % [Pet.SPECS[id].name, "성체" if farm.guardians.next_xp(id)==0 else "경험 %d / %d" % [farm.guardians.xp(id),farm.guardians.next_xp(id)],farm.guardians.ability_text(id)]
 	else: status.text = str(farm.guardians.trial_text(id))
@@ -90,7 +98,6 @@ func _care() -> void:
 		_refresh()
 		status.text = result
 func _close() -> void:
-	if initial: return
 	hide()
 	set_process(false)
 	closed.emit()
@@ -104,6 +111,10 @@ func _input(e: InputEvent) -> void:
 		var key: int = e.physical_keycode if e.physical_keycode else e.keycode
 		match key:
 			KEY_ESCAPE, KEY_P: _close()
+			KEY_1, KEY_KP_1: _select(0)
+			KEY_2, KEY_KP_2: _select(1)
+			KEY_3, KEY_KP_3: _select(2)
+			KEY_4, KEY_KP_4: _select(3)
 			KEY_LEFT, KEY_A: _select(index-1)
 			KEY_RIGHT, KEY_D: _select(index+1)
 			KEY_ENTER, KEY_KP_ENTER: _main()
@@ -145,9 +156,9 @@ func _draw() -> void:
 				draw_rect(Rect2(card.position+Vector2(12,80),Vector2(111*ratio,3)),COLORS[i])
 		if not owned and not initial: draw_rect(Rect2(p-Vector2(37,43),Vector2(74,48)),Color("#172d3055"))
 	var f: Font = heading.get_theme_font("font") if heading else ThemeDB.fallback_font
-	var caption := "%s와 시작하기  Enter" % Pet.SPECS[Pet.IDS[index]].name if initial else "가호 선택  Enter"
-	for entry in [[Rect2(40,300,250,35),caption],[Rect2(300,300,172,35),"오늘 돌보기  U"],[Rect2(482,300,118,35),"닫기  Esc"]]:
-		if initial and entry[0].position.x > 40: continue
+	var caption := "아기 %s 맞이하기  Enter" % Pet.SPECS[Pet.IDS[index]].name if initial else "가호 선택  Enter"
+	for entry in [[Rect2(40,300,250,35),caption],[Rect2(300,300,172,35),"오늘 돌보기  U"],[Rect2(482,300,118,35),"나중에  Esc" if initial else "닫기  Esc"]]:
+		if initial and entry[0].position.x == 300: continue
 		var box: Rect2 = entry[0]
 		draw_rect(box,Color("#426554"))
 		draw_rect(box,Color("#d3b87e"),false,1)
@@ -212,7 +223,7 @@ func _draw_adoption()->void:
 	Atlas.sprite(self,"season_places",farm._season_index(),Rect2(0,0,640,360),Color("acbcb1"),false)
 	draw_rect(Rect2(0,0,640,360),Color("102e2de0"))
 	_friend_text("함께 마실 나갈 친구를 골라요",18,43,604,23,paper)
-	_friend_text("수호신은 집을 지키며 멀리서도 가호를 보내 줘요.",18,68,604,13,Color("c5deca"))
+	_friend_text("첫해엔 텃밭과 닭장을 돌보며 어떤 일이 내게 맞는지 천천히 알아가요.",18,68,604,13,Color("c5deca"))
 	for i in 2:
 		var card:=_adopt_card(i)
 		var left:=int(card.position.x)

@@ -20,7 +20,7 @@ func run()->void:
 	var f=Game.new()
 	root.add_child(zone)
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
+	f.companion.adopt("dog")
 	f.minute_of_day=521
 	zone.open_region(f,"village")
 	zone.listen(false)

@@ -56,7 +56,7 @@ func run()->void:
 	root.add_child(room)
 	room.set_process(false)
 	for site in [0,5]:
-		for day in [1,29,57,85]:
+		for day in [1,2,29,57,85]:
 			farm.day=day
 			room.open_view(farm,site,false)
 			var original:=farm.snapshot()

@@ -206,7 +206,7 @@ static func room(c,site:int,left:int,right:int,tone:Color,home:=false)->void:
 	else:
 		var open_shop:=diner or site in [12,14]
 		var mid:=clerk(site)
-		for x in [48,mid-67,mid+73,592]:
+		for x in [48,201,440,592]:
 			_window(c,x,night,c._farm.season_name(),rain)
 		if open_shop:
 			_awning(c,14,mid-103,tone,site in [2,6,8,12,14])
@@ -221,7 +221,7 @@ static func room(c,site:int,left:int,right:int,tone:Color,home:=false)->void:
 			_rect(c,15,77,610,6,tone)
 		_zoning(c,site,tone)
 		for side in 2:
-			var x:=123 if side==0 else 520
+			var x:=int([111 if mid>230 else 315,522 if mid<415 else 333][side])
 			_plaque(c,x,54 if open_shop else 45,85,HEADERS[site][side],tone)
 		for x in [mid-112,mid+111]:
 			if diner:_lamp(c,x,48 if site%2==0 else 55,tone,night)
@@ -343,6 +343,14 @@ static func divider(site:int,on_left:bool)->bool:
 
 # The position shared by the counter art, interaction target and pathfinding
 # is the public edge of the desk, not the position of the clerk's feet.
+# Coordinates are shared by the drawing, walking grid, mouse hit and E target.
+# The central aisle always leads to the door even at an offset counter.
+const STORE_DESKS:=[
+	Rect2(100,122,152,34),Rect2(388,112,140,34),Rect2(198,136,150,34),
+	Rect2(78,102,152,34),Rect2(401,120,164,34),Rect2(135,133,158,34),
+	Rect2(244,99,162,34),Rect2(423,113,150,34),Rect2(99,109,150,34),
+	Rect2(296,112,142,34),Rect2(334,138,136,34)
+]
 const CIVIC_DESKS:=[
 	Rect2(66,115,214,35),Rect2(395,108,184,35),Rect2(218,96,192,35),
 	Rect2(69,147,125,35),Rect2(417,130,164,35),Rect2(184,112,207,35)]
@@ -524,6 +532,7 @@ static func counter(c,site:int,tone:Color,left:int,right:int)->void:
 	var top:=Color("edf3e8") if site==14 else Color("e2b47b")
 	var mid:=clerk(site)
 	var width:=right-left
+	c.draw_set_transform(Vector2(0,STORE_DESKS[site-6].position.y-99))
 	_bench(c,(left+right)/2,133,width,top)
 	_plaque(c,mid,114,57,SIGNS[site],tone)
 	if site in [6,7,8,9,10,11]:
@@ -538,6 +547,7 @@ static func counter(c,site:int,tone:Color,left:int,right:int)->void:
 	else:
 		_monitor(c,mid-32,107)
 		_slip(c,mid+21,100,tone)
+	c.draw_set_transform(Vector2.ZERO)
 
 # Fixtures have the same anchors and feet as atlas props.
 static func _plaque(c,x:int,y:int,width:int,caption:String,hue:Color)->void:
@@ -665,7 +675,7 @@ const HEADERS:=[
 
 static func clerk(site:int)->int:
 	if site<6:return CIVIC_STAFF[site]
-	return [328,339,282,345,334,285,349,336,296,324,304][site-6]
+	return int(STORE_DESKS[site-6].get_center().x)
 
 static func _mark(c,p:Vector2,q:Vector2,ink:Color)->void:
 	c.draw_line(p,q,ink,3)
@@ -674,9 +684,10 @@ static func _mark(c,p:Vector2,q:Vector2,ink:Color)->void:
 
 static func _zoning(c,site:int,tone:Color)->void:
 	if site in [12,14]:
-		for x in [286,355]:
-			for y in range(145,250,24): _rect(c,x,y,2,15,Color(tone,.6))
-		for y in [143,174,205,236]:_rect(c,294,y,53,2,Color(tone,.6))
+		var till:=clerk(site)
+		for x in [till-34,till+34]:
+			for y in range(150,242,24): _rect(c,x,y,2,15,Color(tone,.6))
+		for y in [152,183,214]:_rect(c,till-26,y,53,2,Color(tone,.6))
 	elif site==9:
 		_rug(c,Rect2(364,95,254,204),Color("b0613f"))
 		for j in range(3):
@@ -695,5 +706,5 @@ static func _zoning(c,site:int,tone:Color)->void:
 	elif site in [7,8,11]:
 		_rug(c,Rect2(370 if site==8 else 26,226,240,71),tone)
 	else:
-		_rug(c,Rect2(272,121,96,56),tone)
-		_stitch(c,320,153,14,Color("ffdd9188"))
+		_rug(c,Rect2(clerk(site)-48,STORE_DESKS[site-6].end.y-8,96,56),tone)
+		_stitch(c,clerk(site),int(STORE_DESKS[site-6].end.y+22),14,Color("ffdd9188"))

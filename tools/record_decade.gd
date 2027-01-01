@@ -57,7 +57,10 @@ func resume_year(y:int)->bool:
 	if not file or not farm.restore(file.get_var()):return false
 	if y==1:
 		sleeps=112
-		farm.start_farm(true)
+		if not farm.frontier or farm.buildings.legacy or farm.day!=113 or farm.companion.kind not in ["cat","dog"]:
+			file.close()
+			printerr("새 게임에서 시작한 첫해 녹화 파일이 필요합니다.")
+			return false
 	else:
 		var extra:Array=file.get_var()
 		sleeps=extra[0]

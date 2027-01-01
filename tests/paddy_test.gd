@@ -20,7 +20,6 @@ func decade(mode:int)->void:
 	var f:=Farm.new()
 	f.start_farm()
 	f.companion.adopt("dog")
-	f.guardians.choose("hyeonmu",1)
 	var shop:=Region.new()
 	root.add_child(shop)
 	shop.listen(false)

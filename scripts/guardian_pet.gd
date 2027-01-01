@@ -13,6 +13,9 @@ const ADULT_XP := 18
 const TRIAL_DAYS := 3
 const DAILY_CARE := 2
 const DAILY_ACTIVITY := 1
+# The original farm format is still supported. Modern farms set this to
+# the second spring, without invalidating any already-hatched spirits.
+var first_spring := 1
 var starter := ""
 var active := ""
 var _pets: Dictionary = {}
@@ -38,8 +41,11 @@ func next_xp(id: String) -> int:
 	var tier := stage(id)
 	return JUVENILE_XP if tier == 0 else (ADULT_XP if tier == 1 else 0)
 
+func available(day: int) -> bool:
+	return not starter.is_empty() or day >= first_spring
+
 func choose(id: String, day: int = 1) -> bool:
-	if not starter.is_empty() or not SPECS.has(id) or day < 1 or day > MAX_DAY:
+	if not starter.is_empty() or not SPECS.has(id) or day < first_spring or day > MAX_DAY:
 		return false
 	starter = id
 	_hatch(id, day)
@@ -62,10 +68,12 @@ func can_care(day: int) -> bool:
 	return day >= int(pet.born) and day <= MAX_DAY and day > int(pet.care_day)
 
 func care(day: int) -> String:
+	if not available(day):
+		return "두 번째 봄에 마당에서 새 친구를 만날 수 있어요."
 	if not has_pet(active):
-		return "먼저 첫 수호신을 선택하세요."
+		return "마당에서 P를 눌러 아기 사방신을 만나 보세요."
 	if not can_care(day):
-		return "%s와 오늘은 이미 교감했어요." % SPECS[active].name
+		return "오늘은 이미 %s의 머리를 쓰다듬었어요." % SPECS[active].name
 	var pet: Dictionary = _pets[active]
 	pet.care_day = day
 	var before := stage(active)
@@ -95,7 +103,7 @@ func trial(id: String, farm) -> String:
 	if not SPECS.has(id):
 		return "알 수 없는 수호석이에요."
 	var day: int = farm.day
-	if day < 1 or day > MAX_DAY:
+	if day < 1 or day > MAX_DAY or not available(day):
 		return "지금은 수호석의 소리를 들을 수 없어요."
 	if starter.is_empty():
 		return "먼저 나와 함께 성장할 첫 수호신을 선택하세요."
@@ -110,7 +118,7 @@ func trial(id: String, farm) -> String:
 		return "%s의 시련 · %s · %d/%d일" % [SPECS[id].name,SPECS[id].activity,log.days.size(),TRIAL_DAYS]
 	_trials.erase(id)
 	_hatch(id,day)
-	return "%s의 수호석에서 아기 %s가 태어났어요. 목록에서 가호를 받을 수호신을 선택하세요." % [SPECS[id].name,SPECS[id].name]
+	return "아기 %s의 탄생을 축하해요. P로 가호를 선택하세요." % SPECS[id].name
 
 func record(id: String, day: int) -> String:
 	if starter.is_empty() or not SPECS.has(id) or day < 1 or day > MAX_DAY:

@@ -12,6 +12,9 @@ const VISITS:=[Vector2(817,-337),Vector2(895,346),Vector2(3432,621),Vector2(2086
 
 func prepare(r)->void:
 	r.verify(r.farm.day==113 and not r.world._modal_open(),"두 번째 봄에 이어지는 농장")
+	# The first recording ends after the invitation on day 113.
+	var spirit=r.farm.guardians
+	r.verify(spirit.starter=="hyeonmu" and spirit.active==spirit.starter and spirit.stage(spirit.starter)==0 and not spirit.can_care(r.farm.day),"첫 교감을 마친 아기 현무와 이어 하기")
 	await r.wait_frames(1)
 
 func _garden(f)->void:

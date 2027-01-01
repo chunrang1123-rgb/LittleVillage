@@ -90,6 +90,7 @@ func exchange(house:String,source:int,target:int)->void:
 
 func partial(house:String,source:int,per:int)->void:
 	var f=setup(house,source)
+	f.remove_item("feed",f.item_count("feed")) # The fixture has just one portion left.
 	f.add_item("feed",per)
 	panel.open_house(f,house)
 	var row=panel._rows[0]

@@ -1,6 +1,7 @@
 extends RefCounted
 const Art=preload("res://scripts/minhwa_art.gd")
 const Plan=preload("res://scripts/field_plan.gd")
+const Yard=preload("res://scripts/courtyard.gd")
 const MODES:=["밭 개간","사과","복숭아","배","빈 밭 옮기기"]
 var mode:=-1
 var moving:=-1
@@ -82,14 +83,16 @@ func closest_shore(p:Vector2)->Vector2:
 
 func nearest(c,p:Vector2,base:int,distance:float)->int:
 	var land=c.state.fields
-	if p.distance_to(Plan.WELL)<distance:
+	var inside := Yard.BASE_YARD.has_point(p)
+	if inside and p.distance_to(Plan.WELL)<distance:
 		base=39
 		distance=p.distance_to(Plan.WELL)
 	for i in land.trees.size():
 		var d:float=p.distance_to(land.trees[i].at)
-		if d<distance:
+		if d<distance and inside==Yard.BASE_YARD.has_point(land.trees[i].at):
 			base=41+i
 			distance=d
+	if inside:return base
 	for j in land.wild.size():
 		var d:float=p.distance_to(land.wild[j])
 		if d<distance:
@@ -141,7 +144,7 @@ func queue(c,entities:Array[Dictionary])->void:
 	for p in land.wild:entities.append({"player":false,"y":p.y,"position":p,"orchard":6})
 
 func draw_tree(c,p:Vector2,i:int)->void:
-	var size:=Vector2(48,56) if i==4 else (Vector2(76,87) if i==6 else Vector2(92,98))
+	var size:=Vector2(48,56) if i==4 else (Vector2(76,87) if i==6 else Vector2(78,84))
 	var area:=Rect2(p-Vector2(size.x/2,size.y-3),size)
 	c._shadow(p,size.x*0.56)
 	var tint:=Color.WHITE

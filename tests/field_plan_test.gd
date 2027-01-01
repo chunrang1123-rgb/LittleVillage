@@ -36,7 +36,7 @@ func run()->void:
 	check(f.frontier and land.beds.is_empty() and land.trees.size()==2,"첫날")
 	check(w._target_at(w.SEEDS)!=4 and w._target_at(w.SELL)!=5,"마을에서만 거래")
 	check(w._target_at(w.WEST_PLOTS[0])!=21,"개간 전")
-	check(not f.housing_built("cow") and not f.housing_built("coop"),"빈 축사 부지")
+	check(not f.housing_built("cow") and f.housing_built("coop") and f.animal_count(12)==1,"마당 안 작은 닭장")
 	var before=f.snapshot()
 	press(KEY_F3)
 	f.perform_action(21)

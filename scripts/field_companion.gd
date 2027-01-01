@@ -20,6 +20,9 @@ var _chase:=false
 var _stuck:=0.0
 var _wander:=false
 
+func display_name() -> String:
+	return NAMES[KINDS.find(kind)] if not kind.is_empty() else ""
+
 func adopt(id:Variant)->bool:
 	if not kind.is_empty() or not id is String or not id in KINDS:return false
 	kind=id

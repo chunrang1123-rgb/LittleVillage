@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --fixed-fps 15 --script res://tools/record_workday.gd --write-movie workday.avi
-## Six visits over three days. Only the initial spirit and each street arrival
+## Six visits over three days. Only the initial companion and each street arrival
 ## (place and time) are staged. The usual sleep routine advances the dates.
 ## All walking, entry, questions, retries, wages and departures use game input.
 const Scene=preload("res://scenes/main.tscn")
@@ -76,26 +76,39 @@ func look_around(i:int)->void:
 		await frames(4)
 		check(door.distance_to(room.foot)<15,"return to the entrance")
 	else:
-		# Look in different side rooms. E will navigate around the walls.
+		# The guest can move between visits. Follow the current speech bubble.
 		await press(KEY_V,7)
-		await stride(KEY_W,7)
-		await stride(KEY_A if i==4 else KEY_D,20)
-		var target:=Vector2(120 if i==4 else 520,212)
-		check(target.distance_to(room.foot)<8,"reached side room "+str(room.foot))
-		mark("경찰서 왼쪽 방" if i==4 else "병원 오른쪽 방")
-		await frames(19)
-		await press(KEY_T,48)
+		mark("경찰서 민원인" if i==4 else "병원 대기실")
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.position=room.get_global_transform_with_canvas()*(room._plan.guest-Vector2(0,62))
+		for down in [true,false]:
+			click.pressed=down
+			root.push_input(click,true)
+		for tick in FPS*6:
+			await process_frame
+			if room.mode=="chat":break
+		check(room.foot.distance_to(room._plan.guest)<77,"reached the guest")
+		await frames(48)
 		check(room.mode=="chat","talk in side room")
 		await press(KEY_ENTER,9)
 	check(room.labels and room.mode=="walk","floor plan visible")
 
 func arrive(i:int,offset:int)->void:
-	# Stand to one side so the residents and their markers remain visible.
+	# Select a walkable stretch of pavement at the current lot boundary.
 	var door:=District.entrance(District.public_foot(i))
-	var side:=door+Vector2(24 if offset>0 else -24,0)
-	var turn:=side+Vector2(0,24)
-	area.avatar=door+Vector2(offset,24)
-	area.facing=Vector2.LEFT if offset>0 else Vector2.RIGHT
+	var delta:=Vector2.DOWN
+	for side in [Vector2.DOWN,Vector2(signi(offset),0),Vector2(-signi(offset),0)]:
+		var clear:=true
+		for d in range(0,71,2):
+			if area.blocked(door+side*d):
+				clear=false
+				break
+		if clear:
+			delta=side
+			break
+	area.avatar=door+delta*70
+	area.facing= -delta
 	area.pet_position=area.avatar-25*area.facing
 	area.message=""
 	area.queue_redraw()
@@ -106,8 +119,7 @@ func arrive(i:int,offset:int)->void:
 		for n in 4: await press(KEY_EQUAL,3)
 	else:
 		await frames(6)
-	await walk(KEY_A if offset>0 else KEY_D,turn)
-	await walk(KEY_W,side)
+	await walk(KEY_W if delta.y>0 else KEY_A if delta.x>0 else KEY_D,door+delta*10)
 	await frames(10)
 	if i==1:
 		var count:int=farm.item_count("rice_ball")
@@ -170,7 +182,9 @@ func run()->void:
 	world.toolbelt_view.setup(world.toolbelt,base+"belt.json")
 	world.title_screen.hide()
 	farm=world.state
-	farm.guardians.choose("hyeonmu",1)
+	farm.start_farm()
+	farm.companion.adopt("dog")
+	world._refresh_land()
 	area=world.regions
 	area.open_region(farm,"village")
 	if DisplayServer.get_name()=="headless":

@@ -248,6 +248,8 @@ func _label(value: String, font_size: int = 12, color: Color = CREAM) -> Label:
 
 func open_book(game_state, page: int = 0) -> void:
 	_state = game_state
+	_tab_buttons[5].text = "장터 안내" if _state.frontier else TABS[5]
+	_tab_buttons[7].text = "씨앗 선택" if _state.frontier else TABS[7]
 	show()
 	_notice.text = "농장 수첩을 열면 시간이 잠시 멈춥니다."
 	_show_page(clampi(page, 0, TABS.size() - 1))
@@ -1160,7 +1162,7 @@ func _refresh_workshop(info: String) -> void:
 	toast_requested.emit(info)
 
 func _seed_catalog() -> void:
-	_section("씨앗 고르기 · 종자 장터")
+	_section("보유한 씨앗 고르기" if _state.frontier else "씨앗 고르기 · 종자 장터")
 	var selected: Dictionary = GameState.CROPS[_state.selected_crop]
 	_paragraph("선택한 씨앗: %s · 씨앗 %d개" % [selected.label, _state.item_count(selected.seed)])
 	if _state.frontier:

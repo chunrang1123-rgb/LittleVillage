@@ -69,7 +69,7 @@ func simulate(p:String,sample:int):
 	f=Farm.new()
 	f.start_farm()
 	f.companion.adopt("dog" if sample%2 else "cat")
-	f.guardians.choose("hyeonmu",1)
+	check(not f.guardians.choose("hyeonmu",1),"first-year guardian unlocked")
 	start_cash=f.coins
 	has_council="council" in f
 	prices=f.sale_prices()
@@ -88,14 +88,22 @@ func simulate(p:String,sample:int):
 		check(feed_counter.serves(f,["feed"]),"feed counter unavailable")
 	stats={"style":p,"seed":fixed,"days_worked":0,"shifts":0,"jobs":0,"income":{},"expenses":{},
 		"purchases":[],"mastery":{},"joined_day":0,"elections":[],"projects":0,"harvests":0,"meals":0,
-		"energy_min":f.vitals.stamina,"start_cash":start_cash,"grants":0,"public_spending":0,"animals":0}
+		"energy_min":f.vitals.stamina,"start_cash":start_cash,"grants":0,"public_spending":0,"animals":f.housing_count("coop")}
+	check(stats.animals==1 and f.animal_owned(12),"missing starter chicken")
 	for day in range(1,1121):
 		check(f.day==day,"clock drift")
+		if day<=Farm.DAYS_PER_YEAR:
+			check(not f.guardians.available(day) and f.guardians.pet_count()==0,"guardian during training year")
+		elif day==Farm.DAYS_PER_YEAR+1:
+			check(f.guardians.available(day),"second spring invitation missing")
+			if profile!="idle":
+				var spirit: String={"rancher":"jujak","social":"cheongryong","builder":"baekho"}.get(profile,"hyeonmu")
+				check(f.guardians.choose(spirit,day) and f.guardians.stage(spirit)==0,"first baby guardian not available")
 		var work:=rng.randi_range(1,100)<=int(policy.days)
 		var civic:bool=has_council and day>=113 and policy.weeks>0
 		if work:
 			stats.days_worked+=1
-			f.guardians.care(f.day)
+			if not f.guardians.active.is_empty(): f.guardians.care(f.day)
 			garden()
 			if policy.invest or profile=="rancher":materials()
 			if profile=="rancher":herd()
@@ -351,7 +359,16 @@ func annual(day:int):
 	check(copy.restore(JSON.parse_string(encoded)),"save rejected")
 	check(copy.coins==f.coins and copy.day==day,"save roundtrip")
 	check(copy.career.total()==f.career.total() and copy.coop.owned()==f.coop.owned(),"career or title not restored")
+	var count:=0
+	for house in f.Housing.SPECS:
+		count+=copy.housing_count(house)
+	check(count==stats.animals,"livestock count on reload")
+	check(copy.companion.kind==f.companion.kind and copy.guardians.snapshot()==f.guardians.snapshot(),"pet save roundtrip")
+	check(copy.guardians.available(day)==(day>Farm.DAYS_PER_YEAR),"restored guardian calendar")
 	var line:=stats.duplicate(true)
+	line["companion"]=f.companion.kind
+	line["guardian"]=f.guardians.active
+	line["guardian_stage"]=f.guardians.stage(f.guardians.active)
 	line.merge({"year":int(day/112),"cash":f.coins,"level":f.career.level(),"xp":f.career.total(),
 		"properties":f.coop.owned(),"home":f.home_level,"cycles":f.coop.field.cycles,"bond":0})
 	for i in 6:line.bond+=f.family.points(i)

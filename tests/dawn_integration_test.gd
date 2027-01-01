@@ -45,9 +45,9 @@ func run() -> void:
 	for i in range(3):
 		check(menu.options[i].get_rect().end.y <= menu.options[i+1].position.y,"menu buttons separate")
 	key(KEY_ENTER)
-	check(world.guardians_view.visible and not menu.visible,"guardian choice shown")
+	check(world.guardians_view.visible and world.guardians_view.choosing_friend and not menu.visible,"companion choice shown")
 	key(KEY_ENTER)
-	if world.guardians_view.choosing_friend:key(KEY_ENTER)
+	check(farm.companion.kind=="dog" and farm.guardians.pet_count()==0,"starts with a dog and no guardian")
 	check(not world.book.visible and not menu.visible and world.player==world.START_POSITION,"new game shows the home yard immediately")
 	key(KEY_J)
 	check(world.book.visible,"journal opens on demand")

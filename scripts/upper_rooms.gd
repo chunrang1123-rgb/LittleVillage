@@ -43,9 +43,11 @@ func move_to(level:int)->void:
 	furniture.clear()
 	places={"down":WEST}
 	if site==5 and storey==2: places["up"]=EAST
-	guest=Vector2(316,168)
-	places["talk"]=Vector2(316,192)
-	shapes.append(Rect2(300,156,32,17))
+	guest=[Vector2(316,168),Vector2(418,194),Vector2(173,188)][index()]
+	if late_shift:
+		guest=[Vector2(350,183),Vector2(230,181),Vector2(406,205)][index()]
+	places["talk"]=(guest+Vector2(0,24)).snapped(Vector2(4,4))
+	shapes.append(Rect2(guest-Vector2(16,12),Vector2(32,17)))
 	# Each room has a different skyline, flooring, use and walking pattern.
 	match index():
 		0:
@@ -256,7 +258,7 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 			_person(c,p,d,m,f)
 			placed=true
 		if obj[0]==-1:
-			Art.sprite(c,"neighbors",LOCALS[index()][0],Rect2(x-21,y-52,42,52))
+			VisitorArt.draw(c,17+index(),LOCALS[index()][0],guest,p)
 			Cue.draw(c,guest-Vector2(0,62),"..." if seen.has(str(index())+"talk") else "?")
 		else:
 			c.draw_rect(Rect2(x-w*0.4,y-5,w*0.8,6),Color("49242036"))

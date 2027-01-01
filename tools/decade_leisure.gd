@@ -27,9 +27,10 @@ func play(r,year:int)->void:
 func ranch(r)->void:
 	var f=r.farm
 	var a=r.area
+	r.verify(f.guardians.active=="hyeonmu" and f.guardians.can_care(f.day),"현무와 오늘의 첫 만남")
 	await r.press(KEY_P,13)
 	await r.press(KEY_U,22)
-	r.verify(r.world.guardians_view.visible and not f.guardians.can_care(f.day),"사방신과 교감")
+	r.verify(r.world.guardians_view.visible and not r.world.guardians_view.initial and not f.guardians.can_care(f.day),"사방신과 교감")
 	await r.press(KEY_ESCAPE,3)
 	a.open_region(f,"village")
 	r.place(a.SHOPS[1][1])
@@ -46,6 +47,20 @@ func ranch(r)->void:
 	var panel=r.world.ranch_view
 	for j in 4:
 		var id:int=f.Housing.SPECS.coop.targets[j]
+		if not f.animal_owned(id) and f.housing_count("coop")>=f.housing_capacity("coop"):
+			# The yard only has space for two birds. Moving the enclosure closes
+			# the management panel, so revisit the new gate before stocking it.
+			var old_gate:Vector2=r.world._ranch_entrance("coop")
+			var paid:int=f.coins
+			var wood:int=f.item_count("wood")
+			var fee:int=f.buildings.charge("coop",true)
+			await herd._button(r,panel._build)
+			r.verify(not panel.visible and f.housing_level("coop")==2 and r.world._ranch_entrance("coop")!=old_gate,"두 마리와 함께 동쪽 목장으로 닭장 이전")
+			r.verify(f.coins==paid-fee and f.item_count("wood")==wood-f.Housing.SPECS.coop.upgrade_wood,"닭장 확장 공사비와 목재 확인")
+			await r.wait_frames(12)
+			if not await herd._manage(r,"coop"):return
+			await herd._button(r,panel._build)
+			r.verify(f.buildings.reinforced and not f.buildings.torn,"이전한 닭장의 철망 보강")
 		var row:Dictionary=panel._rows[j]
 		if not f.animal_owned(id):await herd._button(r,row.buy)
 		if f.animal_state(id)==f.CowState.HUNGRY:await herd._button(r,row.feed)

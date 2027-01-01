@@ -44,8 +44,8 @@ func walk()->void:
 
 func floor_check()->void:
 	var hall=c._plan
-	verify(hall.free_at(c.START) and hall.free_at(c.DESK),"main path")
-	verify(not hall.free_at(Vector2(320,108)),"desk")
+	verify(hall.free_at(c.START) and hall.free_at(c.counter),"main path")
+	verify(not hall.free_at(c.counter-Vector2(0,36)),"desk")
 	verify(not hall.free_at(Vector2(5,166)),"west wall")
 	for obj in hall.furniture:
 		verify(not hall.free_at(Vector2(obj[1],obj[2])),"prop is solid")
@@ -58,8 +58,8 @@ func floor_check()->void:
 			verify(not steps.is_empty() and steps.back()==target,"stair route")
 	for x in range(110,531,35):
 		var start:=Vector2(x,200)
-		var route:Array[Vector2]=hall.route(start,c.DESK)
-		verify(not route.is_empty() and route.back()==c.DESK,"cross aisle")
+		var route:Array[Vector2]=hall.route(start,c.counter)
+		verify(not route.is_empty() and route.back()==c.counter,"cross aisle")
 
 func run()->void:
 	root.add_child(c)
@@ -108,7 +108,7 @@ func run()->void:
 				click(c._stair(-side)-Vector2(0,53))
 				walk()
 				verify(c.level==n,"click stairs")
-				click(Vector2(320,94))
+				click(c.counter-Vector2(0,50))
 				walk()
 				verify(c.visible and c._exhibit.get(c.room,-1)==0,"exhibit")
 				for next in [1,2,0]:

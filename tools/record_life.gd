@@ -1,4 +1,6 @@
 extends "res://tools/record_year.gd"
+## Scripted highlights. The player and camera are repositioned between cuts.
+## Between chapters life_earn runs work shifts, wood gathering and purchases.
 ## A reproducible diary. Use --fixed-fps 15 for both rehearsal and capture.
 ## No arguments runs the three years. Segments 1, 2, 3 and 4 cover the first
 ## year, second year, third year through autumn, and final winter respectively.
@@ -85,14 +87,17 @@ func start()->void:
 		world.toolbelt_view.show()
 		world._refresh_land()
 		return
+	if not world.title_screen.visible:world._present_title()
 	await wait_frames(32)
-	world._start_from_title(false)
-	await wait_frames(24)
-	await press(KEY_ENTER,21)
-	await press(KEY_RIGHT,19)
-	await press(KEY_ENTER,24)
+	verify(world.title_screen.visible and not farm.frontier,"제목 화면")
+	await press(KEY_ENTER,27)
+	verify(world.guardians_view.choosing_friend,"첫 반려동물 고르기")
+	await press(KEY_2,24)
+	await press(KEY_ENTER,34)
 	mark("첫 식구")
-	verify(farm.frontier and farm.companion.kind=="cat" and farm.guardians.starter!="","아기 사방신과 고양이 "+farm.guardians.starter)
+	verify(farm.frontier and farm.companion.kind=="cat" and farm.guardians.starter.is_empty(),"첫해는 고양이와 함께")
+	verify(farm.housing_count("coop")==1 and farm.animal_owned(12) and farm.fields.trees.size()==2,"닭 한 마리와 과실수 두 그루")
+	verify(world._target_at(world.SEEDS)!=4 and world._target_at(world.SELL)!=5,"씨앗과 수확물 거래는 마을에서")
 
 func save_point(day:int)->void:
 	date(day)
@@ -115,8 +120,19 @@ func water(pond:=false)->void:
 func tend()->void:
 	mark("비 내리는 텃밭")
 	for i in 3:await press(KEY_EQUAL,4)
-	await press(KEY_U,10)
-	await water()
+	await press(KEY_F1,32)
+	await press(KEY_2,32)
+	await press(KEY_ENTER,14)
+	verify(world.pin_name=="닭장","생활 수첩에서 닭장 찾기")
+	await chores._walk(self,Vector2(372,334))
+	await chores._walk(self,Vector2(298,334))
+	await chores._walk(self,Vector2(298,302))
+	await press(KEY_E,26)
+	verify(world.ranch_view.visible,"마당 안의 첫 닭장")
+	await press(KEY_ENTER,26)
+	verify(farm.item_count("feed")==2 and farm.career.xp("ranch")>0,"첫 닭에게 사료 주기")
+	await press(KEY_ESCAPE,10)
+	await chores.water(self)
 	await chores._round(self,KEY_2,[0,2,3,1])
 	verify(farm.seeds==0,"당근 네 포기")
 	await chores._round(self,KEY_3,[1,3,2,0])
@@ -137,7 +153,12 @@ func tend()->void:
 	verify(farm.crop_care.plots[0].count==3,"사흘 돌본 당근")
 	next_day()
 	await wait_frames(9)
-	await press(KEY_U,14)
+	if await ranch._open(self,"coop"):
+		var eggs:int=farm.item_count("egg")
+		await press(KEY_ENTER,21)
+		verify(farm.item_count("egg")>eggs,"처음 거둔 달걀")
+		await press(KEY_ESCAPE,8)
+	place(world.START_POSITION)
 	next_day()
 	await wait_frames(10)
 	await chores._round(self,KEY_4,[3,1,0,2])
@@ -182,8 +203,26 @@ func fruit(i:int)->void:
 	await press(KEY_E,19)
 	verify(row.last==farm.day,"제철 과일 따기 "+str(i))
 
+func expand_coop()->void:
+	var panel=world.ranch_view
+	verify(farm.buildings.in_yard(farm) and farm.housing_count("coop")==1,"닭 한 마리가 사는 마당 닭장")
+	if not await ranch._open(self,"coop"):return
+	await ranch._click(self,panel._rows[0].buy)
+	verify(farm.animal_count(12)==2,"두 번째 토종닭 입식")
+	await press(KEY_ESCAPE,19)
+	if not await ranch._open(self,"coop"):return
+	await ranch._click(self,panel._build)
+	verify(farm.housing_level("coop")==2 and not farm.buildings.in_yard(farm) and farm.housing_count("coop")==2,"마당 밖으로 닭장 이전")
+	if panel.visible:await press(KEY_ESCAPE,5)
+	await wait_frames(12)
+	place(world._ranch_entrance("coop")+Vector2(0,8))
+	await wait_frames(27)
+	await press(KEY_V,31)
+	verify(world.ranch_visit.visible and world.ranch_visit.occupants.size()==2,"새 보금자리")
+	if world.ranch_visit.visible:await press(KEY_ESCAPE,5)
+
 func year_one()->void:
-	await season(1,"우물 옆 네 칸에서","새 식구와 아침을 맞고, 첫 당근을 팔아 묘목을 한 그루 샀다")
+	await season(1,"고양이와 우물 옆 네 칸에서","3년 자동 플레이 요약  ·  이동과 일손 돕기, 날짜 경과는 일부 생략")
 	await tend()
 	date(7,550)
 	await trip.play(self,0)
@@ -200,12 +239,12 @@ func year_one()->void:
 	date(25,540)
 	mark("장날")
 	await town.play(self)
-	await season(29,"마당을 나선 닭 두 마리","울타리 안에 작은 닭장을 짓고, 여름 냇가로 나갔다")
+	await season(29,"마당을 나선 닭 두 마리","두 번째 닭을 들이고 닭장을 넓혀 울타리 밖으로 옮겼다")
 	date(30,395)
 	await fish.play(self,"coast")
 	date(33,520)
 	mark("작은 닭장과 이전")
-	await ranch.play(self)
+	await expand_coop()
 	date(35,770)
 	await trip.play(self,1)
 	if part==11:
@@ -238,10 +277,19 @@ func first_harvest()->void:
 	await winter_meal()
 	date(110,1035)
 	await culture.play(self,3)
+	verify(farm.guardians.pet_count()==0 and farm.companion.kind=="cat","첫 겨울까지 고양이와 함께")
 	save_point(113)
 
 func year_two()->void:
-	await season(113,"가게 열쇠를 받던 날","일손을 돕던 가게를 인수하고, 학교 앞에서 서윤 씨를 다시 만났다")
+	await season(113,"두 번째 봄에 찾아온 손님","첫해의 솜씨를 돌아보고, 텃밭을 돌볼 아기 현무를 맞이한다")
+	verify(farm.guardians.starter.is_empty() and farm.day==113,"첫 사방신을 만나는 봄")
+	await press(KEY_P,38)
+	verify(world.guardians_view.initial and world.guardians_view.visible,"사방신 초대")
+	await press(KEY_4,32)
+	await press(KEY_ENTER,26)
+	await press(KEY_U,32)
+	verify(farm.guardians.starter=="hyeonmu" and farm.guardians.stage("hyeonmu")==0 and farm.companion.kind=="cat","아기 현무와 고양이")
+	mark("미경의 가게")
 	await town.business(self)
 	date(114,432)
 	await family.romance(self)

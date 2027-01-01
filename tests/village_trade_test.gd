@@ -140,7 +140,6 @@ func run()->void:
 func test_ores()->void:
 	var original:=Farm.new()
 	original.start_farm()
-	original.guardians.choose("cheongryong",1)
 	original.companion.adopt("dog")
 	for id in Farm.Expedition.DEEP_ITEMS:original.add_item(id,2)
 	var loaded:=Farm.new()

@@ -101,7 +101,6 @@ func grow(crop:String)->void:
 
 func play()->void:
 	f.start_farm()
-	f.guardians.choose("cheongryong",1)
 	f.companion.adopt("dog")
 	check(f.day==1 and f.coins==Game.START_COINS and f.item_count("carrot_seed")==4,"starter supplies")
 	f.tick(180.0/Game.GAME_MINUTES_PER_SECOND)

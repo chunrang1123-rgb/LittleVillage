@@ -104,9 +104,8 @@ func _run() -> void:
 	enter.pressed = true
 	if not world.book.visible:
 		root.push_input(enter, true)
-	check(world.state.guardians.pet_count() == 1, "first-game guardian selected")
-	if world.guardians_view.choosing_friend:root.push_input(enter,true)
-	check(not world._modal_open(), "new start shows the yard after guardian")
+	check(world.state.guardians.pet_count() == 0 and world.state.companion.kind=="dog", "first-game companion chosen")
+	check(not world._modal_open(), "new start shows the yard after adoption")
 	world._close_book()
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

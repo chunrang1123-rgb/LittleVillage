@@ -130,7 +130,6 @@ func sell(f: Farm) -> void:
 func explore() -> void:
 	var f := Farm.new()
 	f.start_farm()
-	f.guardians.choose("cheongryong",1)
 	f.companion.adopt("dog")
 	f.tick(180)
 	var m := f.mine

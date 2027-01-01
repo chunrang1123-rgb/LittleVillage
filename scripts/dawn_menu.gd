@@ -22,8 +22,8 @@ var _previous: Control
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if ResourceLoader.exists("res://assets/minhwa_guardians.webp"):
-		art = load("res://assets/minhwa_guardians.webp")
+	if ResourceLoader.exists("res://assets/mountain_dawn.png"):
+		art = load("res://assets/mountain_dawn.png")
 	var wordmark := _label(Vector2(32, 43), Vector2(274, 60), "LittleVillage", 39, LIGHT)
 	var display := SystemFont.new()
 	display.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif"])

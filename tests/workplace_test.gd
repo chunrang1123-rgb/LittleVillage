@@ -148,6 +148,33 @@ func all_doors()->void:
 		check(farm.snapshot()==before,"no cost on withdrawal "+str(i))
 		if room.visible or not town.visible: return
 
+func guest_visits()->void:
+	var previous:={}
+	var desks:={}
+	for minute in [675,960]:
+		farm.minute_of_day=minute
+		for i in 17:
+			room.open_view(farm,i,false)
+			var plan=room._plan
+			var seat:Vector2=plan.guest
+			if previous.has(i):
+				check(seat.distance_to(previous[i])>40,"distinct second stop "+str(i))
+			previous[i]=seat
+			if i>=6:desks[plan.clerk_position().x]=true
+			check(plan.free_at(plan.service_point()),"no guest over till "+str(i))
+			check(safe_path(room.foot),"reachable counter "+str(i))
+			click(seat-Vector2(0,62))
+			for k in 70:
+				if room.mode!="walk":break
+				room._process(.05)
+				check(plan.free_at(room.foot),"safe visitor approach "+str(i))
+			check(room.mode=="chat" and room.foot.distance_to(seat)<77 and not farm.jobs.active(),"click bubble "+str(i))
+			tap(KEY_ESCAPE)
+			check(room.mode=="walk","close visitor "+str(i))
+			room.close_view()
+	check(desks.size()==11,"distinct desk across food, shops and schools")
+	farm.minute_of_day=690
+
 func explore()->void:
 	var before:Dictionary=farm.snapshot()
 	town.avatar=door(Jobs.POLICE)
@@ -223,6 +250,7 @@ func run()->void:
 	town.avatar=town.SHOPS[3][1]
 	check(town._job_site()==-1,"outdoor market keeps its own F action")
 	all_doors()
+	guest_visits()
 	if failures==0:
 		explore()
 		approach(Jobs.POLICE,true)

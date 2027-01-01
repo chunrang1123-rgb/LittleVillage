@@ -11,7 +11,11 @@ const CREAM:=Color("fff6df")
 const GOLD:=Color("ffda84")
 const ACTION:=Rect2(450,320,175,32)
 const CLOSE:=Rect2(532,4,94,26)
-const DESK:=Vector2(320,144)
+# Narrow upper floors keep the central cabinet. In wider halls reception
+# trades places with the exhibit on the corresponding side.
+const COUNTERS:={1:200,2:420,3:320,11:320,21:428,22:320,29:236,31:216,32:320,39:320,
+	41:444,51:208,52:320,61:436,62:196,63:420,71:224,72:320}
+var counter:=Vector2(320,144)
 const START:=Vector2(320,282)
 const MOVE:=[KEY_A,KEY_S,KEY_W,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]
 var site:=-1
@@ -76,11 +80,8 @@ class Hall:
 		ready=false
 		shapes.clear()
 		furniture.clear()
-		left=248
-		right=392
-		guest=Vector2(320,124)
 
-	# These ids are venues. They have a central exhibit counter on every floor.
+	# Geometry comes from the floor assignment in _enter().
 	func desk_rect()->Rect2:
 		return Rect2(left,99,right-left,34)
 
@@ -141,11 +142,11 @@ func _reset()->void:
 	queue_redraw()
 
 func _approach()->void:
-	if foot.distance_to(DESK)<16:
-		foot=DESK
+	if foot.distance_to(counter)<16:
+		foot=counter
 		_arrive()
 	else:
-		_route=_plan.route(foot,DESK)
+		_route=_plan.route(foot,counter)
 
 func open_view(farm,i:int,sound_on:=true)->void:
 	if farm==null or i<0 or i>=HIGH.size(): return
@@ -195,9 +196,13 @@ func _enter(n:int,from_side:=0)->void:
 	_plan.configure(site)
 	var h:Hall=_plan
 	h.inset=ROOMS[room][1]
+	counter=Vector2(COUNTERS[room],144)
+	h.guest=counter-Vector2(0,20)
+	h.left=int(counter.x)-68
+	h.right=int(counter.x)+68
 	h.guests=_farm.minute_of_day>=480 and _farm.minute_of_day<1080
 	foot=START if from_side==0 else _stair(from_side)
-	_facing=Vector2.UP if from_side==0 else Vector2.DOWN
+	_facing=foot.direction_to(counter) if from_side==0 else Vector2.DOWN
 	# Identical anchors drive visual depth, physical blocking and navigation.
 	for side in [-1,1]:
 		var pos:=int(_stair(side).x)
@@ -206,6 +211,7 @@ func _enter(n:int,from_side:=0)->void:
 		else:
 			h._add(_wall_prop(side),pos,121,74)
 		var wing:int=320+side*(134-h.inset/2)
+		if (counter.x-320)*side>0:wing=int(counter.x)-side*111
 		h._add(_side_prop(side),wing,145 if room in [11,22,29,39] else 124,74)
 		var front:int=320+side*(200-h.inset)
 		if site>=6:
@@ -225,8 +231,15 @@ func _enter(n:int,from_side:=0)->void:
 		else:
 			h._add(_front_prop(side),front+side*21,275 if side<0 else 292,81)
 	if h.guests:
-		h._add(110,231 if room%2 else 408,233,35)
-		h._add(111,466 if room%2 else 172,178,33)
+		var clock:=int(_farm.minute_of_day>=840)
+		var seat:=1 if (room+clock+_farm.day)%2==0 else -1
+		var aisle:int=112+16*posmod(room+clock,3)
+		var row:=78+posmod(room,4)*11
+		if room in [61,63,71,72]:row=72
+		h._add(110,320-seat*row,230+posmod(room,3)*6,35)
+		# Keep company out of the clerk's sightline.
+		if absf(320+seat*aisle-counter.x)<45:aisle=53
+		h._add(111,320+seat*aisle,177+posmod(room,3)*4,33)
 	h.furniture.sort_custom(func(a,b):return a[2]<b[2])
 	queue_redraw()
 
@@ -326,7 +339,7 @@ func _input(e:InputEvent)->void:
 				get_viewport().set_input_as_handled()
 				if not e.double_click: _go(side)
 				return
-		if Rect2(251,38,138,101).has_point(p):
+		if Rect2(counter.x-69,38,138,101).has_point(p):
 			get_viewport().set_input_as_handled()
 			if not e.double_click:
 				_destination=0
@@ -680,6 +693,7 @@ func _sport(id:int,x:int,y:int,w:int,beat:int)->void:
 				draw_circle(p-Vector2(2,3),2,CREAM)
 
 func _host()->void:
+	draw_set_transform(Vector2(counter.x-320,0))
 	var tint:=_tint()
 	var row:Array=ROOMS[room]
 	_frame(257,42,126,83,tint.darkened(0.33))
@@ -692,11 +706,12 @@ func _host()->void:
 			draw_rect(Rect2(x-2,50,4,16),GOLD)
 			_frame(x-8,64,16,23,Color("d4523f" if site<3 else "cd7b8f"))
 			draw_rect(Rect2(x-4,66,8,18),GOLD)
-	Art.sprite(self,"neighbors",row[5],Rect2(295,61,50,58))
+	Art.sprite(self,"neighbors",row[5],Rect2(295,61,50,58),Color.WHITE,true,counter.x>320)
 	_frame(260,108,120,23,tint)
 	_frame(255,103,130,7,Color("db9e62"))
 	line(row[0],263,126,114,13,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
 	Cue.draw(self,Vector2(320,48+int(_clock*2)%2),"!" if level==1 or site>=6 else "?")
+	draw_set_transform(Vector2.ZERO)
 
 func _draw()->void:
 	if not visible or _farm==null: return

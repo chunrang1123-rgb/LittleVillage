@@ -15,7 +15,9 @@ var roll_seed:=1
 
 func start(farm)->void:
 	# Only call for a brand-new game. Older farms keep their original residents.
-	farm._livestock["12"].owned=false
+	farm._housing.levels["coop"]=1
+	farm._livestock["12"].owned=true
+	farm.add_item("feed",3)
 	roll_seed=randi_range(1,9999999)
 
 func inherit_farm(farm)->void:

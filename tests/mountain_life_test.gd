@@ -16,7 +16,6 @@ func run()->void:
 	cast=world.angling
 	farm=world.state
 	farm.start_farm()
-	farm.guardians.choose("hyeonmu",1)
 	farm.companion.adopt("cat")
 	farm.minute_of_day=477
 	world._refresh_land()

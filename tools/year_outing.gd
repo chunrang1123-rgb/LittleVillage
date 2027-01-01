@@ -56,65 +56,70 @@ func _walk(r,k:int,n:int)->void:
 	await r.wait_frames(n)
 	r.key(k,false)
 
-## A pair of saplings planted during summer supplies the timber for the
-## compost bin and the barn later on. The normal clock grows both trees.
+## Orchard, henhouse and woodlot. Location cuts use the same travel staging
+## as the rest of the year. Inventory changes only through normal interactions.
 func homestead(r)->void:
 	var path=preload("res://tools/year_farm.gd").new()
 	var f=r.farm
 	var summer:bool=f._season_index()==1
-	r.place(Vector2(372,312) if summer else Vector2(558,475))
+	var fruit:="peach" if summer else "apple"
+	var picked:int=f.item_count(fruit)
+	var tree:Vector2=f.fields.trees[1 if summer else 0].at
+	r.place(r.world.START_POSITION if summer else Vector2(182,268))
 	await r.wait_frames(9)
 	for i in 2:await r.press(KEY_EQUAL,4)
+	if not summer:
+		# Come up on the west side so the well stays on our right.
+		await path._walk(r,Vector2(182,201))
+	await path._walk(r,tree+Vector2(0,20))
+	await r.press(KEY_E,25)
+	r.verify(f.item_count(fruit)==picked+2,"여름 복숭아 수확" if summer else "가을 사과 수확")
+
+	# Enter through the small run's south opening. The bird is at the
+	# left nest. No barn, upgrade or extra animal is assumed.
+	r.place(Vector2(298,340))
+	await r.wait_frames(6)
+	await path._walk(r,f.FarmBuildings.COURT)
+	await r.press(KEY_V,14)
+	var v=r.world.ranch_visit
+	r.verify(v.visible and v.house_id=="coop","마당 닭장에 들어가기")
+	if v.visible:
+		path._move(KEY_A,true)
+		await r.wait_frames(7)
+		path._move(KEY_A,false)
+		await r.wait_frames(5)
+		r.verify(v.nearest()==0,"암탉 곁에 도착")
+		if f.harvest_ready(12):
+			var eggs:int=f.item_count("egg")
+			await r.press(KEY_E,23)
+			r.verify(f.item_count("egg")>eggs,"달걀을 바구니에 담기")
+		if f.animal_state(12)==f.CowState.HUNGRY and f.item_count("feed")>0:
+			var feed:int=f.item_count("feed")
+			await r.press(KEY_E,23)
+			r.verify(f.item_count("feed")==feed-1 and f.animal_state(12)==f.CowState.PROCESSING,"암탉 모이 주기")
+		await r.press(KEY_ESCAPE,6)
+
+	# The second planting site uses one sapling. Its own wood and the
+	# chicken's manure cover the autumn compost cycle.
+	r.place(Vector2(372,377))
+	await r.wait_frames(6)
+	await path._walk(r,Vector2(490,470))
 	if summer:
-		await path._walk(r,Vector2(372,379))
-		await path._walk(r,Vector2(406,469))
-		await r.press(KEY_8,6)
+		await r.press(KEY_8,5)
 		await r.press(KEY_R,19)
-		await path._walk(r,Vector2(491,470))
-		await r.press(KEY_R,19)
-		r.verify(f.tree_states==[f.TreeState.GROWING,f.TreeState.GROWING],"여름 묘목 두 그루")
+		r.verify(f.tree_states[1]==f.TreeState.GROWING,"여름 묘목 심기")
 	else:
 		var wood:int=f.item_count("wood")
-		await path._walk(r,Vector2(530,470))
 		await r.press(KEY_7,5)
-		await r.press(KEY_R,15)
-		await path._walk(r,Vector2(444,470))
-		await r.press(KEY_R,15)
-		r.verify(f.item_count("wood")>=wood+4,"가을 목재 수확")
-		await path._walk(r,Vector2(353,470))
+		await r.press(KEY_R,18)
+		r.verify(f.item_count("wood")>=wood+2,"가을 목재 수확")
+		await path._walk(r,Vector2(350,470))
 		await r.press(KEY_1,4)
-		await r.press(KEY_E,19)
-		r.verify(f.compost_built,"목재로 퇴비통 만들기")
-	await r.press(KEY_Z,5)
-	await path._walk(r,Vector2(643,485))
-	await path._walk(r,Vector2(744,501))
-	await path._walk(r,Vector2(852,514))
-	await r.press(KEY_Z,4)
-	if summer:
-		await path._walk(r,Vector2(863,555))
-		await r.press(KEY_V,16)
-		var v=r.world.ranch_visit
-		r.verify(v.visible and v.house_id=="cow","여름 우사 입장")
-		if v.visible:
-			path._move(KEY_A,true)
-			path._move(KEY_W,true)
-			await r.wait_frames(6)
-			path._move(KEY_W,false)
-			await r.wait_frames(11)
-			path._move(KEY_A,false)
-			await r.wait_frames(11)
-			r.verify(v.nearest()==0,"젖소 곁에 도착")
-			await r.press(KEY_ESCAPE,6)
-	else:
-		await r.press(KEY_E,19)
-		r.verify(f.barn_upgraded,"목재로 우사 보강")
-		await r.press(KEY_H,18)
-		await r.press(KEY_H,10)
-		r.verify(f.rider.mounted,"첫 조랑말 탑승")
-		path._move(KEY_A,true)
-		await r.wait_frames(21)
-		path._move(KEY_A,false)
-		await r.press(KEY_H,8)
+		if not f.compost_built:await r.press(KEY_E,19)
+		r.verify(f.compost_built,"나무를 잘라 퇴비통 만들기")
+		var compost:int=f.item_count("compost")
+		await r.press(KEY_E,20)
+		r.verify(f.item_count("compost")>compost,"닭장에서 가져온 분뇨로 퇴비 만들기")
 	for i in 2:await r.press(KEY_MINUS,4)
 	await r.press(KEY_1,4)
-	r.verify(not r.world._modal_open() and not f.rider.mounted,"마당으로 돌아오기")
+	r.verify(not r.world._modal_open() and not f.rider.mounted,"농장 일과 마치기")

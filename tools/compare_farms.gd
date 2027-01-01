@@ -17,7 +17,6 @@ func trial(strategy:int,last:int):
 	seed(416)
 	f=Game.new()
 	f.start_farm()
-	f.guardians.choose("cheongryong",1)
 	f.companion.adopt("dog")
 	var output:=0
 	var eggs:=0
@@ -42,7 +41,7 @@ func trial(strategy:int,last:int):
 				check(f.crop_states[i]==0,"crop")
 				tools+=1
 		output+=f.item_count("carrot")-prev
-		var want:int=mini(2,ceili((last-d+1-f.item_count("feed"))/2.)) if strategy>=2 and d>=4 else 0
+		var want:int=clampi(ceili((last-d+1-f.item_count("feed"))/2.),0,2) if strategy>=2 and d>=4 else 0
 		var stock:int=f.item_count("carrot")-want
 		if stock>0:
 			market("carrot",stock,true)
@@ -69,16 +68,10 @@ func trial(strategy:int,last:int):
 		tools+=watered-prewater
 		if strategy and d>=4:
 			if d==4:
-				for j in (3 if strategy==3 else 2):
+				check(f.housing_count("coop")==1 and f.animal_owned(12),"starter coop and chicken")
+				if strategy==3:
 					f.fields.chop(f,f.fields.wild[0])
 					tools+=1
-				ranch.open_house(f,"coop")
-				ranch._build_or_upgrade()
-				ranch._action(0,"buy")
-				tools+=2
-				ranch.close_view()
-				check(f.housing_count("coop")==1 and f.animal_owned(12),"new coop and chicken")
-				if strategy==3:
 					f.use_tool("build",10)
 					tools+=1
 					check(f.compost_built,"bin")
@@ -117,7 +110,7 @@ func trial(strategy:int,last:int):
 						tools+=2
 						check(f.fertilized[i],"compost")
 		energy+=start-f.vitals.stamina
-		var expect:int=400+normal+rare+eggs*95-spent-purchased*170-(1100 if strategy and d>=4 else 0)
+		var expect:int=400+normal+rare+eggs*95-spent-purchased*170
 		check(expect==f.coins,"ledger")
 		if d in [4,7,10,13,16,19,22,25,28,56,84,112]:
 			var clone=Game.new()

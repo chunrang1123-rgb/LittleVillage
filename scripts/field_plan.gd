@@ -8,7 +8,9 @@ const NAMES:=["사과","복숭아","배"]
 const SEASONS:=[2,1,2]
 const LEGACY:=[Vector2(75,450),Vector2(123,450),Vector2(171,450),Vector2(219,450),Vector2(75,498),Vector2(123,498),Vector2(171,498),Vector2(219,498)]
 const FELLING:=[Vector2(58,139),Vector2(168,72),Vector2(293,70),Vector2(667,112),Vector2(880,223),Vector2(987,98),Vector2(1162,72),Vector2(1366,109),Vector2(1397,539),Vector2(1165,597),Vector2(952,584),Vector2(640,565),Vector2(320,584),Vector2(58,591)]
-const GREEN:=[Vector2(114,156),Vector2(603,92),Vector2(745,142),Vector2(966,170),Vector2(713,562)]
+# No ornamental trees inside the yard. The pair at the outer pasture
+# remains, separate from the fruit trees and the harvestable wood supply.
+const GREEN:=[Vector2(966,170),Vector2(713,562)]
 # The remaining land is shared infrastructure, road, paddocks and village gates.
 const MEADOWS:=[Rect2(40,446,262,162),Rect2(310,522,354,84),Rect2(38,62,98,283),Rect2(165,52,470,40),Rect2(865,57,532,88),Rect2(970,568,389,42),Rect2(1390,64,41,262),Rect2(1390,450,40,153),Rect2(865,184,46,160)]
 var water:=0

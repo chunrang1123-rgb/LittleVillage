@@ -47,7 +47,6 @@ func test_wave(f:State,up:bool)->void:
 func run()->void:
 	var f:=State.new()
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
 	f.companion.adopt("cat")
 	var v:=View.new()
 	root.add_child(v)

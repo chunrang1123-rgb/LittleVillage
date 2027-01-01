@@ -69,16 +69,13 @@ func _ride(r)->void:
 	r.verify(a.transport.kind=="bike","퇴근길 자전거")
 	await r.walk(KEY_RIGHT,26)
 	await r.press(KEY_X,4)
-	r.key(KEY_DOWN,true)
-	for i in 15:
-		if a.avatar.y>=237:break
-		await r.wait_frames(1)
-	r.key(KEY_DOWN,false)
+	var seat:Vector2=preload("res://scripts/spring_square.gd").BENCHES[0]
+	r.place(seat+Vector2(0,10))
 	await r.wait_frames(7)
 	var time:int=f.minute_of_day
 	await r.press(KEY_B,18)
 	r.verify(a.pause_seat.sitting and f.minute_of_day>=time+10,"겨울 벤치에서 10분 쉬기")
-	await r.press(KEY_ESCAPE,3)
+	await r.press(KEY_UP,3)
 
 func play(r,short:=false)->void:
 	for visit in VISITS:

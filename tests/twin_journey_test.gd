@@ -142,7 +142,6 @@ func route(f: Farm, up: bool) -> bool:
 func journey() -> void:
 	var f := Farm.new()
 	f.start_farm()
-	f.guardians.choose("cheongryong",1)
 	f.companion.adopt("dog")
 	f.add_item("rice_ball",8)
 	f.tick(180)

@@ -2,7 +2,6 @@ extends SceneTree
 ## Spring afternoon walk, using the game's live input and camera. Run with
 ## --fixed-fps 24 --write-movie village.avi --script res://tools/record_village_space.gd
 ## For stills instead, omit --write-movie and add -- --shots <existing folder>.
-## The same script can be run on a private 0.3.0 copy to compare framing.
 const Scene=preload("res://scenes/main.tscn")
 const Art=preload("res://scripts/minhwa_art.gd")
 const District=preload("res://scripts/district.gd")
@@ -77,10 +76,12 @@ func walk_town()->void:
 	await walk(KEY_D,site(1055,180).x,1.6)
 	await walk(KEY_D,site(1261,180).x,0.85)
 	await walk(KEY_S,site(1261,445).y,0.65)
-	await walk(KEY_A,site(1055,445).x,0.8)
-	await walk(KEY_A,site(822,445).x,1.4)
-	await walk(KEY_S,site(822,569).y,0.35)
-	await walk(KEY_A,site(718,569).x,2.25)
+	# The old shortcut crosses a building plot. Return along its pavement
+	# before continuing east on the village high street.
+	await walk(KEY_W,180,0.6)
+	await walk(KEY_D,3016,0.8)
+	await walk(KEY_D,3374,1.4)
+	await walk(KEY_D,3667,2.25)
 	check(area.visible and area.id=="village" and not area.suspended,"still walking in village")
 
 func stills(folder:String)->void:
@@ -110,7 +111,9 @@ func run()->void:
 	root.add_child(world)
 	world.toolbelt_view.setup(world.toolbelt,base+"belt.json")
 	world.title_screen.hide()
-	world.state.guardians.choose("hyeonmu",1)
+	world.state.start_farm()
+	world.state.companion.adopt("dog")
+	world._refresh_land()
 	world.state.minute_of_day=600 if shots>=0 else 960
 	area=world.regions
 	area.open_region(world.state,"village")

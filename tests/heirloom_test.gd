@@ -25,7 +25,6 @@ func load_error(f,data:Dictionary,why:String)->void:
 func _initialize()->void:
 	var f=Game.new()
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
 	f.companion.adopt("cat")
 	var h=f.heirloom
 	check(not f.snapshot().has("heirloom"),"unmodified old save")

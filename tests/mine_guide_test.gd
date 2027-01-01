@@ -20,7 +20,6 @@ func run()->void:
 	var v:=View.new()
 	var f:=State.new()
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
 	f.companion.adopt("cat")
 	root.add_child(v)
 	v.set_toolbelt(preload("res://scripts/toolbelt.gd").new())

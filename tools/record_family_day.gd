@@ -113,7 +113,9 @@ func run()->void:
 	r=w.regions
 	f=s.family
 	book=w.hearts
-	s.guardians.choose("hyeonmu",1)
+	s.start_farm()
+	s.companion.adopt("dog")
+	w._refresh_land()
 	s.minute_of_day=600
 	s.add_item("carrot",20)
 	s.add_item("carrot_seed",1)
@@ -197,12 +199,12 @@ func run()->void:
 	check(f.children.size()==2 and f.helpers(s)==1,"little sibling")
 	await press(KEY_F2,1)
 	home(225)
-	for i in 5:
+	for i in Farm.LEGACY_PLOT_COUNT:
 		var target:=Farm.plot_target(i)
 		if not s.tilled[i]: s.perform_action(target)
 		s.perform_action(target)
 	await frames(24)
-	check(s.crop_states.count(Farm.CropState.PLANTED)==5 and f.helpers(s)==2,"two children, five dry plots")
+	check(s.crop_states.count(Farm.CropState.PLANTED)==Farm.LEGACY_PLOT_COUNT and f.helpers(s)==2,"two children, the four starter plots")
 	await press(KEY_F2,18)
 	await press(KEY_5,13)
 	await press(KEY_1,41)
@@ -211,7 +213,7 @@ func run()->void:
 	await press(KEY_ESCAPE,10)
 	await press(KEY_1,44)
 	scene("help_farm")
-	check(s.crop_states.count(Farm.CropState.WATERED)==5 and f.help_kind=="water","watering complete")
+	check(s.crop_states.count(Farm.CropState.WATERED)==Farm.LEGACY_PLOT_COUNT and f.help_kind=="water","watering complete")
 	await press(KEY_F2,9)
 	for step in 3: await press(KEY_EQUAL,3)
 	await frames(51)

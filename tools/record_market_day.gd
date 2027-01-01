@@ -1,7 +1,7 @@
 extends SceneTree
 ## Run from project root with --fixed-fps 12 --script res://tools/record_market_day.gd
 ## A guided keyboard playthrough at 12 fps. Only date/time, starting location
-## and spirit choice are staged. Dishes and marks must be earned via inputs.
+## and companion choice are staged. Dishes and marks must be earned via inputs.
 const Scene=preload("res://scenes/main.tscn")
 const Art=preload("res://scripts/minhwa_art.gd")
 const Market=preload("res://scripts/market_day.gd")
@@ -102,7 +102,9 @@ func run()->void:
 	w.title_screen.hide()
 	s=w.state
 	r=w.regions
-	s.guardians.choose("hyeonmu",1)
+	s.start_farm()
+	s.companion.adopt("dog")
+	w._refresh_land()
 	s.day=10
 	s.minute_of_day=667
 	r.open_region(s,"village")

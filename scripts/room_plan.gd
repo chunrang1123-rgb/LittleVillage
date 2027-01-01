@@ -2,6 +2,7 @@ extends RefCounted
 ## Indoor coordinates are feet positions. Each prop owns its walk-blocking base.
 const EmergencyLife=preload("res://scripts/emergency_life.gd")
 const ClinicLife=preload("res://scripts/clinic_life.gd")
+const VisitorArt=preload("res://scripts/room_visitors.gd")
 const ShopLife=preload("res://scripts/shop_life.gd")
 const Decor=preload("res://scripts/interior_decor.gd")
 const Art=preload("res://scripts/minhwa_art.gd")
@@ -49,6 +50,7 @@ const GUESTS:=[
 	[5,"학교 텃밭지기","아이들이 직접 감자에 이름표를 달아 줬어요.","다음 주가 되면 제일 먼저 싹 튼 감자를 찾자고 했죠."],
 	[9,"산책 도우미","그림 그리는 날이라 산에서 주운 잎을 가져왔어요.","아이들에게 줄 때는 가시가 없는지 한 번 더 살펴요."]
 ]
+var late_shift:=false
 var guest:=Vector2.ZERO
 var talked:=false
 var site:=0
@@ -83,51 +85,58 @@ const FITTINGS:=[
 	[[2,91,157,110],[2,92,198,109],[5,574,143,57],[4,493,160,90],
 	 [2,96,284,112],[101,460,283,49],[4,550,279,111]],
 	# 치킨집 · 재료 손질과 포장 상자, 손님상
-	[[51,70,148,92],[38,161,141,75],[11,219,159,58],[26,455,136,72],[17,563,164,97],
+	[[51,63,148,54],[38,304,141,75],[11,374,159,58],[26,455,136,72],[17,563,164,97],
 	 [99,87,274,121],[51,235,289,53],[103,393,289,41],[53,511,279,92],[103,581,293,36]],
 	# 동네 주점 · 긴 바와 둥근 등받이 없는 걸상
-	[[19,62,143,85],[19,147,143,85],[19,231,143,85],[81,485,143,67],[17,573,164,93],
+	[[19,62,143,85],[19,147,143,85],[19,231,143,85],[81,323,143,67],[17,576,164,73],
 	 [102,144,272,223],[103,72,293,36],[103,134,293,36],[103,198,293,36],[53,418,284,76],[52,556,288,75]],
 	# 포차 · 어묵 가판, 길다란 입식 탁자와 빨간 의자
-	[[20,68,151,94],[20,160,151,94],[26,504,146,86],[19,583,137,72],
+	[[20,74,151,77],[20,154,151,77],[26,504,146,86],[19,583,137,72],
 	 [52,71,283,80],[103,199,288,40],[102,478,264,245],[103,400,288,38],[103,476,288,38],[103,555,288,38]],
 	# 찌개집 · 장류 선반, 채소와 반찬대, 건너편은 좌식
-	[[21,68,151,93],[51,150,146,73],[38,209,163,57],[17,476,155,81],[53,567,169,90],
+	[[21,278,151,82],[51,351,146,62],[38,413,163,50],[17,476,155,81],[53,567,169,90],
 	 [104,112,284,157],[83,238,284,45],[53,421,289,79],[17,547,273,87]],
 	# 중국집 · 채소 손질, 볶음팬, 철가방 짐칸, 원탁
-	[[22,69,144,90],[38,153,146,87],[51,228,150,44],[26,445,144,67],[53,558,154,95],
+	[[22,69,144,90],[38,153,146,87],[51,228,150,44],[26,288,144,65],[53,363,154,74],
 	 [11,66,286,83],[99,166,274,103],[52,415,277,80],[53,538,283,92],[103,600,268,35]],
 	# 카페 · 원두 분쇄와 음료 받는 곳, 창가의 작은 서가
-	[[23,74,154,99],[77,157,143,69],[26,210,133,57],[29,465,137,87],[29,545,137,87],[79,603,159,42],
+	[[23,76,154,91],[77,338,143,69],[26,404,133,52],[29,465,137,87],[29,545,137,87],[79,603,159,42],
 	 [102,121,272,175],[103,72,293,38],[103,162,293,38],[79,255,288,51],[81,430,285,65],[81,559,273,75]],
 	# 마트 · 생산자 표찰이 붙은 채소 섬, 긴 건식품 진열대, 냉장벽
 	[[44,72,151,92],[45,156,149,86],[24,216,165,55],[26,447,144,76],[26,521,144,76],[26,594,144,70],
 	 [106,88,273,127],[106,223,291,111],[105,440,269,139],[105,558,295,119]],
 	# 철물점 · 걸이형 공구판과 작업대, 길이별 목재
-	[[25,74,152,95],[25,160,152,95],[25,234,140,64],[11,500,144,84],[107,584,152,70],
+	[[25,74,152,95],[25,160,152,95],[25,234,140,64],[11,314,144,80],[107,381,152,63],
 	 [107,95,284,121],[43,212,267,68],[25,399,274,67],[11,544,285,84]],
 	# 편의점 · 냉장벽, 창가의 취식대, 엇갈린 과자 진열대
-	[[26,66,148,87],[26,146,148,87],[26,223,148,80],[27,492,140,78],[27,569,140,78],
+	[[26,65,148,63],[26,297,148,78],[26,384,148,80],[27,492,140,78],[27,569,140,78],
 	 [102,96,279,135],[103,77,296,35],[103,137,296,35],[105,410,292,108],[105,544,262,133]],
 	# 초등학교 · 실습대와 책상, 교실 뒤 학급문고
-	[[28,92,147,104],[14,174,145,64],[29,462,142,80],[29,536,142,80],[1,596,161,46],
+	[[28,92,147,104],[14,174,145,64],[29,476,142,68],[29,546,142,68],[1,596,161,46],
 	 [96,68,264,71],[96,158,264,71],[96,245,264,71],[96,413,264,71],[96,501,264,71],[96,588,264,71]],
 	# 유치원 · 놀이 매트, 낮은 장난감장, 물감이 놓인 미술 책상
-	[[30,72,152,98],[30,159,152,92],[83,219,144,48],[28,485,150,87],[31,579,166,81],
+	[[30,72,152,98],[30,159,152,92],[83,219,144,48],[28,508,150,68],[31,579,166,81],
 	 [31,75,279,92],[42,220,289,63],[31,412,280,87],[31,550,276,104]]]
 # A customer stops at a place with a reason to stand there: sample form,
 # parcel roll, seed tray, fire hose, lost property, waiting room.
 const VISITORS:=[
 	Vector2(117,227),Vector2(421,229),Vector2(142,218),Vector2(424,251),
-	Vector2(270,216),Vector2(159,249),Vector2(172,236),Vector2(503,237),
-	Vector2(156,236),Vector2(473,224),Vector2(227,224),Vector2(467,236),
-	Vector2(184,236),Vector2(479,236),Vector2(212,229),Vector2(454,236),Vector2(163,236)
+	Vector2(270,216),Vector2(159,249),Vector2(205,226),Vector2(503,223),
+	Vector2(156,207),Vector2(473,224),Vector2(227,197),Vector2(467,236),
+	Vector2(158,227),Vector2(461,221),Vector2(249,212),Vector2(503,212),Vector2(163,234)
 ]
-const ZONES:=[[151,510],[201,452],[248,396],[240,386],[174,434],[195,418],[249,413],[245,396],[209,451],[237,393],[261,409],[235,394],[244,385],[257,421],[252,441],[184,392],[252,417]]
+# A second stop within the same room. Resolve the shift once at entry so
+# the floor plan stays stable while walking or returning down the stairs.
+const LATE_VISITORS:=[
+	Vector2(402,221),Vector2(213,194),Vector2(493,207),Vector2(220,196),
+	Vector2(119,242),Vector2(362,217),Vector2(260,198),Vector2(219,227),
+	Vector2(413,209),Vector2(236,186),Vector2(520,221),Vector2(377,192),
+	Vector2(113,191),Vector2(150,204),Vector2(323,187),Vector2(158,222),Vector2(490,201)
+]
 
 func desk_rect()->Rect2:
 	if site<6:return Decor.CIVIC_DESKS[site]
-	return Rect2(left,99,right-left,34)
+	return Decor.STORE_DESKS[site-6]
 
 func clerk_position()->Vector2:
 	return Vector2(Decor.clerk(site),desk_rect().position.y+(9 if site<6 else 11))
@@ -142,15 +151,12 @@ func service_hit(point:Vector2)->bool:
 
 func configure(i:int)->void:
 	site=i
-	left=ZONES[site][0]
-	right=ZONES[site][1]
+	left=int(desk_rect().position.x)
+	right=int(desk_rect().end.x)
 	shapes.clear()
 	furniture.clear()
 	ready=false
-	guest=VISITORS[site]
-	if site<6:
-		left=int(desk_rect().position.x)
-		right=int(desk_rect().end.x)
+	guest=LATE_VISITORS[site] if late_shift else VISITORS[site]
 	talked=false
 	shapes.append(Rect2(guest.x-13,guest.y-7,26,14))
 	# The curtain really separates the consultation area.
@@ -238,7 +244,8 @@ func _floor(c,tone:Color)->void:
 
 func _staff(c,tone:Color)->void:
 	var at:=clerk_position()
-	portrait(c,int(at.x),int(at.y),48)
+	var lean:=roundi(sin(Decor._time(c)*1.5+site)*1.1)
+	portrait(c,int(at.x)+lean,int(at.y)-(6 if site>=6 else 0),48)
 	Decor.counter(c,site,tone,left,right)
 
 func _person(c,p:Vector2,d:Vector2,m:bool,f:float)->void:
@@ -249,7 +256,9 @@ func _person(c,p:Vector2,d:Vector2,m:bool,f:float)->void:
 func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 	_floor(c,tone)
 	_staff(c,tone)
-	Cue.draw(c,clerk_position()-Vector2(0,60),"!" if c.can_work() else "...")
+	var cue:=clerk_position()-Vector2(0,64 if site>=6 else 60)
+	cue.y=maxf(cue.y,46)
+	Cue.draw(c,cue,"!" if c.can_work() else "...")
 	var placed:=false
 	var seen:=false
 	for obj in furniture:
@@ -260,7 +269,7 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 			if not placed and p.y<guest.y:
 				_person(c,p,d,m,f)
 				placed=true
-			Art.sprite(c,"neighbors",GUESTS[site][0],Rect2(guest.x-21,guest.y-52,42,52))
+			VisitorArt.draw(c,site,GUESTS[site][0],guest,p)
 			Cue.draw(c,guest-Vector2(0,62),"..." if talked else "?")
 			seen=true
 		if not placed and p.y<y-4:
@@ -283,9 +292,9 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 				c._panel(Rect2(a[0]-60,a[1]-15,120,21),tone.darkened(0.27))
 				c.line(PLANS[site][j],a[0]-59,a[1],118,12,PALE,HORIZONTAL_ALIGNMENT_CENTER)
 			return
-		var names:Array=[PLANS[site][0],"안내 창구",PLANS[site][1]]
+		var names:Array=[PLANS[site][0],Decor.SIGNS[site],PLANS[site][1]]
 		for i in 3:
 			if i==1 and p.y<255: continue
-			var x:int=[left/2,320,(640+right)/2][i]
+			var x:int=[maxi(70,left/2),Decor.clerk(site),mini(569,(640+right)/2)][i]
 			c._panel(Rect2(x-61,136 if i!=1 else 185,122,21),tone.darkened(0.23))
 			c.line(names[i],x-59,151 if i!=1 else 200,118,13,PALE,HORIZONTAL_ALIGNMENT_CENTER)

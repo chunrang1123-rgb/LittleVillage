@@ -60,9 +60,10 @@ func open_view(farm,i:int,sound_on:=true)->void:
 	if i<0 or i>=17: return
 	_farm=farm
 	site=i
+	_floors.late_shift=(farm.minute_of_day>=840) != (farm.day%2==0)
 	_plan.configure(site)
 	foot=START
-	_facing=Vector2.UP
+	_facing=foot.direction_to(_plan.service_point())
 	_phase=0.0
 	_listen=sound_on
 	labels=false
@@ -112,6 +113,7 @@ func _process(delta:float)->void:
 	var dir:=Vector2(_down(KEY_D,KEY_RIGHT)-_down(KEY_A,KEY_LEFT),_down(KEY_S,KEY_DOWN)-_down(KEY_W,KEY_UP)).normalized()
 	var start:=foot
 	if dir!=Vector2.ZERO:
+		_room_target=""
 		_route.clear()
 		var amount:=150.0*minf(delta,0.08)
 		while amount>0.0:
@@ -156,6 +158,8 @@ func _arrive(where:String)->void:
 		_facing=Vector2.UP
 		_change("walk")
 		_ring(1.3 if where=="up" else 0.9)
+	elif where=="visitor":
+		_talk()
 	elif _floors.storey==1:
 		foot=_plan.service_point()
 		_facing=Vector2.UP
@@ -191,12 +195,31 @@ func _leave()->void:
 func can_work()->bool:
 	return _farm.jobs.offer(_farm,site).enabled
 
+# Clicking the question bubble approaches its current owner. Prefer a nearby
+# side of the visitor, never teleport through a table or across the counter.
+func _visit_guest()->void:
+	if _plan!=_floors or _upstairs() or _plan.guest.distance_to(foot)<77:
+		_talk()
+		return
+	var choices:Array[Vector2]=[]
+	for delta in [Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN,Vector2.UP]:
+		var stop:Vector2=(_plan.guest+delta*42).snapped(Vector2(4,4))
+		if _plan.free_at(stop): choices.append(stop)
+	choices.sort_custom(func(a,b):return foot.distance_squared_to(a)<foot.distance_squared_to(b))
+	for stop in choices:
+		var path:=_plan.route(foot,stop)
+		if path.is_empty():continue
+		_room_target="visitor"
+		_route=path
+		return
+
 func _talk()->void:
 	if _plan.guest.distance_to(foot)>=77: return
 	if _upstairs():
 		_arrive("talk")
 		return
 	_plan.talked=true
+	_facing=foot.direction_to(_plan.guest)
 	_ring(1.3)
 	_change("chat")
 
@@ -273,7 +296,7 @@ func _input(e:InputEvent)->void:
 		elif mode=="chat" and BACK.has_point(_hover):_ask()
 		elif mode=="walk" and Rect2(116,317,315,40).has_point(_hover): _look()
 		elif mode=="walk" and _floors.clicked(_hover)!="": _walk_over(_floors.clicked(_hover))
-		elif mode=="walk" and Rect2(_plan.guest-Vector2(25,74),Vector2(50,83)).has_point(_hover): _talk()
+		elif mode=="walk" and Rect2(_plan.guest-Vector2(25,74),Vector2(50,83)).has_point(_hover): _visit_guest()
 		elif mode=="walk" and not _upstairs() and _plan.service_hit(_hover): _approach()
 		elif mode=="walk" and Rect2(6,317,210,40).has_point(_hover): labels=not labels
 		elif mode=="card" and _choice(_pick).has_point(_hover): _accept()
@@ -358,7 +381,9 @@ func _draw()->void:
 func _dialogue(color:Color,o:Dictionary)->void:
 	var bg:String=["room_public","room_food","room_life"][floori(site/6.0)]
 	Art.sprite(self,bg,site%6,Rect2(0,35,640,280),Color.WHITE,false)
-	_plan.portrait(self,320,174,99)
+	# Keep the speaker on the same side as the counter in the walkable room.
+	var focus:=roundi(lerpf(_plan.clerk_position().x,320,.22))
+	_plan.portrait(self,focus,174,99)
 	draw_rect(Rect2(0,175,640,3),Color("72492d"))
 	draw_rect(Rect2(0,178,640,3),Color("ffca86"))
 	_panel(Rect2(12,188,616,125),CREAM,8)

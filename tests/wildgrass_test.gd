@@ -18,7 +18,6 @@ func check(ok:bool,reason:String)->void:
 func setup()->void:
 	f=Farm.new()
 	f.start_farm()
-	f.guardians.choose("hyeonmu",1)
 	f.companion.adopt("dog")
 	g=f.wildgrass
 

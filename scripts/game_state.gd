@@ -9,6 +9,7 @@ var fields:=FieldPlan.new()
 func start_farm(legacy:=false)->void:
 	if frontier:return
 	frontier=true
+	guardians.first_spring = DAYS_PER_YEAR + 1
 	fields.start(legacy)
 	if legacy:buildings.inherit_farm(self)
 	else:buildings.start(self)
@@ -2197,6 +2198,7 @@ func restore(data: Dictionary) -> bool:
 	crop_care = next_crop_care
 	companion=next_companion
 	guardians = next_guardians
+	if frontier: guardians.first_spring = DAYS_PER_YEAR + 1
 	rider = next_rider
 	letter = next_letter
 	squirrel = next_squirrel

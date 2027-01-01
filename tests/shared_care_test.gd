@@ -28,10 +28,10 @@ func run()->void:
 	tap(KEY_E)
 	check("당근 1개" in w.message,"feed mill needs carrot")
 	f.coins=10000
-	f.add_item("wood",12)
+	f.add_item("wood",20)
 	f.add_item("feed",6)
-	f.housing_build("coop")
 	f.housing_buy(15)
+	f.housing_upgrade("coop")
 	f.housing_buy(15)
 	f.housing_feed(15)
 	f.tick(61)
