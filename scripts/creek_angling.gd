@@ -77,6 +77,8 @@ var result_text:=""
 var _species:=""
 var _water_hint:=""
 var _rod:=Rod.new()
+var school:=preload("res://scripts/shoal_view.gd").new()
+var settled_index:=-1
 const Scale=preload("res://scripts/fish_lengths.gd")
 const Chime=preload("res://scripts/neighborhood_sound.gd")
 var ticket:=false
@@ -147,6 +149,7 @@ func _ready()->void:
 	_controls=_label(Rect2(338,331,289,18),"Space / 마우스 왼쪽 버튼",11,CREAM,true)
 	for r in SLOT_THREE:
 		_slots.append(_label(r,"",13,CREAM,true))
+	add_child(school)
 	close_cast()
 
 func _label(r:Rect2,caption:String,px:int,ink:Color,center:=false)->Label:
@@ -192,6 +195,8 @@ func open_cast(farm,location:String="산골 계곡",site:String="creek",official
 	held=false
 	elapsed=0
 	animation=0
+	settled_index=-1
+	school.renew()
 	_select_rig(0)
 	_lift=0
 	_winding=0
@@ -214,6 +219,7 @@ func rig_slots()->Array:
 func _select_rig(slot:int)->void:
 	if stage!=Stage.READY or paused or _choices.is_empty(): return
 	rig_id=_choices[posmod(slot,_choices.size())]
+	if school.visible:school.rebuild()
 	_rod.rig_id=rig_id
 	_rod.crank=0.0
 	_charging=false
@@ -283,6 +289,7 @@ func close_cast()->void:
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and active:
 		paused=true
+		school.lost_focus()
 		held=false
 		if _charging:
 			_charging=false
@@ -291,10 +298,24 @@ func _notification(what:int)->void:
 		_refresh()
 
 func _input(event:InputEvent)->void:
+	if active and visible and school.visible and event is InputEventMouseMotion:
+		get_viewport().set_input_as_handled()
+		if stage==Stage.READY and not paused:
+			var mouse:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
+			if mouse.y>=34 and mouse.y<294:school.point(mouse)
+		return
 	if not active or not visible or not (event is InputEventKey or event is InputEventMouseButton): return
 	get_viewport().set_input_as_handled()
 	if event is InputEventKey:
 		var key:int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
+		if key==KEY_V and event.pressed and not event.echo:
+			school.change()
+			return
+		if school.visible:
+			if not event.echo and school.steer(key,event.pressed):return
+			if key==KEY_X and event.pressed and not event.echo and not paused and stage in [Stage.WAIT,Stage.BITE]:
+				_finish(-1,"줄을 걷었어요. 다음 물고기를 노려 보세요.")
+				return
 		if key in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER] and not event.pressed:
 			_release_input()
 			return
@@ -309,11 +330,16 @@ func _input(event:InputEvent)->void:
 			_refresh()
 		elif key in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]: _press()
 	elif event.button_index==MOUSE_BUTTON_LEFT:
+		if school.visible:
+			school.mouse(get_global_transform_with_canvas().affine_inverse()*event.position,event.pressed)
+			return
 		if not event.pressed:
 			_release_input()
 			return
 		var at:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
-		if SPEED.has_point(at):
+		if SPEED.has_point(at) and ticket and site_id=="fishery" and stage==Stage.READY:
+			school.change()
+		elif SPEED.has_point(at):
 			slow=not slow
 			_refresh()
 		elif EXIT.has_point(at): _escape()
@@ -344,6 +370,7 @@ func _press()->void:
 					return
 			_last_end=_tackle()
 			stage=Stage.WAIT
+			if school.visible:school.launch()
 			_charging=rig_id=="surf"
 			elapsed=0
 		Stage.WAIT:
@@ -351,7 +378,7 @@ func _press()->void:
 				if elapsed>=CAST_TIME and _twitch_left<=0 and _lure_jerks<2:
 					_lure_jerks+=1
 					_twitch_left=TWITCH
-			elif not _charging: _finish(-1,"너무 빨리 낚싯대를 당겼어요.")
+			elif not _charging and not school.visible: _finish(-1,"너무 빨리 낚싯대를 당겼어요.")
 		Stage.BITE:
 			_last_end=_tackle()
 			_last_flex=_rod.bend
@@ -398,6 +425,7 @@ func _finish(value:int,caption:String)->void:
 func _deliver()->void:
 	if not active or stage!=Stage.RESULT: return
 	var value:=outcome
+	settled_index=school.target if school.visible and value==1 else -1
 	close_cast()
 	resolved.emit(value)
 
@@ -466,6 +494,10 @@ func _fight(dt:float)->void:
 		slip+=.023*mass
 		pull*=.94
 	if ticket:pull*=1.23
+	if school.visible and school.target==7:
+		pull*=.77
+		stress*=1.23
+		slip+=.022
 	if held:
 		_rod.crank=fmod(_rod.crank+dt*pull*39.0,TAU)
 		tension+=dt*stress*(1.0-float(support)*0.01)
@@ -488,10 +520,12 @@ func _process(raw:float)->void:
 				return
 			if stage!=Stage.RESULT:_finish(-1,"시간 종료! 이번 출조를 마쳐요.")
 	animation=fmod(animation+delta,600.0)
+	if school.visible:school.tick(delta)
 	elapsed+=delta
 	match stage:
 		Stage.WAIT:
-			if rig_id=="lure":
+			if school.visible:school.wait_for_bite(delta)
+			elif rig_id=="lure":
 				if _twitch_left>0:
 					_twitch_left=maxf(0.0,_twitch_left-delta)
 					_rod.crank=fmod(_rod.crank+delta*10.5,TAU)
@@ -528,7 +562,11 @@ func _process(raw:float)->void:
 
 func _refresh()->void:
 	if not active or _farm==null or not is_instance_valid(_state): return
+	if school.visible:
+		school.queue_redraw()
+		return
 	_speed.text="느리게 [S]" if slow else "보통 [S]"
+	if ticket and site_id=="fishery" and stage==Stage.READY:_speed.text="어군 보기 [V]"
 	_exit.text="닫기 [Esc]" if stage==Stage.READY or _charging else "그만 [Esc]"
 	var choosing:=stage==Stage.READY and not paused
 	for i in _slots.size(): _slots[i].visible=choosing and i<_choices.size()
@@ -626,6 +664,7 @@ func _refresh()->void:
 				_tip.text=refusal if refusal!="" else "첫 투척 시 %d원   ·   36초 연속 낚시   ·   기력 3 / 회"%Scale.FEES[site_id]
 				_pet.text="입질이 빨라지고 대물이 잘 물어요.   ·   채비 선택 ← →    Esc 무료 취소"
 				_button.text="%d원 내고 시작"%Scale.FEES[site_id]
+				if site_id=="fishery":_pet.text="V   물고기를 보며 던지기    ·    ← → 채비 선택    ·    Esc 무료 취소"
 			else:
 				_controls.text="%.1f초 남음   ·   보관 %d마리   ·   Esc 종료"%[log_.seconds,log_.kept]
 				if stage==Stage.READY:_button.text="다시 던지기"
@@ -793,7 +832,7 @@ func _draw_tackle()->void:
 		_rod.float_and_wake(self,bob,animation,not airborne,dip,splash)
 
 func _draw()->void:
-	if not active: return
+	if not active or school.visible: return
 	_box(0,0,640,360,INK)
 	var winter:=_season=="Winter"
 	var autumn:=_season=="Autumn"

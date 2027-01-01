@@ -1087,9 +1087,9 @@ func _housing_closed() -> void:
 	_update_hud()
 	queue_redraw()
 
-func _catch_fish(skill: bool, outcome: int = 0, site:String="creek", rig:String="") -> void:
+func _catch_fish(skill: bool, outcome: int = 0, site:String="creek", rig:String="",shoal_index:int=-1) -> void:
 	var known := state.fishing.discovered().size()
-	var result: Dictionary = state.fishing.attempt(state, skill, outcome,site,rig)
+	var result: Dictionary = state.fishing.attempt(state, skill, outcome,site,rig,shoal_index)
 	var first := state.fishing.discovered().size() > known
 	if result.ok:
 		impact.strike(FISHING_SPOT + Vector2(0,-19), "water")
@@ -1221,7 +1221,7 @@ func _open_angling(location: String) -> void:
 	if regions.visible: regions.message = message
 
 func _resolve_angling(outcome: int) -> void:
-	_catch_fish(outcome == 1,outcome,angling.site_id,angling.rig_id)
+	_catch_fish(outcome == 1,outcome,angling.site_id,angling.rig_id,angling.settled_index)
 	var log_:=state.fishing.logbook
 	if log_.spot!="":
 		if not angling.timed_out and log_.seconds>0 and state.vitals.can_spend(3):

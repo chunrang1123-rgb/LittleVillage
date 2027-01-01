@@ -3,6 +3,10 @@ extends RefCounted
 ## Game balance/habitats are fictional, not a guide to real fishing.
 const Lengths=preload("res://scripts/fish_lengths.gd")
 var logbook:=Lengths.new()
+const SHOAL_GOLD := 7
+# Only the live admission can claim a golden fish. Save files have no
+# active admission and a new ticket always has a new serial number.
+var _gold_ticket := -1
 const MAX_ATTEMPTS := 3
 const STAMINA_COST := 6
 const MAX_DAY := 4_000_000
@@ -220,13 +224,53 @@ func preview_catch(farm, site: String = "creek", rig: String = "",booking:=false
 	var bonus: int = pet.rare_weight_extra() if pet != null else 0
 	return _choose(pool,day,41+logbook.paid_casts if ticket else MAX_ATTEMPTS-remaining(day),true,bonus+int(ticket)*2,rig if rig != "" else RIGS[site][0])
 
-func attempt(farm, skill_success: bool = false, outcome: int = 0, site: String = "creek", rig: String = "") -> Dictionary:
+func gold_open() -> bool:
+	# The scene controls the timed sighting. A hooked fish may still be
+	# landed after it stops appearing to anglers preparing a new cast.
+	return logbook.spot == "fishery" and logbook.tickets != _gold_ticket
+
+func shoal(farm, rig: String) -> Array:
+	if rig not in RIGS.fishery: return []
+	var pool := _active_pool(farm,"fishery")
+	if pool.is_empty(): return []
+	# Before the first cast preview the ticket the player would buy. Use a
+	# separate seed for the visitor so reeling another fish cannot resize it.
+	var serial := logbook.tickets + int(logbook.spot != "fishery")
+	var seed_slot := 41 + serial * 4093
+	var pet = farm.get("guardians")
+	var bonus: int = pet.rare_weight_extra() if pet != null else 0
+	var fish: Array = []
+	var common: Array[String] = []
+	for id in pool:
+		if not FISH[id].rare: common.append(id)
+	for i in SHOAL_GOLD:
+		var slot := seed_slot + logbook.paid_casts * SHOAL_GOLD + i
+		var id: String
+		# Keep at least one of each common species. Additional fish use the
+		# same paid-water weights, gear and guardian bonuses as a normal cast.
+		if i < common.size(): id = common[i]
+		else: id = _choose(pool,farm.day,slot,true,bonus+2,rig)
+		var mm := Lengths.measure(id,farm.day,slot,rod_grade,use_bait,true)
+		fish.append({"id":id,"mm":mm,"gold":false})
+	var visitor := "fish_carp" if "fish_carp" in pool else ("fish_catfish" if "fish_catfish" in pool else pool[0])
+	var maximum: int = Lengths.SCALE[visitor][2]
+	var sample := Lengths.measure(visitor,farm.day,seed_slot+101,rod_grade,use_bait,true)
+	var size_mm := ceili(lerpf(maximum*0.82,maximum,float(sample)/maximum))
+	fish.append({"id":visitor,"mm":size_mm,"gold":true})
+	return fish
+
+func attempt(farm, skill_success: bool = false, outcome: int = 0, site: String = "creek", rig: String = "", shoal_index: int = -1) -> Dictionary:
 	var day: int = farm.day
 	if not RIGS.has(site) or (rig != "" and rig not in RIGS[site]):
 		return _result(false,false,"","이 물가에 맞는 채비를 골라 주세요.",day)
 	if outcome not in [-1,0,1]:
 		return _result(false,false,"","유효하지 않은 낚시 결과입니다.",day)
 	var ticket:bool=site==logbook.spot
+	if shoal_index != -1:
+		if not ticket or site != "fishery" or rig not in RIGS.fishery or outcome == 0 or shoal_index < 0 or shoal_index > SHOAL_GOLD:
+			return _result(false,false,"","낚시터에서 노릴 물고기를 다시 골라 주세요.",day)
+		if shoal_index == SHOAL_GOLD and not gold_open():
+			return _result(false,false,"","이번 입장권으로는 이미 황금 대물을 낚았어요.",day)
 	if not ticket and remaining(day) == 0:
 		return _result(false,false,"","오늘의 낚시 횟수를 모두 사용했습니다.",day)
 	var pool := _active_pool(farm,site)
@@ -245,12 +289,20 @@ func attempt(farm, skill_success: bool = false, outcome: int = 0, site: String =
 	var spirit_weight: int = pet.rare_weight_extra() if pet != null else 0
 	chance = mini(100,chance+spirit_chance)
 	var caught := outcome == 1 or (outcome == 0 and (slot == 0 or _roll(day,slot,1,100) < chance))
-	var item := _choose(pool,day,slot,skill_success or outcome == 1,spirit_weight+int(ticket)*2,rig if rig != "" else RIGS[site][0]) if caught else ""
-	var mm:=length_for(farm,site,item)
+	var item := ""
+	var mm := 0
+	if caught and shoal_index >= 0:
+		var target: Dictionary = shoal(farm,rig)[shoal_index]
+		item = target.id
+		mm = target.mm
+	elif caught:
+		item = _choose(pool,day,slot,skill_success or outcome == 1,spirit_weight+int(ticket)*2,rig if rig != "" else RIGS[site][0])
+		mm = length_for(farm,site,item)
 	var released:=caught and Lengths.release(item,mm)
 	if caught and not released and not farm.add_item(item,1):
 		return _result(false,false,"","물고기를 넣을 보관함 공간이 부족합니다.",day)
 	# Commit only after all validation and the inventory capacity check.
+	if caught and shoal_index == SHOAL_GOLD: _gold_ticket = logbook.tickets
 	farm.vitals.spend(3 if ticket else STAMINA_COST)
 	if use_bait:
 		bait-=1
@@ -443,6 +495,7 @@ func restore(data: Variant, max_day: int = MAX_DAY, current_minute: Variant = 11
 	if found.size() > casts+haul_capacity+logs.paid_casts:
 		return false
 	logbook=logs
+	_gold_ticket = -1
 	rod_grade=int(tackle[0])
 	bait=int(tackle[1])
 	use_bait=tackle[2]
