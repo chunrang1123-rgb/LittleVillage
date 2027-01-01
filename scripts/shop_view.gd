@@ -26,7 +26,7 @@ const CLEAR:=Rect2(263,277,98,25)
 const SEND:=Rect2(386,265,209,29)
 const PAGE:=5
 const SHOWCASE:=[["market_life",3],["market_life",2],["supplies",4]]
-const DESKS:=["당근 · 감자 · 사과","냉이 · 표고 · 황금 당근","우유 · 달걀 · 양털"]
+const DESKS:=["당근 · 감자 · 사과","표고버섯 · 목재 · 광석","우유 · 양털 · 참돔"]
 const CARROTS:={"rainroot":"#8dd7fc","sunfruit":"#ffd764","amber_carrot":"#ffbd3c","frost_carrot":"#c0e6f7"}
 
 var listed:=false
@@ -108,7 +108,7 @@ func _hire()->void:
 	_refresh()
 	# Removing a worker can reduce shelf space. Never silently take a
 	# different order from the player or remove items from the inventory.
-	if _count()>2*_staff.size():
+	if _count()>_quote.capacity:
 		basket.clear()
 		_notice+="  ·  진열 공간이 줄어 목록을 비웠어요."
 		_refresh()
@@ -129,11 +129,13 @@ func _turn(delta:int)->void:
 func _adjust(delta:int)->void:
 	if _goods.is_empty(): return
 	var row:Dictionary=_goods[selected]
-	var amount:=int(basket.get(row.id,0))+delta
+	var before:=int(basket.get(row.id,0))
+	var amount:=before+delta
+	if delta>1:amount=mini(row.qty,before+_quote.capacity-_count())
 	_notice=""
 	if delta>0 and _staff.is_empty(): _notice="직원 탭에서 먼저 일할 사람을 골라 주세요."
 	elif amount>row.qty: _notice="가방에 있는 수량만큼만 진열할 수 있어요."
-	elif delta>0 and _count()>=2*_staff.size(): _notice="진열대가 가득 찼어요. 수량을 줄이거나 직원을 더 고용하세요."
+	elif delta>0 and _count()>=_quote.capacity: _notice="진열대가 가득 찼어요. 수량을 줄이거나 직원을 더 고용하세요."
 	elif amount<=0: basket.erase(row.id)
 	else: basket[row.id]=amount
 	_refresh()
@@ -187,6 +189,10 @@ func _key(code:int)->void:
 			if not staffing: _turn(-1)
 		KEY_PAGEDOWN:
 			if not staffing: _turn(1)
+		KEY_END:
+			if not staffing: _adjust(18)
+		KEY_HOME:
+			if not staffing: _adjust(-18)
 		KEY_X:
 			if not staffing: _clear()
 		KEY_ENTER,KEY_KP_ENTER:
@@ -296,6 +302,12 @@ func _draw_staff()->void:
 static func goods_icon(c,id:String,bounds:Rect2)->void:
 	if id in Trade.State.FRUIT_PRICES: Trade.fruit(c,id,bounds)
 	elif id in ["shiitake","truffle"]: Art.sprite(c,"market_life",2,bounds)
+	elif id=="river_shell":preload("res://scripts/shell_art.gd").icon(c,bounds)
+	elif id in Trade.State.Expedition.DEEP_ITEMS:Book.ore_icon(c,id,bounds)
+	elif id in Trade.State.TrailFood.ITEMS:Art.sprite(c,"wildfoods",Trade.State.TrailFood.frame(id),bounds)
+	elif id in Art.OFFSHORE:Art.sprite(c,"bluebay",Art.OFFSHORE.find(id),bounds)
+	elif id in Art.CATCHES:Art.sprite(c,"catches",Art.CATCHES.find(id),bounds)
+	elif id in Book.FISH_ART:Art.sprite(c,"fishes",Book.FISH_ART.find(id),bounds)
 	elif id=="onion": Book.Onion.icon(c,id,bounds)
 	elif Book.CROP_ART.has(id): Art.sprite(c,"crops",Book.CROP_ART.find(id),bounds)
 	elif CARROTS.has(id): Art.sprite(c,"crops",3,bounds,Color(CARROTS[id]))
@@ -304,7 +316,7 @@ static func goods_icon(c,id:String,bounds:Rect2)->void:
 func _draw_goods()->void:
 	var page:=floori(float(selected)/PAGE)
 	var pages:=maxi(1,ceili(float(_goods.size())/PAGE))
-	_text("수확물",42,112,90,11,MUTED)
+	_text("진열 상품",42,112,90,11,MUTED)
 	_text("보유",146,112,48,11,MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	_text("기본가",199,112,61,11,MUTED,HORIZONTAL_ALIGNMENT_RIGHT)
 	_text("진열 수량",269,112,89,11,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
@@ -323,12 +335,12 @@ func _draw_goods()->void:
 		var q:=int(basket.get(row.id,0))
 		_button(_sign(i,false),"−",PAPER,q>0,16)
 		_text(str(q),296,y,36,13,tint,HORIZONTAL_ALIGNMENT_CENTER)
-		_button(_sign(i,true),"+",PAPER,q<row.qty and _count()<2*_staff.size(),16)
+		_button(_sign(i,true),"+",PAPER,q<row.qty and _count()<_quote.capacity,16)
 	if _goods.is_empty():
 		_box(Rect2(34,118,327,152),IVORY,RIM)
 		Art.sprite(self,"market_life",1,Rect2(164,134,68,53))
 		_text("진열할 물건이 없어요.",42,211,311,14,INK,HORIZONTAL_ALIGNMENT_CENTER)
-		_text("작물이나 버섯, 축산물을 가져오세요.",42,238,311,12,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
+		_text("수확물이나 생선, 광석을 가져오세요." if _farm.frontier else "작물이나 버섯, 축산물을 가져오세요.",42,238,311,12,MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 	_button(PREV,"이전",IVORY,page>0)
 	_button(NEXT,"다음",IVORY,page+1<pages)
 	_button(CLEAR,"X  비우기",IVORY,not basket.is_empty())
@@ -340,14 +352,20 @@ func _line(title:String,value:String,y:int,tint:Color=INK,sz:=12)->void:
 
 func _draw_quote()->void:
 	_box(Rect2(375,100,230,202),IVORY,RIM,8)
-	_line("예상 정산","진열 %d / %d개" % [_count(),2*_staff.size()],122,GREEN,13)
+	var title:="예상 정산"
+	if _quote.premium>0:title="우대 +"+_won(_quote.premium)
+	_line(title,"진열 %d / %d개" % [_count(),_quote.capacity],122,GREEN,13)
+	# Keep even a full 18-piece counter clear of the payment breakdown.
+	var cols:=9 if _quote.capacity>6 else 6
+	var width:=23 if cols==9 else 35
+	var height:=15 if _quote.capacity>9 else 24
 	var n:=0
+	for i in _quote.capacity:
+		_box(Rect2(387+(i%cols)*width,126+(i/cols)*height,width-2,height-1),PAPER,RIM,3)
 	for row in _goods:
 		for j in int(basket.get(row.id,0)):
-			goods_icon(self,row.id,Rect2(387+n*35,129,29,23))
+			goods_icon(self,row.id,Rect2(387+(n%cols)*width,126+(n/cols)*height,width-2,height-1))
 			n+=1
-	for i in range(n,2*_staff.size()):
-		_box(Rect2(387+i*35,131,29,21),PAPER,RIM,3)
 	if _staff.is_empty(): _text("직원을 채용하면 진열할 수 있어요.",388,148,208,11,RUST)
 	_line("시세 합계" if _farm.frontier else "기본가 합계",_won(_quote.base),172,MUTED)
 	_line("예상 매출",_won(_quote.gross),191)
@@ -363,8 +381,8 @@ func _draw()->void:
 	_box(Rect2(18,11,604,338),PAPER,RIM,12)
 	_box(Rect2(23,16,594,40),INK,GREEN,9)
 	draw_rect(Rect2(36,28,3,17),GOLD)
-	_text("우리 가게",49,43,110,17,IVORY)
-	_text("운영 %d단계" % _stage,141,41,115,12,GOLD)
+	_text(str(_farm.coop.SITES[4].buildings[_stage-1]) if _farm.frontier else "우리 가게",49,43,88,16,IVORY)
+	_text("운영 %d단계   ·   최대 %d개" % [_stage,_shop.capacity(_farm,_stage)],141,41,155,12,GOLD)
 	_text("소지금   "+_won(_farm.coins),265,41,246,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	_button(CLOSE,"Esc   닫기",IVORY)
 	_button(STAFF,"직원 관리",GREEN if staffing else IVORY)
@@ -378,19 +396,24 @@ func _draw()->void:
 	var keys:=""
 	if staffing:
 		_draw_staff()
-		hint="직원 한 명당 2개 진열  ·  판매 시작 시점의 단가에서 10%를 급여로 지급해요."
+		hint="직원 한 명당 %d개 진열  ·  판매 시작 시점의 단가에서 10%%를 급여로 지급해요."%(_shop.capacity(_farm,_stage)/_stage)
 		keys="방향키  지원자 선택     Enter  채용 또는 해제     Tab  상품 진열"
 	else:
 		_draw_goods()
 		_draw_quote()
-		keys="↑↓  품목     ←→  수량     X  비우기     Enter  판매 시작     Tab  직원 관리"
+		keys="↑↓ 품목   ←→ 수량   End 최대   Home 빼기   X 비우기   Enter 판매   Tab 직원"
 		if _goods.is_empty(): hint="가방에 든 수확물만 고를 수 있어요."
 		elif _staff.is_empty(): hint="Tab으로 직원 관리에 가서 일할 사람을 골라 주세요."
 		elif not _quote.ok and not basket.is_empty(): hint=_quote.reason
 		else:
 			var row:Dictionary=_goods[selected]
-			hint="%s  ·  %s" % [row.label,(_shop.PEOPLE[row.category].name+"의 전문 품목  +10%") if row.bonus else (_shop.PEOPLE[row.category].name+" 채용 시 +10%")]
-			if _farm.frontier: hint+="  ·  판매 시작 시 단가 확정"
+			var domain:String=_shop.TITLES[row.track]
+			var benefits:=PackedStringArray([row.label+" ("+domain+")"])
+			benefits.append(_shop.PEOPLE[row.category].name+(" +10%" if row.bonus else " 채용 시 +10%"))
+			if row.focus_pct:benefits.append("전문 +%d%%"%row.focus_pct)
+			if row.policy_pct:benefits.append("마을 +%d%%"%row.policy_pct)
+			if _farm.frontier:benefits.append("판매 시작 시 단가 확정")
+			hint="  ·  ".join(benefits)
 	draw_line(Vector2(34,309),Vector2(606,309),RIM)
 	_text(_notice if not _notice.is_empty() else hint,34,324,572,12,GREEN if _notice!="" else MUTED,HORIZONTAL_ALIGNMENT_CENTER)
 	_text(keys,34,341,572,11,INK,HORIZONTAL_ALIGNMENT_CENTER)

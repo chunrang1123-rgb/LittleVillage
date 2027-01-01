@@ -16,7 +16,7 @@ const SITES := [
 		"buildings":["구리 작업장","압연소","동판 공장"],"input":"copper","label":"구리","product":"동판"},
 	{"id":"store","title":"미경의 가게","owner":"미경","field":"farm","wage":180,"stamina":4,"price":24000,
 		"tasks":[["모판 채우기","모종 심기"],["채소 다듬기","좌판 진열"]],
-		"buildings":["채소 가게","동네 마트","산지 직판장"],"product":"제철 꾸러미"},
+		"buildings":["작은 가게","동네 마트","산지 직판장"],"product":"제철 꾸러미"},
 	{"id":"land","title":"이장님의 땅","owner":"이장님","field":"farm","wage":240,"stamina":6,"price":21000,
 		"tasks":[["돌 고르기","이랑 내기"],["물꼬 트기","제철 채소 거두기"]],
 		"buildings":["공동 텃밭","고랭지 밭","시설 농장"]},
@@ -45,6 +45,20 @@ func owned()->int:
 # number of titles, irrespective of the order in which they were acquired.
 const PERMITS:=[113,169,225,337,449,561]
 const CAPITAL:=[1,1,3,5,8,12]
+const DOMAINS:=["land","land","mountain","cave","water","land"]
+# Reserve the first two deeds for a field and a shop. A previously held
+# workshop never consumes either right. Previous deeds remain usable.
+func opens(f,index:int)->int:
+	var level:=stage(index)
+	if not f.frontier:return next_date() if level==0 else 1
+	if index>=4:return [225,449,1009,1][level]
+	if level>0:return 1
+	var other:=owned()-int(stage(4)>0)-int(stage(5)>0)
+	return [337,449,561,673][mini(3,other)]
+
+func opening_label(f,index:int)->String:
+	var date:=opens(f,index)
+	return "%d년 차 %s"%[(date-1)/112+1,["봄","여름","가을","겨울"][(date-1)%112/28]]
 
 func limit(day:int)->int:
 	var count:=0
@@ -106,7 +120,12 @@ func _offer(farm,index:int) -> Dictionary:
 	var processing:bool=job.timer>0.0
 	var left:=ceili(job.timer) if processing else 0
 	var tasks:Array=site.tasks[job.shifts%2]
-	var price:int=site.price*CAPITAL[mini(owned(),5)] if shift else (UPGRADE_PRICE[stage] if stage<3 else 0)
+	var multiplier:int=CAPITAL[mini(owned(),5)]
+	if farm.frontier and index>=4:multiplier=5
+	var price:int=site.price*multiplier if shift else (UPGRADE_PRICE[stage] if stage<3 else 0)
+	var wage:int=site.wage
+	if farm.frontier and farm.council.direction(farm.day)==DOMAINS[index]:wage=wage*120/100
+	var opens_on:=opens(farm,index)
 	var next:String=site.buildings[stage] if stage<3 else ""
 	# A crate packed in spring keeps spring's contents and value through summer.
 	var season:int=job.season if in_use else farm._season_index()
@@ -122,7 +141,7 @@ func _offer(farm,index:int) -> Dictionary:
 	var available:int=farm.item_count(item)
 	var row:={
 		"id":site.id,"title":site.title,"owner":site.owner,"field":site.field,"stage":stage,
-		"shifts":job.shifts,"worked":worked,"tasks":tasks.duplicate(),"wage":site.wage,
+		"shifts":job.shifts,"worked":worked,"tasks":tasks.duplicate(),"wage":wage,"opens":opening_label(farm,index),
 		"stamina":stamina,"batches":job.batches,"price":price,"next_title":next,
 		"duration":duration,"remaining":left,"processing":processing,"ready":ready,
 		"payout":payout,"item_id":item,"amount":amount,"description":"","status":"",
@@ -130,14 +149,14 @@ func _offer(farm,index:int) -> Dictionary:
 	}
 	if shift:
 		row.description="인수하면 %s 운영" % next
-		if owned()>=2:row.description="%d번째 일터 · 인수비 %d배" % [owned()+1,CAPITAL[owned()]]
+		if multiplier>1:row.description="%d번째 일터 · 인수비 %d배" % [owned()+1,multiplier]
 		row.status="오늘 일손 마침" if worked else ("일 배우기 완료" if job.shifts>=SHIFT_LIMIT else "일 배우기 %d/8" % job.shifts)
 		row.action="일손 돕기"
 		row.recipe="%s → %s" % tasks
-		row.stock="품삯 %d원 · 기력 %d" % [site.wage,stamina]
+		row.stock="품삯 %d원 · 기력 %d" % [wage,stamina]
 		if worked: row.reason="오늘은 이미 도왔어요. 내일 다시 오세요."
 		elif not farm.vitals.can_spend(stamina): row.reason="기력이 %d 필요해요. 잠시 쉬었다 오세요." % stamina
-		elif farm.coins>farm.MAX_COINS-site.wage: row.reason="품삯을 받을 수 있도록 소지금을 조금 사용하세요."
+		elif farm.coins>farm.MAX_COINS-wage: row.reason="품삯을 받을 수 있도록 소지금을 조금 사용하세요."
 	elif land:
 		row.description=site.buildings[stage-1]
 		row.status="오늘 수확 마침" if job.harvest==farm.day else "오늘 수확 가능"
@@ -178,7 +197,7 @@ func _offer(farm,index:int) -> Dictionary:
 			cost+=" · %s %d/%d회" % ["수확" if land else "판매",mini(job.batches,requirement),requirement]
 		row.cost=cost
 		if in_use: row.upgrade_reason="만든 물건을 판매하고 나서 확장하세요."
-		elif shift and farm.day<next_date(): row.upgrade_reason="%s부터 인수 · %d일 남았어요." % [milestone(),next_date()-farm.day]
+		elif farm.day<opens_on: row.upgrade_reason="%s부터 %s · %d일 남았어요." % [row.opens,"인수" if shift else "확장",opens_on-farm.day]
 		elif shift and job.shifts<SHIFT_LIMIT: row.upgrade_reason="이곳에서 %d일 더 일하면 인수할 수 있어요." % (SHIFT_LIMIT-job.shifts)
 		elif job.batches<requirement: row.upgrade_reason="확장 전 %s 횟수가 %d회 부족해요." % ["수확" if land else "판매",requirement-job.batches]
 		elif farm.coins<price: row.upgrade_reason="%d원이 더 필요해요." % (price-farm.coins)
@@ -192,12 +211,12 @@ func _offer(farm,index:int) -> Dictionary:
 		var units:int=QUANTITY[stage+1]*(2 if site.id=="forest" else 1)
 		row.preview="매일 %s %d개 수확" % [name,units] if land else "%s %d개 → %s %d원 · %d분" % [name,units,site.product,roundi(units*unit*PRICE_PERCENT[stage+1]/100.0),MINUTES[stage+1]]
 	if site.id=="store":
-		if stage<3: row.preview="직원 최대 %d명 · 판매대 %d칸 · 인건비 별도"%[stage+1,(stage+1)*2]
+		if stage<3: row.preview="직원 최대 %d명 · 판매대 %d칸 · 인건비 별도"%[stage+1,shop.capacity(farm,stage+1)]
 		if stage>0 and not in_use:
 			row.status="직원 %d/%d명"%[shop.staff.size(),stage]
 			row.action="직원 채용" if shop.staff.is_empty() else "직원과 진열 관리"
-			row.stock="진열대 %d칸" % (shop.staff.size()*2)
-			row.recipe="알바생을 채용하고 수확물을 진열하세요." if shop.staff.is_empty() else "작물 · 채집물 · 축산물  /  진열 준비"
+			row.stock="진열대 %d칸" % shop.capacity(farm)
+			row.recipe="알바생을 채용하고 수확물을 진열하세요." if shop.staff.is_empty() else "농축산물 · 임산물 · 수산물 · 광물 진열"
 			row.reason=""
 			row.can_act=true
 			row.payout=0

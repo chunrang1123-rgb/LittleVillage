@@ -320,6 +320,9 @@ var avatar := Vector2(45,180)
 var facing := Vector2.DOWN
 var walking := false
 var pet_position := Vector2.ZERO
+# Travelling family is part of the render queue only. A party member never
+# replaces a resident, a conversation target, or a pet in the mountain scene.
+var hiker:Dictionary={}
 var suspended := false:
 	set(value):
 		suspended = value
@@ -484,6 +487,7 @@ func close_region() -> void:
 	traffic.reset(null)
 	voyage.clear()
 	wild.reset("")
+	hiker.clear()
 	wildlife.reset()
 	riverbed.stop()
 	guide.reset()
@@ -513,6 +517,7 @@ func _change(destination: String, origin: String) -> void:
 	traffic.reset(_farm if id=="village" else null)
 	voyage.clear()
 	wild.reset(id,_farm.day)
+	hiker.clear()
 	wildlife.reset()
 	riverbed.stop()
 	guide.reset()
@@ -542,6 +547,7 @@ func _change(destination: String, origin: String) -> void:
 			if avatar.y < 90.0 and not blocked(Vector2(avatar.x,90.0)):
 				avatar.y = 90.0
 			pet_position = avatar + toward * 16.0
+			_follow_family(0.0,0.0)
 			message = TITLES[id] + "에 도착했습니다."
 			queue_redraw()
 			return
@@ -555,8 +561,42 @@ func _change(destination: String, origin: String) -> void:
 		avatar.y = 90.0
 	if blocked(avatar): avatar = gate
 	pet_position = avatar+inward*16.0
+	_follow_family(0.0,0.0)
 	message = TITLES[id] + "에 도착했습니다."
 	queue_redraw()
+
+func _follow_family(speed:float,dt:float)->void:
+	if not _upland: return
+	var kid:int=_farm.party.member
+	if not _farm.party.adult(_farm,kid):
+		hiker.clear()
+		return
+	var side:float=1.0 if facing.x<0 else -1.0
+	var offsets:=[Vector2(34*side,17),Vector2(34*side,-17),Vector2(-34*side,17),Vector2(-34*side,-17),Vector2(0,34),Vector2(0,-34)]
+	var goal:Vector2=avatar
+	# Pick a reachable shoulder of the trail, never through a rock or pond.
+	for offset in offsets:
+		var dest:Vector2=avatar+offset
+		if pet_position.distance_to(dest)<20: continue
+		if wild._ray(self,avatar,dest).is_equal_approx(dest):
+			goal=dest
+			break
+	if hiker.is_empty() or hiker.kid!=kid:
+		hiker={"kid":kid,"id":"party","pos":goal,"frame":_farm.party.HIKERS[kid],"sheet":"neighbors",
+			"activity":"scout","covered":true,"walking":false,"phase":0.0,"opacity":1.0,"facing":Vector2.RIGHT}
+	var start:Vector2=hiker.pos
+	var next:=start
+	if start.distance_to(avatar)>110 or blocked(start):
+		next=goal
+	elif start.distance_to(goal)>3:
+		next=wild._ray(self,start,start.move_toward(goal,maxf(92,speed*1.25)*dt))
+		if dt>0 and next.is_equal_approx(start):
+			next=wild._ray(self,start,start.move_toward(avatar,maxf(92,speed*1.25)*dt))
+	hiker.walking=next.distance_to(start)>0.01
+	hiker.phase+=next.distance_to(start)*TAU/21
+	hiker.pos=next
+	hiker.facing=next.direction_to(wild.pos) if wild.active else start.direction_to(next) if hiker.walking else next.direction_to(avatar)
+	hiker.opacity=0.48 if next.distance_to(avatar)<18 else 1.0
 
 func blocked(p: Vector2) -> bool:
 	if not District.limits(id).grow(-6.0).has_point(p) or District.blocked(id,p):
@@ -653,6 +693,7 @@ func _process(delta: float) -> void:
 		walking = false
 		step_phase = 0.0
 	if _upland:
+		_follow_family(speed,delta)
 		wildlife.advance(self,delta)
 	if _upland or id=="village":
 		riverbed.follow(self,delta)
@@ -2155,6 +2196,9 @@ func _draw() -> void:
 	var rendered:=false
 	var pet_drawn:=false
 	var crowd:=residents().duplicate()
+	if _upland and not hiker.is_empty():
+		crowd.append(hiker)
+		crowd.sort_custom(func(a,b):return a.pos.y<b.pos.y)
 	if id=="village":
 		for v in traffic.vehicles:
 			if canvas.grow(60).has_point(v.pos):crowd.append(v)
@@ -2181,6 +2225,9 @@ func _draw() -> void:
 	scene_transform(-origin)
 	wild.fx.position=PLAY.position-view.position*_zoom
 	wild.fx.scale=Vector2.ONE*_zoom
+	if _upland and not hiker.is_empty() and hiker.opacity>0.5:
+		var label:String="%s  Lv.%d"%[_farm.family.children[hiker.kid].name,_farm.party.level(hiker.kid)]
+		_tag(hiker.pos-Vector2(0,43),label,56,true)
 	wild.draw_feedback(self)
 	draw_set_transform(Vector2.ZERO)
 	if darkness>0.0: draw_rect(Rect2(0,0,640,360) if id=="village" else PLAY,Color(0.10,0.15,0.32,darkness*0.43))

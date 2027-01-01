@@ -44,6 +44,7 @@ static func _activity(lane: int, stop: Dictionary, period: String, minute: int, 
 	if lane==3: return "pinwheel"
 	if help=="rest": return "warm"
 	if help=="forage": return "gather"
+	if help=="chores": return "gather" if stop.garden else "sweep"
 	if help=="water" and (stop.garden or lane==1): return "water"
 	if lane!=0:
 		if period=="Winter" and minute>990: return "warm"
@@ -89,8 +90,16 @@ static func queue(world, entities: Array) -> void:
 			var stage: String=family.child_stage(farm,j)
 			if stage=="아기": continue
 			if stage=="유아" and not at_home: continue
-			if stage=="어린이" and farm.day%7 not in [6,0] and minute>=480 and minute<960: continue
-			household.append(_person(3 if stage=="유아" else j+1,6+j,family.children[j].name,time,season,help))
+			if stage in ["어린이","청소년"] and farm.day%7 not in [6,0] and minute>=480 and minute<960: continue
+			var task:=help
+			if farm.party.busy(farm,j) or (help=="chores" and not farm.household.busy(farm,j)): task=""
+			var child:=_person(3 if stage=="유아" else j+1,6+j,family.children[j].name,time,season,task)
+			child.stage=stage
+			if stage in ["견습생","성인"]:
+				child.sheet="neighbors"
+				child.frame=Family.Party.HIKERS[j]
+				if not child.walking and task=="": child.activity="inspect" if child.garden else "watch"
+			household.append(child)
 	var closest: Dictionary={}
 	var best:=64.0
 	for kin in household:
@@ -109,14 +118,14 @@ static func queue(world, entities: Array) -> void:
 	# Move a child's name sideways when it would cover a face. Below the
 	# feet it would be hidden behind the foreground gate at the south end.
 	var tag: Vector2=closest.pos-Vector2(0,40 if closest.small else 54)
-	var half_width:=20.0 if closest.frame>=6 else 58.0
+	var half_width:=20.0 if closest.has("stage") else 58.0
 	var bounds:=Rect2(tag-Vector2(half_width,0),Vector2(half_width*2,13))
 	var covered:=bounds.intersects(Rect2(world.player-Vector2(14,46),Vector2(28,46)))
 	for other in household:
-		if other.frame!=closest.frame and bounds.intersects(Rect2(other.pos-Vector2(12,39),Vector2(24,39))):
+		if other.id!=closest.id and bounds.intersects(Rect2(other.pos-Vector2(12,39),Vector2(24,39))):
 			covered=true
 	if covered:
-		if closest.frame>=6:
+		if closest.has("stage"):
 			tag=closest.pos+Vector2(34 if world.player.x<closest.pos.x else -34,-15)
 		else:
 			tag.y=minf(tag.y,world.player.y-54)
@@ -146,5 +155,5 @@ static func draw(world,entity: Dictionary) -> void:
 	else: Resident.draw(world,kin,t,world.state.weather_name(),kin.season)
 	if kin.show_name:
 		var activity: String=MOODS.get(kin.activity,"산책")
-		var label: String=kin.name if kin.frame>=6 else "%s · %s  F2"%[kin.name,activity]
-		world._station_label(kin.tag,label,"#ffdbba" if kin.frame<6 else "#ffefb2",0.0)
+		var label: String=kin.name if kin.has("stage") else "%s · %s  F2"%[kin.name,activity]
+		world._station_label(kin.tag,label,"#ffefb2" if kin.has("stage") else "#ffdbba",0.0)

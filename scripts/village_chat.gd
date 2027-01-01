@@ -54,6 +54,26 @@ func visit(c)->bool:
 	c.guide.walk_to(c,title,p)
 	return true
 
+# The personal follow-up keeps market forecasts and treasure clues available.
+# Only the first conversation topic changes during an elected mandate.
+const VILLAGE_TRADE:={
+	"mountain":["산에서 온 것들","산길에 새 표지가 생겼네요.",
+		"나무하러 가는 길과 산짐승이 다니는 길을 갈라 놨어요. 이제 나무꾼과 사냥꾼이 아침마다 발자국을 같이 살펴요.",
+		"표고를 푸는 날이면 새벽부터 참나무 냄새가 나요. 산에서 가져온 물건을 따로 모아 놨어요.",
+		"숲길 정비에 쓸 돈을 아껴서 잣나무 아래 무너진 계단도 손볼 수 있겠어요."],
+	"land":["들녘 소식","올해는 밭하고 목장이 함께 일한다면서요?",
+		"아침마다 목장에서 퇴비를 받아 와요. 옥수수를 다 거두면 잘 말린 줄기를 목장으로 돌려보내려고요.",
+		"햇감자와 달걀을 한 바구니에 담아 뒀더니 장 보러 온 분들이 감자 샐러드 얘기를 하시더라고요.",
+		"올해는 물길부터 손보기로 했어요. 큰밭에서 빌리는 농기계 값도 한결 가벼워졌지요."],
+	"water":["물가 소식","물고기 상자가 부쩍 늘었네요.",
+		"장터에 얼음을 실어다 주고 왔어요. 강에서 올린 물고기랑 포구에서 온 생선을 따로 담아요.",
+		"아침엔 계곡에서 온 물고기, 낮에는 포구에서 온 생선을 내놔요. 잠수하고 온 분들 얘기도 재미있어요.",
+		"물가에서 바로 장터까지 이어지도록 오일장을 손보고 있어요. 다음 장날에 꼭 들러 봐요."],
+	"cave":["갱도 소식","광산에 다녀온 분들이 여기 모이네요.",
+		"갱도에서 길을 잃지 않도록 동료끼리 등불을 나눠 들어요. 싸움이 끝나면 돌가루부터 털어 줘요.",
+		"광석을 젖은 수건으로 닦아 봤어요. 그냥 돌인 줄 알았는데 볕에 비추니까 별처럼 빛나더라고요.",
+		"깊은 동굴을 다녀온 사람들이 쉴 자리가 필요해요. 마을 쉼터에서 서로 지도를 맞춰 볼 수도 있고요."]
+}
 const FIRST:=Rect2(121,321,191,28)
 const SECOND:=Rect2(320,321,196,28)
 var name_tag:=""
@@ -80,6 +100,11 @@ func open(c,who:Dictionary,text:String)->void:
 		var annual:bool=who.id in ["seeds","farmer"]
 		var report:Dictionary=c._farm.Rates.news(c._farm,c._farm.day,annual)
 		replies[1]=["올해 급식" if annual else "장터 소문","올해는 급식에 뭘 많이 쓴대요?" if annual else "요즘 장터에 무슨 소식 있어요?",report.text]
+	var industry:String=c._farm.council.direction(c._farm.day)
+	if industry in VILLAGE_TRADE and who.id in ["village","farmer","smith","grandma","market","cook","seeds"]:
+		var scene:Array=VILLAGE_TRADE[industry]
+		var part:=4 if who.id=="village" else (3 if who.id in ["market","cook","seeds"] else 2)
+		replies[0]=[scene[0],scene[1],scene[part]]
 	if lead>=0:replies[1]=["이웃 소식",NEWS[lead][1],NEWS[lead][2]]
 	if who.id=="village" and c.avatar.distance_to(c.Square.CENTER)<135:replies[1]=daily
 	if who.pos!=c.avatar:c.facing=c.avatar.direction_to(who.pos)

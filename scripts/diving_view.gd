@@ -107,7 +107,8 @@ func open_view(farm,region:String,listen:=true)->bool:
 	_streak.clear()
 	_level=farm.dives.rank()
 	_day=farm.day
-	capacity=AIR+2.0*float(farm.career.bonus("water"))
+	capacity=AIR+2.0*float(farm.career.bonus("water"))+2.0*float(farm.pathways.rank_for("dive"))
+	if farm.frontier and farm.council.direction(farm.day)=="water":capacity+=3.0
 	oxygen=capacity
 	_held.clear()
 	_found.fill(false)
@@ -255,12 +256,16 @@ func _finish()->void:
 	elif carried>0 and not _farm.add_item("quartz",carried): _status="가방을 비우고 다시 잠수하세요."
 	else:
 		_farm.dive_day=_day
-		_farm.train_class("water",2)
+		_farm.train_class("dive",2)
 		paid=true
 		var before:int=_farm.dives.total()
 		_farm.dives.commit(_day,_index,photos,carried)
 		_new_photos=_farm.dives.total()-before
 		_status="석영 %d개    ·    새 사진 %d장    ·    도감 %d / 15"%[carried,_new_photos,_farm.dives.total()]
+		if _farm.frontier and carried>0:
+			# Keep the original haul if only one inventory slot was free.
+			var shell:bool=_farm.add_item("river_shell",1)
+			_status="석영 %d개  ·  %s  ·  새 사진 %d장"%[carried,"물빛 조가비 1개" if shell else "가방이 차서 조가비는 두고 왔어요",_new_photos]
 	sound.play("splash")
 
 func hazard(i:int)->Vector2:

@@ -67,9 +67,10 @@ func _land(r,tier:int)->void:
 	r.verify(a.estate.visible and a.estate.index==5,"서쪽 농지 방문")
 	if f.coop.stage(5)==0 and f.coop.rows(f)[5].can_upgrade:
 		var cash:int=f.coins
+		var quoted:int=f.coop.rows(f)[5].price
 		await r.press(KEY_U,20)
 		await r.press(KEY_ENTER,21)
-		r.verify(f.coop.stage(5)==1 and cash-f.coins==21000,"이장님의 땅 인수")
+		r.verify(f.coop.stage(5)==1 and cash-f.coins==quoted,"이장님의 땅 인수")
 	if f.coop.stage(5)>0:
 		if f.coop.rows(f)[5].can_act:
 			await r.press(KEY_SPACE,11)

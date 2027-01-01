@@ -36,6 +36,8 @@ var _target:=HOME
 var _damaged:=false
 var _flash:=0.0
 var _hurt:=0.0
+var _joint:=false
+var _covered:=false
 var _spell:=false
 var _origin:=Vector2.ZERO
 var _impact:=HOME
@@ -132,11 +134,21 @@ func strike(area,spell:bool)->void:
 	_weapon=farm.weapon
 	_spell=spell
 	cooldown=maxf(0.58,Arms.DELAY[_weapon]) if spell else Arms.DELAY[_weapon]
-	var damage:int=(10 if spell else 5)+Arms.BONUS[_weapon]+farm.guardians.attack_bonus()+farm.career.bonus("hunt")
+	var damage:int=(10 if spell else 5)+Arms.BONUS[_weapon]+farm.guardians.attack_bonus()+farm.career.bonus("hunt")+farm.pathways.rank_for("hunt")
 	if phase=="rest": damage+=2
+	var support:int=farm.party.assist(farm)
+	_joint=support>0
+	if _joint:
+		# A well-timed attack after a rush creates a stronger opening for both.
+		if phase=="rest": support+=2
+		damage+=support
 	hp=maxi(0,hp-damage)
 	_hit_effect(area,pos,"water" if spell else "pickaxe",damage)
-	_notice((Arms.SKILLS[_weapon] if spell else Arms.STRIKES[_weapon])+(" · 빈틈 공격 +2" if phase=="rest" else "")+"   −%d"%damage)
+	if _joint:
+		var ally:String=farm.family.children[farm.party.member].name
+		_notice("%s %s +%d   ·   합계 −%d"%[ally,"협공" if phase=="rest" else "지원",support,damage])
+	else:
+		_notice((Arms.SKILLS[_weapon] if spell else Arms.STRIKES[_weapon])+(" · 빈틈 공격 +2" if phase=="rest" else "")+"   −%d"%damage)
 	if hp>0: return
 	active=false
 	phase="won"
@@ -148,6 +160,7 @@ func strike(area,spell:bool)->void:
 	farm.progress.record("explore")
 	farm.train_class("hunt",2)
 	area.message="%s가 숲으로 돌아갔어요.  %s 획득  ·  탐험 경험 +1"%[TITLE[index],REWARDS[index]]
+	area.message+=farm.party.victory(farm)
 	fx.pickup(pos,REWARDS[index])
 
 func retreat(area)->void:
@@ -164,9 +177,11 @@ func _rush(area)->bool:
 	_damaged=true
 	_hurt=0.25
 	var vitals=area._farm.vitals
-	var lost:int=vitals.damage(POWER[index])
+	var block:int=area._farm.party.guard(area._farm)
+	_covered=block>0
+	var lost:int=vitals.damage(POWER[index]-block)
 	_hit_effect(area,area.avatar,"axe",lost)
-	_notice("%s 피해 · 체력 −%d"%[MOVE[index],lost])
+	_notice("%s 피해 · 체력 −%d"%[MOVE[index],lost]+(" · 엄호 %d"%block if _covered else ""))
 	if vitals.health>0: return false
 	vitals.recover(0,1,0)
 	area._farm.rider.dismount()
@@ -265,7 +280,17 @@ func draw_feedback(area)->void:
 		Arms.draw_attack(area,_weapon,(hand if _weapon!=2 else _origin),_impact,1.0-_flash/SWING_TIME,_spell)
 	elif active or (available(area) and area.avatar.distance_to(pos)<=86.0 and not area._farm.rider.mounted):
 		Arms.draw_idle(area,area._farm.weapon,area.avatar-Vector2(0,16),area.facing)
+	if _flash>0 and _joint and not area.hiker.is_empty():
+		var aim:Vector2=area.hiker.pos-Vector2(0,20)
+		var t:=1.0-_flash/SWING_TIME
+		var dart:=aim.lerp(_impact,t)-Vector2(0,18*sin(t*PI))
+		area.draw_line(dart,dart+dart.direction_to(aim)*9,TEAL,2.5)
+		area.draw_circle(dart,2.2,GOLD)
 	if _hurt>0:
+		if _covered:
+			var point:Vector2=area.avatar-Vector2(0,18)
+			area.draw_circle(point,23,Color(0.30,0.87,0.88,_hurt))
+			area.draw_arc(point,25-_hurt*13,0,TAU,24,TEAL,2)
 		area.draw_rect(area.PLAY,Color(1,0.4,0.3,_hurt*0.8),false,4.0)
 
 func draw_hud(area)->void:

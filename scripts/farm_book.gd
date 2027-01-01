@@ -33,7 +33,9 @@ const WATER_BLUE := Color("#356d88")
 const Vitals = preload("res://scripts/player_vitals.gd")
 const UNDER_ORES := ["fire_agate","lava_opal","ember_ruby","inferno_gem","sun_core"]
 const SKY_ORES := ["snow_agate","ice_opal","frost_sapphire","glacier_gem","moon_core"]
+const Shell=preload("res://scripts/shell_art.gd")
 const ITEMS := {
+	"river_shell":"물빛 조가비",
 	"silver":"은광석","gold_ore":"금광석","jade":"비취","obsidian":"흑요석",
 	"fire_agate":"불마노","lava_opal":"용암오팔","ember_ruby":"홍련석","inferno_gem":"연옥정","sun_core":"태양핵",
 	"snow_agate":"눈마노","ice_opal":"서리오팔","frost_sapphire":"빙청석","glacier_gem":"빙하정","moon_core":"달의핵",
@@ -398,13 +400,14 @@ static func ore_icon(canvas: CanvasItem, id: String, box: Rect2) -> void:
 		preload("res://scripts/depth_art.gd").vein(canvas, symbol, box, 0.0)
 
 func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
-	if id in GameState.Expedition.DEEP_ITEMS or id in ["onion","onion_seed"]:
+	if id in GameState.Expedition.DEEP_ITEMS or id in ["onion","onion_seed","river_shell"]:
 		var picture := TextureRect.new()
 		picture.custom_minimum_size = Vector2(side, side)
 		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var paint:=Onion.icon if id in ["onion","onion_seed"] else ore_icon
-		picture.draw.connect(paint.bind(picture, id, Rect2(0, 0, side, side)))
+		if id=="river_shell":picture.draw.connect(Shell.icon.bind(picture,Rect2(0,0,side,side)))
+		else:picture.draw.connect(paint.bind(picture, id, Rect2(0, 0, side, side)))
 		if faded: picture.modulate = Color(0.86,0.84,0.76,0.44)
 		return picture
 	if id in GameState.Kitchen.MARKET_ART: return _thumbnail("jangteo",GameState.Kitchen.MARKET_ART[id],side,faded)
@@ -796,7 +799,7 @@ func _inventory() -> void:
 	_inventory_group("지하 특별층 광물    ·    19 / 39 / 59 / 79 / 99층", UNDER_ORES)
 	_inventory_group("지상 특별층 광물    ·    19 / 39 / 59 / 79 / 99층", SKY_ORES)
 	_inventory_group("산나물과 산의 보물",GameState.TrailFood.ITEMS.keys())
-	_inventory_group("물고기", GameState.StreamFishing.FISH.keys())
+	_inventory_group("물고기와 잠수 채집물", GameState.StreamFishing.FISH.keys()+["river_shell"])
 
 func _food_helpful(food: Dictionary) -> bool:
 	return (int(food.stamina) > 0 and _state.vitals.stamina < _state.vitals.max_stamina) or (int(food.health) > 0 and _state.vitals.health < _state.vitals.max_health) or (int(food.mana) > 0 and _state.vitals.mana < _state.vitals.max_mana)
@@ -964,7 +967,7 @@ func _help() -> void:
 	_row("I 가방  ·  Tab 분류 전환", "가방에서 씨앗과 먹거리를 고르고 수확 바구니에서 생산물을 살펴보세요. 도구함에서는 1~0으로 칸을 고른 뒤 Enter로 도구를 넣어요.")
 	_row("X 같은 밭일 한 번에 하기", "농기구 3단계부터 쓸 수 있어요. 밭 앞에서 누르면 같은 구역에서 갈 수 있는 땅을 갈거나 물이 필요한 곳에 물을 줘요. 다 익은 작물 앞에선 한꺼번에 수확해요.")
 	_section("솔내마을에서 보내는 열 해")
-	_row("일터와 숙련  ·  O → Tab","하루에 한 분야는 2점, 전체는 3점까지 올라요. 일터마다 8일씩 배우고 2년 차 봄과 가을에 한 곳씩, 3~6년 차에는 매년 봄에 한 곳씩 더 인수할 수 있어요.")
+	_row("일터와 숙련  ·  O → Tab","하루에 한 분야는 2점, 전체는 3점까지 올라요. 2년 차에는 마당에서 F1로 주특기를 골라요. 일터별로 8일씩 도우면 3년 차에 큰밭과 가게, 4년 차부터는 가공 일터를 인수할 수 있어요.")
 	_row("마을에서 F4  ·  오전 9시~오후 6시","2년 차 봄부터 가입하고 주 1회 봉사해요. 사흘에 걸쳐 같은 이웃에게 인사하거나 한 일터에서 세 번 일하면 인맥이 늘어요. 봉사와 대화, 일손 돕기로 호감도를 쌓아 보세요.")
 	_row("겨울 15~28일  ·  선거","3년 차부터 가입 84일, 재산 3만 원, 인맥 6, 호감도 38, 봉사 10회를 채워 출마해요. 현금과 집, 축사, 인수한 일터의 기본 가치를 합쳐 재산을 매겨요.")
 	_row("31표 중 16표로 당선  ·  임기 2년","한 계절 동안 봉사를 쉬면 지지가 3표 줄어요. 낙선하면 이듬해 다시 도전해요. 이장은 마을 기금으로 계절마다 한 사업을 고를 수 있어요.")
@@ -989,6 +992,7 @@ func _help() -> void:
 	_row("건물 안에서 일하기  ·  F", "공공기관과 식당, 가게, 학교 문 앞에서 F로 들어가세요. 창구에서 E를 누르고 세 가지 부탁을 도우면 품삯을 받아요. 하루 서로 다른 두 곳까지 일할 수 있어요.")
 	_row("내 인연 찾기  ·  F2", "솔내마을에서 F2로 인연 수첩을 펴고, 초상화를 고른 뒤 6으로 길을 찾으세요. 가까이에서 T로 이야기합니다. 안부와 선물은 각각 하루 한 번이에요.")
 	_row("마음에서 가족으로", "호감도 20과 60에 추억이 열려요. 40에 고백하고, 추억 두 편과 호감도 80, 나들이 세 번, 교제 56일을 채우면 청혼할 수 있어요. 혼례는 약혼 다음 날부터 선택합니다.")
+	_row("마당 F4  ·  아침 일손", "첫 닭과 텃밭 네 칸을 돌봐요. 0으로 들고 있는 씨앗의 파종을 맡겨요. 가족이 먼저 돕고, 고용한 일손은 남은 일 한 건에 65원씩 받아요. 성인 자녀는 8이나 9로 사냥에 동행하거나 내일을 예약할 수 있어요.")
 	_row("함께 사는 농장", "결혼 후 집에서 F2를 누르세요. 배우자와 하루 한 번 밭을 돌보거나 들나물을 찾고 쉴 수 있어요. 혼례 28일 뒤부터 첫째를, 첫째를 맞고 84일 뒤부터 둘째를 맞을 수 있어요.")
 	_row("할머니 전화", "춘분·하지·추분·동지에 할머니가 제철 음식을 보내세요. Esc로 미루고 그날 안에 T로 다시 받아도 돼요.")
 	_section("하루의 리듬")

@@ -144,9 +144,9 @@ func harvest(farm,i:int)->String:
 
 func chop(farm,p:Vector2)->String:
 	if not wild.has(p):return "베어 낼 나무가 없어요."
-	var cost:=maxi(2,7-int(farm.tool_grade))
+	var cost:int=farm.pathways.effort("forest",maxi(2,7-int(farm.tool_grade)))
 	if not farm.vitals.can_spend(cost):return "기력을 채우고 다시 와요."
-	var qty:int=2+int(farm.item_count("saw")>0)+farm.progress.yield_bonus("forest")
+	var qty:int=2+int(farm.item_count("saw")>0)+farm.progress.yield_bonus("forest")+farm.pathways.produce("forest")
 	if not farm.add_item("wood",qty):return "가방에 자리가 부족해요."
 	wild.erase(p)
 	farm.vitals.spend(cost)

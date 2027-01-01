@@ -75,7 +75,7 @@ func run()->void:
 	await farming_lesson()
 	spring_mark("어떤 일을 더 배워 볼까?")
 	await press(KEY_F1,28)
-	await press(KEY_3,45)
+	await press(KEY_1,45)
 	await press(KEY_ESCAPE,9)
 	date(46,524)
 	spring_mark("여름  ·  복숭아와 닭장 돌보기")

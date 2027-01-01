@@ -243,7 +243,7 @@ func transfer(destination:int,up:bool)->bool:
 func mining_cost(farm)->int:
 	var base:=MINING_STAMINA+mini(3,floori(float(floor_index)/3.0))+band()+int(special())
 	if survey==511 and floor_index>=3:base-=1
-	return maxi(1,farm.life.cost("explore",base,farm.progress))
+	return farm.pathways.effort("mine",maxi(1,farm.life.cost("explore",base,farm.progress)))
 
 func homes()->Array:
 	if generated():return layout.homes
@@ -399,7 +399,9 @@ func advance_field(delta:float)->void:
 			m.recover=2.4 if m.volley else 1.05
 			if field_zone(pos) and pos in danger_cells(m):
 				if invulnerable>0: continue
-				var lost:=_hurt(2+band() if m.volley else field_damage())
+				var companion=_farm_ref.get_ref() if _farm_ref else null
+				var block:int=companion.party.guard(companion) if companion else 0
+				var lost:=_hurt((2+band() if m.volley else field_damage())-block)
 				if exited: return
 				message="%s의 %s · 체력 −%d" % [beast_name(),"원거리 공격" if m.volley else "강타",lost]
 				invulnerable=0.7
@@ -437,7 +439,7 @@ func strike(farm,skill:bool)->Dictionary:
 	if skill and not farm.vitals.can_spend(0,SKILL_MANA):
 		message="마나가 부족합니다."
 		return {}
-	var damage:=mini(target.hp,attack_power(farm)+(SKILL_BONUS if skill else 0))
+	var damage:=mini(target.hp,attack_power(farm)+farm.party.preview_hit(farm)+(SKILL_BONUS if skill else 0))
 	var drop:=drop_code()
 	if damage==target.hp:
 		if not farm.add_item(ORE[drop],1):
@@ -445,11 +447,14 @@ func strike(farm,skill:bool)->Dictionary:
 			return {}
 		_mark(_mob_id(target.index))
 		farm.progress.record("explore")
-		farm.train_class("hunt",2)
+		farm.train_class("dungeon",2)
 		farm.guardians.record("baekho",farm.day)
 		message="%s 퇴치 · %s +1 · 탐험 숙련도 +1" % [beast_name(),LABEL[drop]]
+		message+=farm.party.victory(farm)
 	else:
 		message="%s · 피해 %d" % [Arms.SKILLS[farm.weapon] if skill else Arms.STRIKES[farm.weapon],damage]
+	var assist:int=farm.party.assist(farm)
+	if assist>0 and damage<target.hp:message+=" · 협공 +%d"%assist
 	if skill: farm.vitals.spend(0,SKILL_MANA)
 	target.hp-=damage
 	target.flash=0.16
@@ -520,11 +525,11 @@ func begin(farm) -> void:
 func ore_yield(farm) -> int:
 	var base:=mini(9,maxi(2,floor_index))+band()+int(special())
 	if special() and tile(pos)==rare_symbol():base=3+band()
-	return base+int(farm.item_count("prism_pick")>0)+farm.progress.yield_bonus("explore")+farm.career.bonus("mine")
+	return base+int(farm.item_count("prism_pick")>0)+farm.progress.yield_bonus("explore")+farm.career.bonus("mine")+farm.pathways.produce("mine")
 
 func attack_power(farm) -> int:
 	var level: int = farm.progress.level("explore")
-	return BASE_DAMAGE + power_bonus() + Arms.BONUS[farm.weapon] + farm.career.bonus("hunt") + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
+	return BASE_DAMAGE + power_bonus() + Arms.BONUS[farm.weapon] + farm.career.bonus("hunt") + farm.pathways.rank_for("dungeon") + int(level >= 2) + int(level >= 4) + (COUNTER_BONUS if empowered else 0) + (farm.guardians.attack_bonus() if farm.get("guardians") != null else 0)
 
 func end() -> void:
 	_reset_battle()
@@ -712,7 +717,7 @@ func battle(farm, action: String) -> void:
 			if skill and not farm.vitals.can_spend(0, SKILL_MANA):
 				message = "마나가 부족합니다."
 				return
-			var dealt := attack_power(farm) + (SKILL_BONUS if skill else 0)
+			var dealt:int = attack_power(farm) + farm.party.preview_hit(farm) + (SKILL_BONUS if skill else 0)
 			if dealt >= enemy_hp:
 				# No claim is spent if the reward cannot fit. Retreat remains safe.
 				var prize := {"prism":1}
@@ -727,10 +732,11 @@ func battle(farm, action: String) -> void:
 				_mark(_id(pos))
 				_reset_battle()
 				farm.progress.record("explore", 2)
-				farm.train_class("hunt",2)
+				farm.train_class("dungeon",2)
 				message = "%s 격파! 무지개 결정 1개" % enemy_name()
 				if first: message+=" · %s 1개"%CORE_NAMES[floor_index]
 				message+=" · 탐험 숙련도 +2"
+				message+=farm.party.victory(farm)
 				var pet = farm.get("guardians")
 				if pet != null:
 					var note: String = pet.record("baekho",farm.day)
@@ -739,9 +745,11 @@ func battle(farm, action: String) -> void:
 				return
 			if skill:
 				farm.vitals.spend(0, SKILL_MANA)
+			var assist:int=farm.party.assist(farm)
 			enemy_hp -= dealt
 			empowered = false
 			report = "%s %d · 마나 -%d" % [Arms.SKILLS[farm.weapon],dealt,SKILL_MANA] if skill else "%s %d" % [Arms.STRIKES[farm.weapon],dealt]
+			if assist>0:report+=" · 협공 +%d"%assist
 			if skill and floor_index == 1 and heavy_attack():
 				damage = 0
 				report = "물살 끊기 %d · 마나 -%d" % [dealt, SKILL_MANA]
@@ -765,6 +773,7 @@ func battle(farm, action: String) -> void:
 				return
 			report = "%s 회복 +%d" % [str(farm.FOODS[food].label), hp - previous_health]
 		_: return
+	if damage>0:damage=maxi(0,damage-int(farm.party.guard(farm)))
 	var actual := _hurt(damage)
 	if not exited:
 		stumbled = block_pounce

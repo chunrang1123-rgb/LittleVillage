@@ -241,6 +241,9 @@ func _button(rect: Rect2, label: String, active:=false, disabled:=false) -> void
 	_text(label,rect.position.x,rect.get_center().y+4,rect.size.x,12,IVORY if active else (MUTED if disabled else INK),HORIZONTAL_ALIGNMENT_CENTER)
 
 func _goods_icon(id: String, rect: Rect2) -> void:
+	if id=="river_shell":
+		Book.Shell.icon(self,rect)
+		return
 	if id in Trade.State.TrailFood.ITEMS and Art.sprite(self,"wildfoods",Trade.State.TrailFood.frame(id),rect):return
 	if id in Trade.State.FRUIT_PRICES:
 		Trade.fruit(self,id,rect)

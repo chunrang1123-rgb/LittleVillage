@@ -500,6 +500,11 @@ func _draw()->void:
 		_service_note()
 	if not town:
 		var c=_area._farm.coop
-		var next:String=("%s부터 · 견습 8일" % c.milestone()) if c.owned()<6 else "일터 여섯 곳 모두 운영 중"
+		var next:="일터를 골라 길을 찾아보세요."
+		if selected<c.SITES.size():
+			var stage:int=c.stage(selected)
+			if stage==0:next="%s부터 · 견습 8일" % c.opening_label(_area._farm,selected)
+			elif selected>=4 and stage<3:next=c.opening_label(_area._farm,selected)+"부터 확장"
+			else:next="운영 %d단계"%stage
 		_label(next,Vector2(406,268),202,11,TEAL)
 		_label("한 곳에 하루 한 번 · 인수는 선택",Vector2(406,288),202,11,INK)

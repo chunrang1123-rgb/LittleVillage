@@ -266,6 +266,9 @@ static func fruit(c,id:String,b:Rect2)->void:
 	c.draw_line(p+size*Vector2(-0.04,-0.34),p+size*Vector2(0.18,-0.45),Color("5d9236"),maxf(2,size*0.10))
 
 func _art(c,id:String,b:Rect2)->void:
+	if id=="river_shell":
+		Book.Shell.icon(c,b)
+		return
 	var key:=id.trim_suffix("_seed")
 	if key in State.Expedition.DEEP_ITEMS:Book.ore_icon(c,key,b)
 	elif key in State.FRUIT_PRICES:fruit(c,key,b)

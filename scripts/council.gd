@@ -20,6 +20,17 @@ const REQUEST_RATE:=80
 const SPONSOR:=120
 const EVENT_NAMES:=["모내기 잔치","야시장","마을 잔치","숲 해설회"]
 const MAX_DAY:=4000000
+const TRACKS:=["mountain","land","water","cave"]
+const TRACK_NAMES:=["산 · 임업과 사냥","땅 · 농업과 축산","물 · 낚시와 잠수","동굴 · 채광과 전투"]
+const TRACK_INFO:=[
+	"숲 일손 품삯 +20% · 내 가게의 목재, 버섯 등 임산물 판매 +10%",
+	"밭과 목장 품삯 +20% · 내 가게 농축산물 판매 +10% · 농기계 임대 10% 추가 할인",
+	"가게 품삯 +20% · 내 가게 수산물 판매 +10% · 챔질 여유 0.2초, 잠수 공기 3초 추가",
+	"광산 품삯 +20% · 내 가게의 광석과 던전 전리품 판매 +10%"
+]
+const PRIORITIES:=[3,0,1,2]
+var industry:=""
+var chosen_on:=0
 var joined:=0
 var last_service:=0
 var counts:Array[int]=[0,0,0,0]
@@ -49,6 +60,12 @@ static func stamp(day:int)->String:
 
 func chief(day:int)->bool:
 	return won_year>0 and day>=(won_year-1)*DAYS+99 and day<(won_year+1)*DAYS+99
+
+# The village keeps its permanent works, but the economic mandate ends
+# with the elected term. A new chief gets a fresh decision on election day.
+func direction(day:int)->String:
+	if chosen_on==0 or day<chosen_on or not chief(day):return ""
+	return industry
 
 func rank(day:int)->String:
 	if chief(day):return "명예 이장" if honors>0 else "마을 이장"
@@ -143,7 +160,10 @@ func request(day:int)->int:
 
 func cost(i:int,day:int)->int:
 	var base:int=1600 if levels[i]>=3 else COSTS[levels[i]]
-	return base*REQUEST_RATE/100 if request(day)==i else base
+	var policy:=TRACKS.find(direction(day))
+	# A project qualifying in both ways still receives a single reduction.
+	var preferred:bool=policy>=0 and PRIORITIES[policy]==i
+	return base*REQUEST_RATE/100 if request(day)==i or preferred else base
 
 func _project_desc(i:int)->String:
 	var lv:=mini(3,levels[i]+1)
@@ -159,6 +179,28 @@ func _row(id:String,title:String,desc:String,cost_label:String,reason:String,lev
 
 func _hours(f)->String:
 	return "" if f.minute_of_day>=540 and f.minute_of_day<1080 else OFFICE_HOURS
+
+func _directions(f)->Array:
+	var options:=[]
+	var today:int=f.day
+	var current:=direction(today)
+	var end:=(won_year+1)*DAYS+98
+	for i in TRACKS.size():
+		var selected:bool=current==TRACKS[i]
+		var reason:=""
+		if not chief(today):reason="이장으로 당선되면 결정할 수 있어요."
+		elif selected:reason="현재 마을이 키우는 분야예요."
+		elif chosen_on and chosen_on+DAYS>today:
+			reason=("변경 가능일 · "+stamp(chosen_on+DAYS)) if chosen_on+DAYS<=end else "다음 임기에 다시 결정할 수 있어요."
+		else:reason=_hours(f)
+		var status:="임기 끝까지 적용" if not selected else "현재 추진 중"
+		var item:=_row("focus"+str(i),TRACK_NAMES[i],TRACK_INFO[i],status,reason)
+		item["project"]=NAMES[PRIORITIES[i]]+" 사업비 20% 절약"
+		item["selected"]=selected
+		item["preview"]="결정 후 112일 또는 임기 종료까지 바꿀 수 없어요."
+		item["end"]=stamp(end) if chief(today) else ""
+		options.append(item)
+	return options
 
 func info(f)->Dictionary:
 	var s:=_support(f)
@@ -202,7 +244,7 @@ func info(f)->Dictionary:
 	if joined:
 		goal="일손과 인사로 인맥을 넓혀요. 같은 주민은 사흘 인사해요."
 		if service()<10:goal="주 1회 봉사 · 장날, 골목, 숲길, 반찬 나눔"
-		elif current:goal="주민 제안 사업은 기금 20% 절약 · 계절마다 하나"
+		elif current:goal="6 마을 방향에서 키울 산업을 정해 보세요." if direction(f.day)=="" else "주민 제안과 마을 주력 사업은 기금 20% 절약"
 		elif reason=="":goal="과반 16표로 당선 · 결과는 마을 기록에 남아요."
 		elif s.votes>=16:goal=term
 		if last_service>0 and f.day-last_service>=28:goal="봉사를 한 계절 쉬었어요. 일손을 보태면 3표를 되찾아요."
@@ -211,6 +253,7 @@ func info(f)->Dictionary:
 	s.merge({"year":y,"season":SEASONS[quarter(f.day)%4],"day":posmod(f.day-1,28)+1,
 	"joined":joined>0,"chief":current,"role":rank(f.day),"fond":s.favor,"funds":funds,"money":f.coins,"term":term,"goal":goal,
 	"request":"주민 제안 · "+(EVENT_NAMES[request(f.day)] if levels[request(f.day)]>=3 else NAMES[request(f.day)])+"  20% 절약",
+	"directions":_directions(f),"industry":direction(f.day),
 	"service":service(),"history":history.duplicate(),"stats":stats,"actions":rows,"projects":projects,
 	"join":_row("join","청년회 가입","이웃과 일하며 마을 일을 배워요.","가입비 없음",join_reason),
 	"election":_row("vote","이장 연임 도전" if wins else "이장 출마",ballot,"투표 60분",reason)})
@@ -219,7 +262,7 @@ func info(f)->Dictionary:
 func act(f,id:String)->String:
 	var data:=info(f)
 	var row:Dictionary={}
-	for item in [data.join,data.election]+data.actions+data.projects:
+	for item in [data.join,data.election]+data.actions+data.projects+data.directions:
 		if item.id==id:row=item
 	if row.is_empty():return "진행할 일을 고르세요."
 	if row.reason!="":return row.reason
@@ -232,11 +275,18 @@ func act(f,id:String)->String:
 		f.tick(60.0/f.GAME_MINUTES_PER_SECOND)
 		if result<16:return _note(f.day,"%d표로 낙선. 내년 겨울에 다시 만나요."%result)
 		won_year=year(f.day)
+		industry=""
+		chosen_on=0
 		wins+=1
 		var grant:=mini(BASE_GRANT,MAX_FUND-funds)
 		funds+=grant
-		return _note(f.day,"%d표로 이장 당선! 마을 기금 +%d원"%[result,grant])
+		return _note(f.day,"%d표로 이장 당선! 마을 기금 +%d원 · 6 마을 방향에서 주력 산업을 정해요."%[result,grant])
 	var i:=int(id.right(1))
+	if id.begins_with("focus"):
+		industry=TRACKS[i]
+		chosen_on=f.day
+		f.tick(30.0/f.GAME_MINUTES_PER_SECOND)
+		return _note(f.day,"%s 육성 결정 · %s 사업비 20%% 절약 · 임기 끝까지 적용"%[TRACK_NAMES[i],NAMES[PRIORITIES[i]]])
 	if id.begins_with("work"):
 		if i==1:f.coins-=200
 		if i==3:f.remove_item("wood",2)
@@ -263,9 +313,11 @@ func act(f,id:String)->String:
 	return _note(f.day,note)
 
 func snapshot()->Dictionary:
-	return {"joined":joined,"last_service":last_service,"counts":counts.duplicate(),"talks":talks.duplicate(true),
+	var data:={"joined":joined,"last_service":last_service,"counts":counts.duplicate(),"talks":talks.duplicate(true),
 	"last_vote":last_vote,"result":result,"wins":wins,"won_year":won_year,"funds":funds,"levels":levels.duplicate(),
 	"last_project":last_project,"events":events,"honors":honors,"history":history.duplicate()}
+	if chosen_on:data["industry"]={"id":industry,"day":chosen_on}
+	return data
 
 func empty()->bool:
 	return joined==0 and talks.is_empty()
@@ -275,7 +327,7 @@ static func _num(x:Variant,hi:int)->bool:
 
 func restore(data:Variant,day:int)->bool:
 	# Restore into a fresh ledger. The owning farm commits it only after all checks.
-	if not data is Dictionary or data.size()!=snapshot().size():return false
+	if not data is Dictionary or data.size()!=14+int(data.has("industry")):return false
 	for key in ["joined","last_service","last_vote","last_project","honors","events","wins","won_year"]:
 		if not _num(data.get(key),day):return false
 	if not _num(data.get("funds"),MAX_FUND) or not _num(data.get("result"),31):return false
@@ -305,6 +357,15 @@ func restore(data:Variant,day:int)->bool:
 	events=int(data.events)
 	honors=int(data.honors)
 	last_project=int(data.last_project)
+	industry=""
+	chosen_on=0
+	if data.has("industry"):
+		var decision:Variant=data.industry
+		if not decision is Dictionary or decision.size()!=2 or not decision.get("id") in TRACKS:return false
+		if not _num(decision.get("day"),day) or wins==0:return false
+		chosen_on=int(decision.day)
+		industry=decision.id
+		if not chief(chosen_on) or (result>=16 and chosen_on<last_vote):return false
 	if joined==0:return service()+last_service+last_vote+result+wins+won_year+funds+events+total()+honors+last_project==0 and history.is_empty()
 	if joined<113 or history.is_empty() or (last_service==0)!=(service()==0):return false
 	if service()>0 and (last_service<joined or service()>week(last_service)-week(joined)+1):return false

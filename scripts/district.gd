@@ -342,7 +342,9 @@ func _beds(c)->void:
 	var ripe:bool=planted and field.ready(c._farm)
 	var size:int=field.size_tier if planted else field.level(c._farm)
 	var art:int=ShopView.Book.CROP_ART.find(field.crop) if ripe else (15 if c._farm.day-field.start>=4 else 14)
-	for i in [0,1,2,4][size]:
+	var volume:int=field.area(c._farm)
+	var strips:=mini(4,volume/12)
+	for i in strips:
 		var b:Rect2=BEDS[i]
 		c._box(b.grow(2),"#a37847","#655032")
 		Art.tile(c,2,b,Color("#fff2cc"),90.0)
@@ -351,15 +353,28 @@ func _beds(c)->void:
 			c._r(Rect2(x-5,b.position.y+1,10,b.size.y-2),"#60382088")
 			c._r(Rect2(x-5,b.position.y+1,2,b.size.y-2),"#e8b774")
 			if not planted: continue
-			for n in 6:
-				var y:=b.position.y+12+n*13
-				var span:=17 if ripe else 12
-				Art.sprite(c,"crops",art,Rect2(x-span*0.5,y-span,span,span))
+			var count:=6 if volume<=48 else (8 if volume<=96 else 10)
+			for n in count:
+				var y:=b.position.y+12+n*75.0/count
+				var span:=(17 if ripe else 12) if count==6 else (13 if ripe else 10)
+				var slot:=Rect2(x-span*0.5,y-span,span,span)
+				if ripe and field.crop=="onion":ShopView.Book.Onion.icon(c,"onion",slot)
+				else:Art.sprite(c,"crops",art,slot)
 				if ripe and n==1 and col==0:
 					c.draw_circle(Vector2(x+7,y-15),1.5+sin(c._clock*4+i),Color("#fff6a5"))
 		if size>=2:
 			c._r(Rect2(b.position+Vector2(-2,-2),Vector2(b.size.x+5,3)),"#477375")
 			Art.sprite(c,"market_life",14,Rect2(b.position+Vector2(1,-14),Vector2(22,18)))
+	if volume>=96:
+		# Main water line and paired sprinkler heads across the long rows.
+		c._r(Rect2(-532,384,108,3),"#477375")
+		for j in strips:
+			var nozzle:Vector2=BEDS[j].end-Vector2(12,-3)
+			c.draw_circle(nozzle,3,Color("#244d49"))
+			if planted and not ripe:
+				for k in 5:
+					var t:=fposmod(c._clock*0.85+k*0.33+j*0.13,1.0)
+					c.draw_circle(nozzle+Vector2((k-2)*6*t,-71*t),1.2,Color("#a9e9fa",1.0-t))
 	if size>=2:
 		Art.sprite(c,"market_life",12,Rect2(-474,254,46,32))
 	if size>=3:

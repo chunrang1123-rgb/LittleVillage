@@ -4,7 +4,7 @@ extends RefCounted
 const D=preload("res://scripts/district.gd")
 const TITLES:=[
 	"","","청년회 첫 모임과 골목 청소","미경의 가게를 인수하다","이장과 주민들이 고른 물길",
-	"큰밭의 작물을 한꺼번에 납품하다","직판장에 새 동료가 왔다","마지막 일터, 산지기의 광산",
+	"큰밭의 작물을 한꺼번에 납품하다","동네 마트에 새 동료가 왔다","마지막 일터, 산지기의 광산",
 	"마을 사업의 마지막 한 단계","여름밤의 오일장","열 해를 함께한 솔내마을"
 ]
 const PRODUCTS:=["carrot","potato","corn","buckwheat","frostleaf"]
@@ -15,6 +15,7 @@ func prepare(r)->void:
 	# The first recording ends after the invitation on day 113.
 	var spirit=r.farm.guardians
 	r.verify(spirit.starter=="hyeonmu" and spirit.active==spirit.starter and spirit.stage(spirit.starter)==0 and not spirit.can_care(r.farm.day),"첫 교감을 마친 아기 현무와 이어 하기")
+	r.verify(r.farm.pathways.choose(r.farm,"farm"),"두 번째 봄에 농업을 주특기로 정하기")
 	await r.wait_frames(1)
 
 func _garden(f)->void:
@@ -67,6 +68,8 @@ func _service(f)->void:
 		c.act(f,"work"+str(n))
 	if posmod(f.day-1,112)==98 and c.info(f).election.reason=="":
 		print("ELECTION ",f.day," ",c.act(f,"vote"))
+	if c.chief(f.day) and c.direction(f.day)=="":
+		print("PRIORITY ",f.day," ",c.act(f,"focus1"))
 	if not c.chief(f.day) or c.total()>=12:return
 	# Reserve a summer irrigation vote and the final public work for the camera.
 	if f.day<834 and c.total()>=11:return
@@ -78,7 +81,7 @@ func _service(f)->void:
 func _land(f)->void:
 	var coop=f.coop
 	if coop.stage(5)<1:return
-	if coop.stage(5)<3 and f.coins>5500:coop.upgrade(f,5)
+	if coop.stage(5)<3 and f.day>=coop.opens(f,5) and f.coins>5500:coop.upgrade(f,5)
 	coop.act(f,5)
 	var large=coop.field
 	if large.ready(f):
@@ -91,9 +94,9 @@ func _store(f)->void:
 	if coop.stage(4)<1:return
 	var store=coop.shop
 	if not store.basket.is_empty():coop.act(f,4)
-	if coop.stage(4)<3 and f.coins>5500:coop.upgrade(f,4)
-	if coop.stage(4)>=2 and store.staff.size()==1:store.hire(f,1)
-	if not store.basket.is_empty() or f.day==609:return
+	if coop.stage(4)<3 and f.day>=coop.opens(f,4) and f.coins>5500:coop.upgrade(f,4)
+	# Leave an empty counter before the sixth and tenth year interviews.
+	if not store.basket.is_empty() or f.day in [609,1106]:return
 	for id in PRODUCTS:
 		if f.item_count(id)<3:continue
 		store.list_goods(f,{id:2})
@@ -112,7 +115,7 @@ func _work(f,market)->void:
 		f.coop.act(f,i)
 		f.tick(30.0/f.GAME_MINUTES_PER_SECOND)
 	# The first shop and last title are reserved for the on-screen transaction.
-	for item in [[5,169],[0,340],[1,455],[2,568]]:
+	for item in [[5,225],[0,340],[1,455],[2,568]]:
 		if day>=item[1] and not f.coop.stage(item[0]) and f.coins>8000:
 			f.coop.upgrade(f,item[0])
 	_land(f)
@@ -172,18 +175,18 @@ func _ship(r)->void:
 	await r.press(KEY_TAB,18)
 	await r.press(KEY_F,18)
 	await r.press(KEY_ENTER,30)
-	r.verify(field.cycles>before,"기업농 일괄 납품")
+	r.verify(field.cycles>before,"기계화 농장 일괄 납품")
 	await r.press(KEY_ESCAPE,4)
 	await r.press(KEY_ESCAPE,3)
 
-func _hire(r)->void:
+func _hire(r,candidate:int)->void:
 	await _enter(r,4)
 	await r.press(KEY_SPACE,11)
 	await r.press(KEY_TAB,12)
-	await r.press(KEY_DOWN,6)
-	await r.press(KEY_DOWN,7)
+	for i in candidate:await r.press(KEY_DOWN,7)
 	await r.press(KEY_ENTER,26)
-	r.verify(r.farm.coop.shop.staff.size()==3,"축산 담당 동구 합류")
+	var store=r.farm.coop.shop
+	r.verify(candidate in store.staff and store.staff.size()==candidate+1,store.PEOPLE[candidate].name+" 합류")
 	await r.press(KEY_ESCAPE,4)
 	await r.press(KEY_ESCAPE,3)
 
@@ -227,11 +230,20 @@ func play(r,year:int)->void:
 	match year:
 		3:await _purchase(r,4)
 		5:await _ship(r)
-		6:await _hire(r)
+		6:await _hire(r,1)
 		7:await _purchase(r,3)
+		10:
+			await _hire(r,2)
+			if r.area.visible:await r.press(KEY_ESCAPE,4)
+			await _civic(r,year)
 		_:await _civic(r,year)
 	if r.area.visible:await r.press(KEY_ESCAPE,4)
 	r.place(r.world.START_POSITION)
 	r.verify(not r.world._modal_open(),"농장으로 귀가")
+	var stage:=3 if year>=10 else (2 if year>=5 else (1 if year>=3 else 0))
+	r.verify(f.coop.stage(5)==stage and f.coop.stage(4)==stage,"큰밭과 가게 단계 "+str(stage))
+	r.verify(f.pathways.focus=="farm" and f.pathways.grade()>=2,"농업 전문성 유지")
+	if f.council.chief(f.day):r.verify(f.council.direction(f.day)=="land","농업·축산 육성 유지")
+	if year==10:r.verify(f.coop.owned()==6 and f.coop.shop.capacity(f)==18 and f.coop.field.area(f)==192,"기업농과 산지 직판장 완성")
 	print("STOCK ",f.item_count("wood")," iron=",f.item_count("iron")," honey=",f.item_count("honeybean")," carrot=",f.item_count("carrot"))
 	print("PROGRESS ",year," day=",f.day," coins=",f.coins," lv=",f.career.level()," titles=",f.coop.owned()," store=",f.coop.stage(4)," field=",f.coop.stage(5)," cycles=",f.coop.field.cycles," service=",f.council.service()," wins=",f.council.wins," works=",f.council.levels," funds=",f.council.funds," honors=",f.council.honors)

@@ -72,6 +72,13 @@ var mountain_journal:=MountainJournal.new()
 var boss_seasons:Array[int]=[0,0,0]
 var wild_days:Array[int]=[0,0]
 var dive_day:=0
+const Pathways=preload("res://scripts/pathways.gd")
+var pathways:=Pathways.new()
+const Household=preload("res://scripts/household.gd")
+var household:=Household.new()
+const FamilyParty=preload("res://scripts/family_party.gd")
+var party:=FamilyParty.new()
+var table_day:=0
 const Career=preload("res://scripts/career.gd")
 var career:=Career.new()
 const Civic=preload("res://scripts/civic_service.gd")
@@ -105,7 +112,11 @@ var travel:=Travel.new()
 
 func train_class(id:String,amount:=1)->int:
 	var old:=career.level()
-	var got:=career.train(id,amount,day)
+	# Skills still share the original six career meters. Specialty days track
+	# what was actually done, so diving never becomes a day spent fishing.
+	if frontier and amount>0:pathways.record(id,day)
+	var shared:String={"dive":"water","dungeon":"hunt"}.get(id,id)
+	var got:=career.train(shared,amount,day)
 	if got>0 and old!=career.level(): vitals.apply_level(career.level())
 	return got
 
@@ -518,6 +529,15 @@ func _initial_water(plot: int) -> void:
 	crop_care.water(plot, day)
 	crop_timers[plot] = _cycle_duration(CROPS[crop_ids[plot]], _repeat_rounds[plot]) * progress.speed_multiplier("farm")
 
+# Shared transactional sowing. Helpers never change the equipped seed.
+func _sow_plot(plot:int,id:String)->bool:
+	if plot<0 or plot>=PLOT_COUNT or not tilled[plot] or crop_states[plot]!=CropState.EMPTY:return false
+	if not can_plant(id) or not remove_item(CROPS[id].seed,1):return false
+	crop_ids[plot]=id
+	_repeat_rounds[plot]=1 if CROPS[id].has("harvests") else 0
+	_begin_growth(plot)
+	return true
+
 func _begin_growth(plot: int) -> void:
 	crop_care.begin(plot, day)
 	crop_states[plot] = CropState.PLANTED
@@ -775,7 +795,7 @@ func _housing_member_indexes(target: int, status: int) -> Array[int]:
 	return result
 
 func _housing_stamina(tool: String, count: int) -> int:
-	return life.cost("ranch",int(WORK_COST[tool])-guardians.work_discount(tool,false,true),progress)*count
+	return pathways.effort("ranch",life.cost("ranch",int(WORK_COST[tool])-guardians.work_discount(tool,false,true),progress))*count
 
 ## Indexes follow animal_members(), including the original animal at zero.
 func housing_care(target: int, member_index: int) -> String:
@@ -836,7 +856,7 @@ func _housing_collect_members(target: int, ready: Array[int], individual: bool =
 	if vitals.mana<mana:return "마나가 부족합니다."
 	if not vitals.can_spend(cost):
 		return "기력 %d가 필요합니다." % cost
-	var product_count := int(skilled)+count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch") + career.bonus("ranch")+guardians.ranch_yield())
+	var product_count := int(skilled)+count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch") + career.bonus("ranch") + pathways.produce("ranch")+guardians.ranch_yield())
 	var manure_count := count*int(spec.manure)
 	var product: String = spec.product
 	if not _exchange({},{product:product_count,MANURE_ID:manure_count}):
@@ -886,7 +906,7 @@ func _animal_action(target: int, bonus: int = 0) -> String:
 			return "%s is resting." % spec.name
 		CowState.READY:
 			var product: String = spec.product
-			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus + progress.yield_bonus("ranch") + career.bonus("ranch") + guardians.ranch_yield()
+			var quantity := int(spec["yield"]) + (1 if barn_upgraded else 0) + bonus + progress.yield_bonus("ranch") + career.bonus("ranch") + pathways.produce("ranch") + guardians.ranch_yield()
 			var manure_count: int = spec.manure
 			if not _exchange({}, {product: quantity, MANURE_ID: manure_count}):
 				return "%s or manure inventory is full." % spec.label.capitalize()
@@ -1048,7 +1068,7 @@ func action_hint(target: int) -> String:
 			CropState.PLANTED: return "E  %s 물 주기" % label + fertilizer_hint
 			CropState.WATERED: return ("E  오늘 물 주기 · " if crop_needs_care(plot) else "") + "%s · %s · %s" % [label, crop_time_text(plot), crop_care_text(plot)] + fertilizer_hint
 			CropState.RIPE:
-				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + crop_bonus(plot) + guardians.farming_yield()]
+				var harvest_hint := "E  %s %d개 수확" % [label, int(spec.yield) + int(fertilized[plot]) + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + crop_bonus(plot) + guardians.farming_yield()]
 				var special := _special_crop_id() if crop_ids[plot] == CROP_ID else ""
 				if not special.is_empty():
 					harvest_hint += " + 특수 작물"
@@ -1073,7 +1093,7 @@ func fertilize_plot(index: int) -> String:
 	vitals.spend(cost)
 	life.record("farm")
 	train_class("farm")
-	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + career.bonus("farm") + guardians.farming_yield()]
+	return "퇴비 사용 완료 · %s %d개를 수확합니다." % [CROPS[crop_ids[index]].label, int(CROPS[crop_ids[index]].yield) + 1 + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + guardians.farming_yield()]
 
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
@@ -1091,7 +1111,9 @@ func auction_goods(id:String,qty:int,counter,expected_day:int,expected_unit:int)
 func base_prices() -> Dictionary:
 	var prices := {"shiitake":420, CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
 	prices.merge(Expedition.VALUES)
-	if frontier:prices.merge(FRUIT_PRICES)
+	if frontier:
+		prices.merge(FRUIT_PRICES)
+		prices["river_shell"]=245
 	for id in CROPS:
 		prices[id] = CROPS[id].price
 	for id in SPECIAL_CROPS:
@@ -1114,6 +1136,7 @@ func stall_prices() -> Dictionary:
 	if frontier:
 		eligible.append_array(FRUIT_PRICES.keys())
 		eligible.append_array(StreamFishing.FISH.keys())
+		eligible.append("river_shell")
 	for spec in LIVESTOCK.values(): eligible.append(spec.product)
 	var mountain_items:=mountain_goods()
 	eligible.append_array(TrailFood.BASIC)
@@ -1234,7 +1257,8 @@ func work_cost(target: int) -> int:
 	var tool := contextual_tool(target)
 	var discount := tool_grade-1 if tool in ["hoe","sickle","axe"] else 0
 	var base := int(WORK_COST.get(tool,0)) - discount - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target))
-	return life.cost(_practice_for(tool),base,progress)
+	var practice:=_practice_for(tool)
+	return pathways.effort(practice,life.cost(practice,base,progress))
 
 func _guardian_note(message: String, note: String) -> String:
 	return message if note.is_empty() else message+" · "+note
@@ -1259,7 +1283,7 @@ func _perform_action(target: int, bonus: int, mana_cost: int = 0) -> String:
 		train_class(practice)
 	return result
 
-func _apply_action(target: int, bonus: int) -> String:
+func _apply_action(target: int, bonus: int, hired:bool=false) -> String:
 	if frontier:
 		var group:=Housing.group_for(target)
 		if group!="" and not animal_owned(target):return "축사 부지에서 E로 건설 후 입식하세요."
@@ -1300,7 +1324,7 @@ func _apply_action(target: int, bonus: int) -> String:
 			CowState.PROCESSING:
 				return "Cow is resting."
 			CowState.READY:
-				var milk_count := (2 if barn_upgraded else 1) + bonus + progress.yield_bonus("ranch") + career.bonus("ranch") + guardians.ranch_yield()
+				var milk_count := (2 if barn_upgraded else 1) + bonus + progress.yield_bonus("ranch") + career.bonus("ranch") + pathways.produce("ranch") + guardians.ranch_yield()
 				if not _exchange({}, {MILK_ID: milk_count, MANURE_ID: 1}):
 					return "Milk or manure inventory is full."
 				cow_state = CowState.HUNGRY
@@ -1320,7 +1344,7 @@ func _apply_action(target: int, bonus: int) -> String:
 			TreeState.GROWING:
 				return "Tree is growing."
 			TreeState.MATURE:
-				var wood_count := 2 + bonus + item_count("saw") + progress.yield_bonus("forest") + career.bonus("forest")
+				var wood_count := 2 + bonus + item_count("saw") + progress.yield_bonus("forest") + career.bonus("forest") + pathways.produce("forest")
 				if not _exchange({}, {WOOD_ID: wood_count, SAPLING_ID: 1}):
 					return "Wood or sapling inventory is full."
 				tree_states[index] = TreeState.EMPTY
@@ -1354,11 +1378,8 @@ func _apply_action(target: int, bonus: int) -> String:
 			if not can_plant(selected_crop):
 				return "지금 계절에는 %s 씨앗을 심을 수 없습니다." % CROPS[selected_crop].label
 			var spec: Dictionary = CROPS[selected_crop]
-			if not remove_item(spec.seed, 1):
+			if not _sow_plot(plot,selected_crop):
 				return "%s 씨앗이 필요합니다. %s" % [spec.label, "숲에서 채집하세요." if spec.source == "forage" else ("동쪽 마을 마트를 방문하세요." if frontier else "씨앗 상점을 방문하세요.")]
-			crop_ids[plot] = selected_crop
-			_repeat_rounds[plot] = 1 if spec.has("harvests") else 0
-			_begin_growth(plot)
 			if crop_states[plot] == CropState.WATERED:
 				return "%s 파종 및 자동 급수 완료 · %s 후 수확" % [spec.label, crop_time_text(plot)]
 			return "%s 파종 완료 · 이제 물을 주세요." % spec.label
@@ -1378,7 +1399,7 @@ func _apply_action(target: int, bonus: int) -> String:
 			var id: String = crop_ids[plot]
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
-			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + care_bonus + guardians.farming_yield()
+			var yield_count := int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var harvest := {id: yield_count}
 			if not special.is_empty():
@@ -1386,12 +1407,12 @@ func _apply_action(target: int, bonus: int) -> String:
 			if not _exchange({}, harvest):
 				return "수확물을 더 보관할 수 없습니다."
 			fertilized[plot] = false
-			progress.record("farm")
+			if not hired:progress.record("farm")
 			var first_crop:=frontier and not fields.expanded
 			if first_crop:fields.expanded=true
 			var message := "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
 			if first_crop:message+=" · F3 개간과 과수 심기 열림"
-			message = _guardian_note(message,guardians.record("hyeonmu",day))
+			if not hired:message = _guardian_note(message,guardians.record("hyeonmu",day))
 			if can_regrow(plot):
 				_repeat_rounds[plot] += 1
 				_begin_growth(plot)
@@ -1473,6 +1494,7 @@ func _complete_sleep(forced: bool) -> bool:
 		for plot in range(PLOT_COUNT):
 			if crop_states[plot]==CropState.RIPE:
 				_apply_action(plot_target(plot),0)
+	if frontier:household.dawn(self)
 	return true
 
 func tick(delta: float) -> void:
@@ -1708,10 +1730,14 @@ func snapshot() -> Dictionary:
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
+	if frontier and not household.snapshot().is_empty():data["household"]=household.snapshot()
+	if frontier and not party.snapshot().is_empty():data["party"]=party.snapshot()
+	if frontier and table_day:data["table_day"]=table_day
 	if not travel.empty(): data["travel"]=travel.snapshot()
 	if not jobs.empty(): data["jobs"]=jobs.snapshot()
 	if not civic.empty(): data["civic"]=civic.snapshot()
 	if career.total()>0: data["career"]=career.snapshot()
+	if frontier and not pathways.empty():data["pathways"]=pathways.snapshot()
 	if dive_day>0: data["dive_day"]=dive_day
 	if not life.empty(): data["life"]=life.snapshot()
 	if not coop.empty(): data["coop"]=coop.snapshot()
@@ -1952,8 +1978,9 @@ func restore(data: Dictionary) -> bool:
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_coop.restore(data.coop,int(data.day),CROPS):
 			return false
 	if not data.has("farm_buildings"):
+		if next_coop.shop.frontier_lot():return false
 		for id in next_coop.shop.basket:
-			if id in FRUIT_PRICES:return false
+			if next_coop.shop.frontier_only(id):return false
 	var next_life := LifeSkills.new()
 	if data.has("life"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_life.restore(data.life,next_progress):
@@ -2211,8 +2238,22 @@ func restore(data: Dictionary) -> bool:
 	var next_fields:=FieldPlan.new()
 	if data.has("homestead")!=new_ranch:return false
 	if new_ranch and not next_fields.restore(data.homestead,int(data.day),[6,12,24][int(data.get("tool_grade",1))-1],next_tilled,next_states):return false
+	var next_household:=Household.new()
+	if data.has("household") and (not new_ranch or not next_household.restore(data.household,int(data.day),next_family,CROPS)):return false
+	if data.has("table_day") and (not new_ranch or not _whole_in_range(data.table_day,1,int(data.day))):return false
+	var next_party:=FamilyParty.new()
+	if data.has("party") and (not new_ranch or not next_party.restore(data.party,int(data.day),next_family)):return false
+	if next_household.last_day==int(data.day):
+		for i in 2:
+			if (next_household.child_mask & (1<<i))!=0 and (next_party.member==i or next_party.used_day[i]==int(data.day)):return false
+	var next_pathways:=Pathways.new()
+	if data.has("pathways") and (not new_ranch or not next_pathways.restore(self,data.pathways,int(data.day))):return false
 	var next_auction:=DawnAuction.new()
 	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
+	party=next_party
+	household=next_household
+	table_day=int(data.get("table_day",0))
+	pathways=next_pathways
 	auction=next_auction
 	fields=next_fields
 	frontier=new_ranch

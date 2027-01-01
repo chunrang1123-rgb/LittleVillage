@@ -67,6 +67,10 @@ const LEGACY_FIRST_CHILD := 14
 const LEGACY_SIBLING_GAP := 28
 const TODDLER := 14
 const OLDER := 28
+const TEEN := 112
+const APPRENTICE := 224
+const Party = preload("res://scripts/family_party.gd")
+const ADULT := Party.ADULT
 const HOME_LINES := [
 	["아이들이 그린 마을 지도에 우리 밭이 제일 크게 나왔어요.", "빈 공책 한 권을 찾아냈어요. 올해 첫 꽃이 핀 날부터 적어 봐요."],
 	["오늘은 손인형 토끼가 제 목소리로 재채기를 했어요. 다들 한참 웃었죠.", "작아진 양말 한 짝만 줘 봐요. 토끼한테 친구를 만들어 주게요."],
@@ -138,13 +142,21 @@ func story_text(i: int, n: int) -> String:
 func child_stage(farm, index: int) -> String:
 	if farm==null or index<0 or index>=children.size(): return ""
 	var age:int = farm.day - children[index].born
+	if age>=ADULT: return "성인"
+	if age>=APPRENTICE: return "견습생"
+	if age>=TEEN: return "청소년"
 	return "어린이" if age>=OLDER else "유아" if age>=TODDLER else "아기"
 
-func helpers(farm) -> int:
-	var n:=0
+func helper_indices(farm) -> Array[int]:
+	var available:Array[int]=[]
 	for j in children.size():
-		if child_stage(farm,j)=="어린이": n+=1
-	return n
+		if farm.day-children[j].born<OLDER: continue
+		if farm.party.busy(farm,j): continue
+		available.append(j)
+	return available
+
+func helpers(farm) -> int:
+	return helper_indices(farm).size()
 
 func _dry(farm) -> Array[int]:
 	var plots:Array[int]=[]
@@ -229,6 +241,10 @@ func talk(farm,i:int) -> String:
 			return "오늘이 우리 결혼기념일이에요. 처음 손잡고 걸었던 그 길로 가 봐요."
 		for kid in children:
 			var age:int=farm.day-kid.born
+			if age==ADULT and farm.frontier:
+				return "오늘 %s 생일이에요. 어른이 됐어요. 농장에서 F4를 열고 함께 산에 가자고 해 봐요."%kid.name
+			if age==APPRENTICE: return "오늘 %s 생일이에요. 올해부터 농장에서 일을 배우겠대요. 자기 장갑도 마련했어요."%kid.name
+			if age==TEEN: return "오늘 %s 생일이에요. 학교에서 산길 지도를 그렸대요. 물길부터 표시했네요."%kid.name
 			if age>0 and age%farm.DAYS_PER_YEAR==0:
 				return "오늘은 %s 생일이에요. 작년 키를 표시한 문설주에 금을 하나 더 그어 볼까요?"%kid.name
 			if age==TODDLER:
@@ -245,6 +261,9 @@ func talk(farm,i:int) -> String:
 			match child_stage(farm,kid):
 				"아기": return "아기가 당신 발소리만 들리면 눈을 반짝여요. 같이 자장가를 불러 줄까요?"
 				"유아": return "작은 장화를 샀어요. 두 발로 뒤뚱뒤뚱 걸어서 마당을 한 바퀴 돌았대요."
+				"청소년": return "%s, 하교하는 길에 주운 도토리를 화분에 심었대요."%children[kid].name
+				"견습생": return "%s, 발자국만 보고도 어떤 짐승인지 알아맞히던걸요."%children[kid].name
+				"성인": return "%s, 우리 산길에 이정표를 세우고 싶대요. 좋은 생각이죠?"%children[kid].name
 				"어린이":
 					var note: String = ["밭에 꽂을 이름표를 쓰고 있네요.", "키만 한 빗자루로 마당을 쓸었대요.", "동글동글한 돌로 우리 집 모양을 만들었어요."][week%3]
 					return "%s 좀 봐요. %s" % [children[kid].name, note]
@@ -353,7 +372,8 @@ func cat_forages(farm) -> bool:
 func help_farm(farm,kind:String) -> String:
 	var no:=reason(farm,spouse,"help_farm",kind)
 	if no!="": return no
-	var count:=helpers(farm)
+	var able:=helper_indices(farm)
+	var count:=able.size()
 	var result:=""
 	match kind:
 		"water":
@@ -364,29 +384,33 @@ func help_farm(farm,kind:String) -> String:
 				if farm.crop_states[plot]==farm.CropState.PLANTED: farm._initial_water(plot)
 				else: farm.crop_care.water(plot,farm.day)
 			var helper_line:="둘이 물동이를 나눠 들었다."
-			if count==1: helper_line="%s, 작은 물뿌리개를 들고 나란히!"%children[0].name
-			if count==2: helper_line="%s, %s 두 아이가 작은 물뿌리개를 들고 따라왔다."%[children[0].name,children[1].name]
+			if count==1: helper_line="%s, 물뿌리개를 들고 나란히!"%children[able[0]].name
+			if count==2: helper_line="%s, %s 둘이 물뿌리개를 들고 따라왔다."%[children[0].name,children[1].name]
 			result="%s 밭 %d칸에 물을 주었다."%[helper_line,n]
 		"rest":
 			var before_stamina:int=farm.vitals.stamina
 			var before_mana:int=farm.vitals.mana
 			farm.vitals.recover(15+5*count,0,5)
-			var scene:="둘이 마루에 앉아 쉬었다." if children.is_empty() else "아기와 마루에 나란히 누웠다."
-			if count>0: scene="아이가 방석을 놓아 준 마루에 앉았다." if count==1 else "두 아이가 방석과 부채를 가져왔다."
-			elif not children.is_empty() and child_stage(farm,0)=="유아": scene="마루에 앉아 아이의 옹알이를 들었다."
+			var scene:="둘이 마루에 앉아 쉬었다."
+			if count>0: scene="%s 덕분에 마루에 방석을 깔고 앉았다."%children[able[0]].name if count==1 else "온 가족이 마루에 모여 부채질을 했다."
+			elif not children.is_empty() and child_stage(farm,children.size()-1) in ["아기","유아"]: scene="마루에 누워 막내의 옹알이를 들었다."
 			result="%s 기력 +%d · 마나 +%d"%[scene,farm.vitals.stamina-before_stamina,farm.vitals.mana-before_mana]
 		"forage":
 			var item:String=farm.hillside_id()
 			var bonus:=cat_forages(farm)
 			if not farm.add_item(item,2 if bonus else 1): return "가방에 빈자리를 만들어 주세요."
 			var scene:="둘이 농장 둘레를 천천히 걸었다."
-			if count>0: scene="아이 손에 들린 바구니에 제철 선물을 담았다." if count==1 else "두 아이가 농장 둘레에서 바구니를 함께 들었다."
+			if count>0: scene="%s 손에 들린 바구니에 나물을 담았다."%children[able[0]].name if count==1 else "온 가족이 농장 둘레에서 바구니를 함께 들었다."
 			if bonus:
 				result="%s 고양이가 풀숲에서 하나 더 찾아냈다! %s +2"%[scene,farm.HILLSIDE_NAMES[item]]
 			else:
 				result="%s %s +1"%[scene,farm.HILLSIDE_NAMES[item]]
 	help_day=farm.day
 	help_kind=kind
+	if farm.frontier and count>0:
+		var mask:=0
+		for j in able: mask|=1<<j
+		farm.household.manual(farm,mask)
 	return result
 
 func snapshot() -> Dictionary:
@@ -415,7 +439,7 @@ static func _read_bond(raw:Variant, day:int) -> Dictionary:
 
 func restore(data:Variant,day:int) -> bool:
 	if day<1 or day>MAX_DAY or not data is Dictionary or data.size()!=11: return false
-	if not data.get("help_kind") is String or data.help_kind not in ["","water","rest","forage"]: return false
+	if not data.get("help_kind") is String or data.help_kind not in ["","water","rest","forage","chores"]: return false
 	if (data.help_kind=="")!=(data.get("help_day")==0): return false
 	if not data.get("bonds") is Array or data.bonds.size()!=PEOPLE.size(): return false
 	if not data.get("children") is Array or data.children.size()>2: return false

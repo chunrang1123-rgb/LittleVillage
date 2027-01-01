@@ -94,11 +94,14 @@ func simulate(p:String,sample:int):
 		check(f.day==day,"clock drift")
 		if day<=Farm.DAYS_PER_YEAR:
 			check(not f.guardians.available(day) and f.guardians.pet_count()==0,"guardian during training year")
+			check(f.pathways.focus=="","specialty during training year")
 		elif day==Farm.DAYS_PER_YEAR+1:
 			check(f.guardians.available(day),"second spring invitation missing")
 			if profile!="idle":
 				var spirit: String={"rancher":"jujak","social":"cheongryong","builder":"baekho"}.get(profile,"hyeonmu")
 				check(f.guardians.choose(spirit,day) and f.guardians.stage(spirit)==0,"first baby guardian not available")
+			if policy.beds>0:
+				check(f.pathways.choose(f,"ranch" if profile=="rancher" else "farm"),"second-year specialty unavailable")
 		var work:=rng.randi_range(1,100)<=int(policy.days)
 		var civic:bool=has_council and day>=113 and policy.weeks>0
 		if work:
@@ -241,11 +244,13 @@ func shifts():
 		book("jobs",before)
 
 func estate():
-	if f.day<113:return
+	if f.day<225:return
 	var before:int
-	if f.coop.owned()<f.coop.limit(f.day):
+	if f.coop.owned()<PURCHASE_ORDER.size():
 		for i in PURCHASE_ORDER:
-			if f.coop.stage(i)>0 or f.coins<f.coop.SITES[i].price+800:continue
+			if f.coop.stage(i)>0 or f.day<f.coop.opens(f,i):continue
+			var deed:Dictionary=f.coop.rows(f)[i]
+			if not deed.can_upgrade or f.coins<deed.price+800:continue
 			before=f.coins
 			f.coop.upgrade(f,i)
 			book("titles",before)
@@ -254,24 +259,33 @@ func estate():
 				break
 	for i in [4,5]:
 		if f.coop.stage(i)==0:continue
-		if f.coop.stage(i)<3 and f.coins>4000:
+		if f.coop.stage(i)<3 and f.day>=f.coop.opens(f,i) and f.coins>4000:
 			before=f.coins
 			f.coop.upgrade(f,i)
 			book("build",before)
 		if i==4:
 			var shop=f.coop.shop
-			if shop.staff.is_empty():
-				before=f.coins
-				shop.hire(f,0)
-				book("staff",before)
 			if not shop.basket.is_empty():
 				before=f.coins
 				f.coop.act(f,4)
 				book("store",before)
-			if shop.basket.is_empty() and f.item_count("carrot")>0:
+			if shop.basket.is_empty() and shop.staff.size()<f.coop.stage(i):
 				before=f.coins
-				shop.list_goods(f,{"carrot":mini(2,f.item_count("carrot"))})
-				book("store",before)
+				shop.hire(f,shop.staff.size())
+				book("staff",before)
+			if shop.basket.is_empty():
+				var lot:={}
+				var space:int=shop.capacity(f)
+				for id in ["carrot","potato","corn","buckwheat","frostleaf"]:
+					var count:int=mini(f.item_count(id),space)
+					if count>0:
+						lot[id]=count
+						space-=count
+				if not lot.is_empty():
+					before=f.coins
+					var sale:Dictionary=shop.list_goods(f,lot)
+					check(sale.ok,"consignment rejected "+sale.reason)
+					book("store",before)
 		else:
 			before=f.coins
 			f.coop.act(f,5)
@@ -330,6 +344,10 @@ func club(day:int):
 		check(f.council.result==count and f.council.last_vote==day,"vote not recorded")
 		stats.elections.append([day,data.chief,count])
 	if data.chief:
+		if data.industry=="" and data.directions[1].reason=="":
+			civic_action(data.directions[1])
+			data=f.council.info(f)
+			check(data.industry=="land","lost agricultural policy")
 		for i in data.projects.size():
 			var row:Dictionary=data.projects[(stats.projects+i)%data.projects.size()]
 			# Some leaders invest until all twelve upgrades are completed.
@@ -359,6 +377,11 @@ func annual(day:int):
 	check(copy.restore(JSON.parse_string(encoded)),"save rejected")
 	check(copy.coins==f.coins and copy.day==day,"save roundtrip")
 	check(copy.career.total()==f.career.total() and copy.coop.owned()==f.coop.owned(),"career or title not restored")
+	check(copy.pathways.snapshot()==f.pathways.snapshot(),"specialty save roundtrip")
+	check(copy.coop.snapshot()==f.coop.snapshot(),"shop or field save roundtrip")
+	var ceiling:=3 if day>=1009 else (2 if day>=449 else (1 if day>=225 else 0))
+	check(f.coop.stage(4)<=ceiling and f.coop.stage(5)<=ceiling,"premature land or store expansion")
+	check(f.coop.shop.staff.size()<=f.coop.stage(4),"too many staff")
 	var count:=0
 	for house in f.Housing.SPECS:
 		count+=copy.housing_count(house)
@@ -366,6 +389,9 @@ func annual(day:int):
 	check(copy.companion.kind==f.companion.kind and copy.guardians.snapshot()==f.guardians.snapshot(),"pet save roundtrip")
 	check(copy.guardians.available(day)==(day>Farm.DAYS_PER_YEAR),"restored guardian calendar")
 	var line:=stats.duplicate(true)
+	line.merge({"focus":f.pathways.focus,"grade":f.pathways.grade(),"industry":f.council.direction(day),
+		"store":f.coop.stage(4),"staff":f.coop.shop.staff.size(),"capacity":f.coop.shop.capacity(f),
+		"field":f.coop.stage(5),"plants":f.coop.field.area(f) if f.coop.stage(5)>0 else 0})
 	line["companion"]=f.companion.kind
 	line["guardian"]=f.guardians.active
 	line["guardian_stage"]=f.guardians.stage(f.guardians.active)

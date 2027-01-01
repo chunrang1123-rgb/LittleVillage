@@ -13,8 +13,52 @@ const SITES:=[
 	Rect2(6187,830,261,150),Rect2(3703,-40,328,400)]
 const PAPER:=[Color("#fe8a53"),Color("#f8d672"),Color("#62c3bc"),Color("#f1a3bd")]
 
+# Local produce at the market, matching banners at the office and the
+# village shop. These decorations have no collision or selectable hotspots.
+const CLOTH:=["#2d6952","#995432","#236384","#664b85"]
+const LABELS:=["산나물과 표고","농장 꾸러미","강과 바다","광석과 결정"]
+const STOCK:=[
+	[["supplies",0],["market_life",2],["wildfoods",0]],
+	[["crops",1],["supplies",4],["supplies",5]],
+	[["fishes",0],["fishes",5],["fishes",3]],
+	[["supplies",12],["supplies",13],["supplies",14]]
+]
+
+static func _display(c,p:Vector2,index:int)->void:
+	c._ellipse_shadow(p,70,11)
+	var dye:String=CLOTH[index]
+	for x in [-32,29]:
+		c._box(Rect2(p+Vector2(x,-52),Vector2(4,53)),"#c49150","#69442a")
+	c._box(Rect2(p+Vector2(-36,-13),Vector2(72,12)),dye,"#4a3022")
+	c._box(Rect2(p+Vector2(-38,-17),Vector2(76,6)),"#dba66e","#553728")
+	for n in 3:
+		var icon:Array=STOCK[index][n]
+		Art.sprite(c,icon[0],icon[1],Rect2(p+Vector2(n*21-32,-36),Vector2(22,22)))
+	for n in 10:
+		var dy:=roundi(sin(n*0.54+c._clock*2.0)*1.2)
+		c._box(Rect2(p+Vector2(n*8-40,-45),Vector2(8,7+dy)),dye if n%2==0 else "#ffe6ac","#653827")
+	c._box(Rect2(p+Vector2(-40,-58),Vector2(80,16)),dye,"#e6c88e")
+	c._t(LABELS[index],p+Vector2(-39,-46),78,10,LIGHT,HORIZONTAL_ALIGNMENT_CENTER)
+
+static func _crest(c,p:Vector2,index:int)->void:
+	c._box(Rect2(p+Vector2(-1,-56),Vector2(3,56)),"#a67a40","#604234")
+	for i in range(0,27,2):
+		var y:=roundi(sin(c._clock*2.1+i*0.17)*i*0.08)
+		c._r(Rect2(p.x+1+i,p.y-55+y,2,26),CLOTH[index])
+		c._r(Rect2(p.x+1+i,p.y-55+y,2,2),"#ffdf96")
+		c._r(Rect2(p.x+1+i,p.y-31+y,2,2),"#ffdf96")
+	var icon:Array=STOCK[index][1]
+	Art.sprite(c,icon[0],icon[1],Rect2(p+Vector2(3,-53),Vector2(22,22)))
+
 static func draw(c, levels:Array)->void:
 	var bounds:Rect2=c.scenery_bounds()
+	var track:int=c._farm.council.TRACKS.find(c._farm.council.direction(c._farm.day))
+	if track>=0:
+		var anchors:=bounds.grow(78)
+		var stand:=Vector2(1760,390)
+		if anchors.has_point(stand):_display(c,stand,track)
+		for corner in [Vector2(545,-100),Vector2(1193,-32)]:
+			if anchors.has_point(corner):_crest(c,corner,track)
 	for i in mini(SITES.size(),levels.size()):
 		var tier:=clampi(int(levels[i]),0,3)
 		if tier==0 or not bounds.intersects(SITES[i]): continue
@@ -29,6 +73,11 @@ static func office(c)->void:
 	# The office has its own label. The association shares the board beside it.
 	var foot:=Vector2(1695,-843)
 	if not c.scenery_bounds().grow(88).has_point(foot): return
+	var track:int=c._farm.council.TRACKS.find(c._farm.council.direction(c._farm.day))
+	if track>=0:
+		_crest(c,foot,track)
+		c._tag(foot-Vector2(0,70),"F4  "+c._farm.council.TRACK_NAMES[track],106,true)
+		return
 	c._box(Rect2(foot+Vector2(-2,-63),Vector2(4,63)),"#b5864e","#60392a")
 	c.draw_circle(foot+Vector2(0,-64),3,STRAW)
 	for x in 30:

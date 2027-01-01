@@ -25,7 +25,7 @@ func _initialize()->void:
 	f.add_item("carrot_seed",5)
 	check(Diary._sow(f)=="" and "5번" not in Diary.chore(f),"no fifth plot yet")
 	f.remove_item("carrot_seed",5)
-	f.coins=50000
+	f.coins=120000
 	check("씨앗 상점" not in Diary.chore(f),"no shopping for unopened land")
 	while f.day<5:f.sleep_until_morning()
 	f.use_tool("sickle",0)
@@ -44,7 +44,7 @@ func _initialize()->void:
 	while f.day<57:f.sleep_until_morning()
 	f.fields.harvest(f,0)
 	f.fields.harvest(f,2)
-	while f.day<106:f.sleep_until_morning()
+	while f.day<218:f.sleep_until_morning()
 	for i in 8:
 		f.coop.act(f,STORE)
 		if i<7:f.sleep_until_morning()

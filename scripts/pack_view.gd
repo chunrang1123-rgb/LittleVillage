@@ -90,7 +90,7 @@ func close_view() -> void:
 	closed.emit()
 
 func _harvest(id: String) -> bool:
-	return id in State.FRUIT_PRICES or id in State.TrailFood.ITEMS or id in State.CROPS or id in State.SPECIAL_CROPS or id in _animal or id in State.StreamFishing.FISH or id in ["wood","sapling","manure","shiitake","truffle"]
+	return id=="river_shell" or id in State.FRUIT_PRICES or id in State.TrailFood.ITEMS or id in State.CROPS or id in State.SPECIAL_CROPS or id in _animal or id in State.StreamFishing.FISH or id in ["wood","sapling","manure","shiitake","truffle"]
 
 func _switch(which: int) -> void:
 	tab = posmod(which,3)
@@ -123,6 +123,7 @@ func _tool_label(id: String) -> String:
 	return _farm.call("tool_label",id) if _farm.has_method("tool_label") else Belt.name_for(id)
 
 func _category(id: String) -> String:
+	if id=="river_shell":return "잠수 채집물"
 	if tab==2: return "작업 도구"
 	if id in State.FRUIT_PRICES or id=="fruit_sapling":return "과수원"
 	if id in _seeds: return "씨앗"
@@ -275,6 +276,9 @@ func _button(b: Rect2, text: String, on := false, disabled := false) -> void:
 	_text(text,b,12,DUST if disabled else (INK if on or over else CREAM))
 
 func _picture(id: String, b: Rect2) -> void:
+	if id=="river_shell":
+		Book.Shell.icon(self,b)
+		return
 	if id in ["onion","onion_seed"]:
 		Book.Onion.icon(self,id,b)
 		return

@@ -229,9 +229,11 @@ func _prompt()->String:
 				if kin.cat_forages(farm):
 					return "오늘은 토요일! 고양이가 도와서 제철 채집물을 하나 더 찾아요."
 				return "농장 가장자리에서 제철 채집물을 찾아요. 토요일에는 고양이도 도와줘요."
-			return {"water":"물이 필요한 밭을 함께 돌봐요. 어린이 한 명마다 한 칸 더 도와요.","rest":"다 같이 쉬며 기력과 마나를 회복해요.","forage":"농장 가장자리에서 제철 채집물을 찾아요."}[cmd[2]]
+			return {"water":"물이 필요한 밭을 함께 돌봐요. 집에 남은 일손마다 한 칸 더 도와요.","rest":"다 같이 쉬며 기력과 마나를 회복해요.","forage":"농장 가장자리에서 제철 채집물을 찾아요."}[cmd[2]]
 		"names","welcome": return "혼례 %d일 뒤부터 첫째를, 첫째를 맞고 %d일 뒤부터 둘째를 맞을 수 있어요."%[Family.FIRST_CHILD, Family.SIBLING_GAP]
-		"child","children": return "아이와 눈을 맞춰요. 아기는 14일 뒤 유아, 28일 뒤 어린이로 자라요."
+		"child","children":
+			if farm.frontier: return "청소년과 견습생을 지나 3년 만에 성인이 돼요. 농장에서 F4로 함께 사냥해요."
+			return "아이와 눈을 맞춰요. 아기는 14일 뒤 유아, 28일 뒤 어린이로 자라요."
 		"date": return "둘만의 시간을 보내요. 결혼한 뒤에도 함께 걸을 수 있어요."
 		"home": return "우리 집의 일상과 아이들의 성장을 확인해요."
 		"confess","propose","part","wedding": return "마음을 전하기 전에 한 번 더 확인해요."
@@ -278,6 +280,19 @@ func _child(n:int)->void:
 		line=["작은 손이 내 손가락을 꼭 쥔다. 창문에 비친 햇살이 이불 위에서 춤춘다.","손바닥에 콩알만 한 보조개가 쏙 들어간다. 옹알이를 따라 하니 까르르 웃는다."][age%2]
 	elif stage=="유아":
 		line=["“또! 또!” 마당의 민들레 홀씨를 불어 주자 고사리 같은 손으로 하늘을 가리킨다.","문턱에 놓인 작은 고무신 한 켤레. 오늘은 혼자 신었다며 두 발을 쭉 내민다."][age%2]
+	elif stage=="청소년":
+		line=["“학교 끝나고 산길을 그렸어. 제일 먼저 표시한 곳은 우리 집이야.”","“바람에 나뭇잎이 뒤집히면 비가 온다던데. 내일 같이 살펴볼래?”"][age%2]
+	elif stage=="견습생":
+		line=["“진흙에 난 자국을 보니 멧돼지가 지나갔나 봐. 내년엔 나도 같이 갈래.”","“이제는 혼자서도 밭에 물을 줄 수 있어. 다음엔 산길을 가르쳐 줘.”"][age%2]
+	elif stage=="성인":
+		if farm.party.member==n:
+			line="“내가 뒤를 볼게. 짐승이 달려든 뒤에 같이 공격하자.”  ·  동행 Lv.%d"%farm.party.level(n)
+		elif farm.party.busy(farm,n):
+			line="“오늘 함께한 산길, 정말 좋았어. 내일도 같이 갈까?”"
+		elif farm.household.busy(farm,n):
+			line="“오늘은 집안일을 맡았어. 산에는 내일 같이 가자.”"
+		else:
+			line="“오늘은 같이 산에 갈까? 나도 이제 내 몫을 할 수 있어.”"
 	else:
 		line=["“오늘은 내가 물 주는 날! 새싹들이 얼마나 컸는지 자로 재 봤어.”","“내 이름을 쓴 나무 팻말을 만들었어. 우리 밭에 꽂아도 돼?”","“저녁상엔 내가 고른 채소도 올려 줘. 잎이 제일 예쁜 걸로 골랐어.”"][age%3]
 	_arg=str(n)
@@ -502,7 +517,12 @@ func _draw_family()->void:
 		for j in names.size():
 			var age:int=farm.day-kin.children[j].born
 			var line:String=names[j]
-			if age<28: line+="   ·   %d일 뒤 성장"%((14 if age<14 else 28)-age)
+			for milestone in [Family.TODDLER,Family.OLDER,Family.TEEN,Family.APPRENTICE,Family.ADULT]:
+				if age<milestone:
+					line+="   ·   %d일 뒤 성장"%(milestone-age)
+					break
+			if age>=Family.ADULT and farm.frontier:
+				line+="   ·   동행 Lv.%d"%farm.party.level(j)
 			_text(line,34,254+j*20,203,11,TEA,true)
 
 func _draw_child(i:int,x:float,y:float)->void:
@@ -510,8 +530,9 @@ func _draw_child(i:int,x:float,y:float)->void:
 	if stage=="아기":
 		Art.sprite(self,"yeon_home",1,Rect2(x-21,y-43,42,43))
 	else:
-		var h:=52 if stage=="유아" else 69
-		Art.sprite(self,"yeon_folk",6+i,Rect2(x-h*0.34,y-h,h*0.68,h))
+		var h:int={"유아":52,"어린이":69,"청소년":76,"견습생":82,"성인":89}[stage]
+		var grown:=stage in ["견습생","성인"]
+		Art.sprite(self,"neighbors" if grown else "yeon_folk",Family.Party.HIKERS[i] if grown else 6+i,Rect2(x-h*0.34,y-h,h*0.68,h))
 
 func _detail()->void:
 	var entry:Dictionary=P[who]

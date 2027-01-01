@@ -1,21 +1,38 @@
 extends Control
-## A field notebook. A bookmark only changes the normal map waypoint.
+## Farm journal. Waypoints, seasonal specialization and voluntary meals.
 const Art = preload("res://scripts/minhwa_art.gd")
 const Career = preload("res://scripts/career.gd")
-const INK := Color("#203e35")
-const PALE := Color("#fff4d6")
-const GOLD := Color("#ffd17c")
-const TIPS := [
-	["물조리개부터 채워 볼까요?", "우물에서 E로 물을 떠요. 밭에서 E로 씨앗을", "심고 한 번 더 눌러 물을 줘요. 첫 수확 뒤엔", "F3으로 새 밭을 일구고 과수도 심을 수 있어요."],
-	["닭장에 아침밥을 주러 가요", "닭장 앞에서 E를 눌러 사료를 주세요.", "달걀은 모아 마트에 팔거나 요리에 쓸 수 있어요.", "두 마리가 되면 마당 밖으로 넓혀 봐요."],
-	["작은 묘목이 자라면", "대문 남쪽 나무밭에서 E로 묘목을 심어 봐요.", "다 자란 나무를 베면 목재를 얻어요.", "목재를 모아 두면 축사를 지을 때 요긴해요."],
-	["광맥을 읽는 첫걸음", "연못 위쪽 광산 입구에서 E로 들어가요.", "곡괭이로 광맥을 캐고, 얻은 광물은", "동쪽 마을의 철물점에서 도구 개량에 써요."],
-	["뒷산 길을 익혀요", "북쪽 뒷산에서 야생동물의 움직임을 살펴요.", "필드 전투에서 이기면 사냥 솜씨가 늘어요.", "준비가 덜 됐다면 산나물만 캐고 돌아와도 돼요."],
-	["연못에서 첫 입질을 기다려요", "물가에서 F5를 눌러 낚시를 시작해요.", "개울과 바다에도 저마다 다른 물고기가 살아요.", "낚은 물고기는 F8 어탁 수첩에서 다시 봐요."]
-]
-const SEASON := ["봄  /  우물에서 물을 뜨고 첫 씨앗을 심어요.","여름  /  복숭아가 익으면 따고 계곡에 가요.","가을  /  사과를 따고 뒷산에 올라 봐요.","겨울  /  F11로 빙상장과 스키장을 찾아봐요."]
-var selected := 0
+const Paths = preload("res://scripts/pathways.gd")
+const Meal = preload("res://scripts/table_meal.gd")
+const INK:=Color("#203e35")
+const PALE:=Color("#fff4d6")
+const GOLD:=Color("#ffd17c")
+const PAPER:=Color("#f7ebc9")
+const SOFT:=Color("#aac8b0")
+const ACTIVE:=Color("#296b55")
+const ICON:=[2,4,0,1,5,5,3,4]
+const TIPS:=[
+	["대문 남쪽 나무밭에서 E로 묘목을 심어요.","자란 나무를 베어 축사에 쓸 목재를 모아요."],
+	["북쪽 뒷산에서 야생동물의 움직임을 살펴요.","함께 자란 자녀와 사냥을 떠날 수도 있어요."],
+	["우물에서 E로 물을 뜨고 텃밭에 심고 물을 줘요.","첫 수확을 마치면 F3으로 밭을 넓혀 봐요."],
+	["닭장 앞에서 E로 사료를 주고 달걀을 모아요.","달걀은 집밥에 쓰거나 마트에 팔 수 있어요."],
+	["물가에서 F5로 낚싯대를 던지고 입질을 기다려요.","F8 어탁 수첩에서 낚은 고기를 다시 봐요."],
+	["남쪽 계곡 물가에서 V로 잠수해 보세요.","공기가 남았을 때 돌아와 물빛 조가비를 챙겨요."],
+	["연못 위 광산에 E로 들어가 광맥을 찾아요.","모은 광물은 마을 철물점에서 도구를 고칠 때 써요."],
+	["광산에서 적과 싸워 보세요. 깊이마다 적이 달라요.","성인이 된 자녀와 함께하면 서로를 지켜 줄 수 있어요."]]
+const GROW:=[
+	["첫해","내 생활 찾기","산과 땅, 물과 동굴을 자유롭게 다녀요. 마을 일터에서 품삯도 벌어요."],
+	["2년 차","주특기 하나","진로에서 C로 선택해요. 한 철 뒤에 바꿔도 일한 날은 남아요."],
+	["3년 차","큰밭과 내 가게","각 일터에서 8번씩 도와요. 큰밭 105,000원 · 가게 120,000원"],
+	["5년 차","판로 넓히기","큰밭 2단계와 가게 진열 8칸. 직원을 더 고용하고 계약 납품도 해요."],
+	["10년 차","마을의 내일","최대 192포기와 18칸 진열대. 이장이 되면 마을 F4에서 산업을 정해요."]]
 var host:Node
+var selected:=0
+var page:=0
+var dish:=""
+var note:=""
+var confirm:=false
+
 func setup(world:Node)->void:
 	host=world
 	size=Vector2(640,360)
@@ -23,42 +40,94 @@ func setup(world:Node)->void:
 	hide()
 
 func browse()->void:
+	selected=maxi(0,Paths.IDS.find(host.state.pathways.focus))
+	_tab(0)
 	show()
+
+func _tab(index:int)->void:
+	page=index
+	note=""
+	confirm=false
+	if page==2:
+		var food:=Meal.available(host.state)
+		dish="" if food.is_empty() else food.front()
 	queue_redraw()
 
 func bookmark()->void:
 	var f=host.state
 	var well:bool=f.frontier and f.fields.water==0
-	var points:=[f.fields.WELL if well else host.PLOTS[0],host._ranch_marker(12),host.FOREST_PLOTS[0],host.MINE_GATE,host.EXITS.backmountain,host.FISHING_SPOT]
-	var names:=["우물" if well else "텃밭","닭장","나무밭","광산","뒷산","연못"]
+	var points:=[host.FOREST_PLOTS[0],host.EXITS.backmountain,f.fields.WELL if well else host.PLOTS[0],host._ranch_marker(12),host.FISHING_SPOT,host.EXITS.creek,host.MINE_GATE,host.MINE_GATE]
+	var names:=["나무밭","뒷산","우물" if well else "텃밭","닭장","연못","계곡","광산","광산"]
 	hide()
 	host._set_pin(points[selected],names[selected])
 
-func card(i:int)->Rect2:
-	return Rect2(51+99*(i%2),91+49*floori(i/2.0),93,43)
+func _decide()->void:
+	var f=host.state
+	var id:String=Paths.IDS[selected]
+	if page==2:
+		if not host.Courtyard.BASE_YARD.has_point(host.player):note="집 울타리 안으로 들어와서 밥상을 차려요."
+		elif confirm:
+			note=Meal.eat(f,dish)
+			confirm=false
+			return
+		else:note=Meal.reason(f,dish)
+	elif page==0:
+		if confirm and f.pathways.choose(f,id):
+			note="이번 철 주특기는 %s입니다. 다른 일도 계속할 수 있어요."%Paths.JOBS[selected]
+			confirm=false
+			return
+		note=f.pathways.reason(f,id)
+	confirm=note.is_empty()
+
+func _input_key(k:int)->void:
+	if k==KEY_F1:hide()
+	elif k==KEY_ESCAPE:
+		if confirm:confirm=false
+		else:hide()
+	elif confirm:
+		if k in [KEY_ENTER,KEY_KP_ENTER]:_decide()
+	elif k==KEY_TAB:_tab((page+1)%3)
+	elif k==KEY_M:_tab(0 if page==2 else 2)
+	elif k==KEY_O:
+		hide()
+		host._open_skills()
+	elif page==0:
+		note=""
+		if k>=KEY_1 and k<=KEY_4:selected=(k-KEY_1)*2
+		elif k==KEY_LEFT or k==KEY_RIGHT:selected=selected^1
+		elif k==KEY_UP:selected=posmod(selected-2,8)
+		elif k==KEY_DOWN:selected=(selected+2)%8
+		elif k==KEY_C:_decide()
+		elif k in [KEY_ENTER,KEY_KP_ENTER]:bookmark()
+	elif page==2:
+		if k in [KEY_LEFT,KEY_RIGHT]:
+			var foods:=Meal.available(host.state)
+			if not foods.is_empty():dish=foods[posmod(foods.find(dish)+(1 if k==KEY_RIGHT else -1),foods.size())]
+			note=""
+		elif k in [KEY_ENTER,KEY_KP_ENTER]:_decide()
+
+func _click(p:Vector2)->void:
+	if Rect2(541,24,63,35).has_point(p):_input_key(KEY_ESCAPE)
+	elif confirm:
+		if Rect2(437,257,154,35).has_point(p):_decide()
+		elif Rect2(301,257,131,35).has_point(p):confirm=false
+	elif Rect2(258,24,279,35).has_point(p):_tab(floori((p.x-258)/93))
+	elif page==0:
+		if Rect2(47,78,185,208).has_point(p):_input_key(KEY_1+floori((p.y-78)/52))
+		elif Rect2(257,86,325,37).has_point(p):
+			selected=(selected & ~1)+int(p.x>419)
+			note=""
+		elif Rect2(437,257,154,35).has_point(p):_decide()
+		elif Rect2(257,257,172,35).has_point(p):bookmark()
+	elif page==2:
+		if Rect2(435,257,155,35).has_point(p):_decide()
+		elif Rect2(225,104,355,55).has_point(p):_input_key(KEY_LEFT if p.x<402 else KEY_RIGHT)
 
 func handle(event:InputEvent)->void:
-	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		var p:=get_local_mouse_position()
-		if Rect2(416,242,165,27).has_point(p):bookmark()
-		elif Rect2(541,36,58,30).has_point(p):hide()
-		else:
-			for i in 6:
-				if card(i).has_point(p):selected=i
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:_click(get_local_mouse_position())
 	elif event is InputEventKey and event.pressed and not event.echo:
-		var k:int=event.physical_keycode if event.physical_keycode!=0 else event.keycode
-		if k>=KEY_1 and k<=KEY_6:selected=k-KEY_1
-		elif k==KEY_LEFT:selected=posmod(selected-1,6)
-		elif k==KEY_RIGHT:selected=(selected+1)%6
-		elif k==KEY_UP:selected=posmod(selected-2,6)
-		elif k==KEY_DOWN:selected=(selected+2)%6
-		elif k==KEY_O:
-			hide()
-			host._open_skills()
-		elif k in [KEY_F1,KEY_ESCAPE]:hide()
-		elif k in [KEY_ENTER,KEY_KP_ENTER]:bookmark()
+		_input_key(event.physical_keycode if event.physical_keycode!=0 else event.keycode)
 	queue_redraw()
-
 func box(r:Rect2,c:Color,radius:=6)->void:
 	var style:=StyleBoxFlat.new()
 	style.set_corner_radius_all(radius)
@@ -70,51 +139,103 @@ func line_at(x:int,y:int,w:int,t:String,px:int,c:Color)->void:
 	while px>9 and font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>w:px-=1
 	draw_string(font,Vector2(x,y),t,HORIZONTAL_ALIGNMENT_LEFT,w,px,c)
 
+
+func _button(x:int,y:int,w:int,label:String,on:bool=false)->void:
+	box(Rect2(x,y,w,27),GOLD if on else ACTIVE,6)
+	line_at(x+11,y+18,w-18,label,12,INK if on else PALE)
+
 func _draw()->void:
 	if not visible:return
 	var f=host.state
-	var skill=f.career
-	var first:bool=f.day<=f.DAYS_PER_YEAR
-	box(Rect2(0,0,640,360),Color("#0c211f7e"),0)
-	box(Rect2(35,29,570,304),Color("#182626ab"),14)
-	box(Rect2(35,25,570,304),Color("#153f37"),14)
-	box(Rect2(39,29,562,296),Color("#255344"),11)
-	line_at(54,56,300,"첫해 생활 수첩" if first else "솔내 생활 수첩",19,PALE)
-	line_at(200,54,332,"해 보고 싶은 일을 골라요. 언제든 바꿀 수 있어요.",12,GOLD)
-	line_at(547,53,51,"F1 닫기",11,PALE)
-	line_at(54,78,436,SEASON[f._season_index()],12,PALE)
-	line_at(453,78,137,"오늘 남은 숙련  %d / 3"%skill.daily_left(f.day),11,GOLD)
-	for i in 6:
-		var r:=card(i)
-		var id:String=Career.IDS[i]
-		var active:=i==selected
-		box(r,GOLD if active else Color("#3e6a54"))
-		Art.sprite(self,Career.ART[i][0],Career.ART[i][1],Rect2(r.position+Vector2(4,8),Vector2(25,25)))
-		line_at(int(r.position.x)+31,int(r.position.y)+18,61,"%d  %s"%[i+1,Career.TITLES[i]],12,INK if active else PALE)
-		line_at(int(r.position.x)+31,int(r.position.y)+34,59,"숙련 %d"%skill.xp(id),10,INK if active else Color("#cee3be"))
-	box(Rect2(254,91,334,185),PALE)
-	var key:String=Career.IDS[selected]
-	var xp:int=skill.xp(key)
-	var rank:int=skill.rank(key)
-	var goal:int=Career.THRESHOLDS[mini(rank,4)]
-	var tips:Array=TIPS[selected]
-	line_at(268,116,310,tips[0],16,INK)
-	for j in 3:
-		line_at(268,139+19*j,307,tips[j+1],12,INK)
-	draw_line(Vector2(268,188),Vector2(574,188),Color("#dccda5"),1)
-	line_at(268,207,308,"배울 기술   "+Career.SKILLS[selected]+"     ·     %d단계"%rank,12,INK)
-	box(Rect2(268,218,196,6),Color("#dacdaf"),3)
-	if xp>0:box(Rect2(268,218,maxf(3,196.0*xp/goal),6),Color("#328356"),3)
-	line_at(475,226,97,"숙련  %d / %d"%[xp,goal],11,INK)
-	line_at(268,259,144,"한 분야 하루 최대 2점",11,INK)
-	box(Rect2(416,242,161,26),Color("#95502b"))
-	line_at(430,260,145,"Enter   지도에 표시하기",12,PALE)
-	line_at(54,252,190,"1~6  분야 선택    O  성장 보기",11,PALE)
-	var job:String=["farm","ranch","forest","explore","",""][selected]
-	var help:="마을 마트에서 씨앗과 묘목을 사요."
-	if job!="":
-		var lesson:Dictionary=f.LifeSkills.INFO[job]
-		help=lesson.skill+"  ·  "+lesson.title+" "+str(f.life.points(job,f.progress)) if f.life.learned(job) else "마을에서 "+lesson.teacher+" 곁에 서서 Q"
-	line_at(54,272,190,help,11,GOLD)
-	line_at(54,297,530,"E 상호작용    G 지도    I 가방    J 수첩    B 도구 배치    1~0 선택    R 사용    Tab 전환    C 휴식",11,PALE)
-	line_at(54,315,536,"오전 6시 기상  ·  새벽 2시 취침      F2 인연    F6 논    F7 설화    F10 삼밭과 장독대"+("    P 사방신" if not first else ""),11,Color("#c4dcbc"))
+	box(Rect2(0,0,640,360),Color("#0c211f85"),0)
+	box(Rect2(31,23,578,317),Color("#182626ab"),14)
+	box(Rect2(31,19,578,317),Color("#153f37"),14)
+	line_at(49,48,196,"솔내 생활 수첩   /   %d년 차"%(1+(f.day-1)/112),15,PALE)
+	for i in 3:_button(258+i*93,29,86,["진로","성장 길잡이","집밥  M"][i],page==i)
+	line_at(549,47,51,"Esc  닫기",11,SOFT)
+	match page:
+		0:_paths(f)
+		1:_road(f)
+		2:_table(f)
+	var hints:String=["1~4 분야   ↑↓ 이동   ←→ 세부 일   O 능력치   Tab 다음 쪽   M 집밥","마당 F4  일손 배정   ·   마을 F4  이장 회의   ·   Tab 다음 쪽","←→ 채소 고르기    Enter 밥상 차리기    M 진로로 돌아가기"][page]
+	var hint:String=note if note!="" else hints
+	if confirm:
+		hint=("달걀 1개와 %s 1개로 차릴까요?"%f.CROPS[dish].label if page==2 else "%s 선택 후 28일 동안 유지됩니다. 결정할까요?"%Paths.JOBS[selected])
+		box(Rect2(254,254,332,40),PAPER)
+		_button(303,260,126,"Esc  취소")
+		_button(439,260,139,"Enter  확인",true)
+	line_at(51,319,541,hint,12,GOLD if confirm or note!="" else PALE)
+
+func _paths(f)->void:
+	var p=f.pathways
+	line_at(50,72,185,"체험한 분야   %d / 4"%p.breadth(),11,SOFT)
+	for i in 4:
+		var y:=78+52*i
+		var on:=selected/2==i
+		box(Rect2(47,y,185,47),GOLD if on else Color("#215346"))
+		var c:=INK if on else PALE
+		var index:int=ICON[selected if on else 2*i]
+		Art.sprite(self,Career.ART[index][0],Career.ART[index][1],Rect2(54,y+7,32,32))
+		line_at(93,y+18,71,"%d   %s"%[i+1,Paths.NAMES[i]],13,c)
+		line_at(93,y+36,134,Paths.JOBS[2*i]+"  ·  "+Paths.JOBS[2*i+1],11,c)
+		var stage:="주특기" if p.domain()==Paths.DOMAINS[i] else ("체험" if p.sampled(2*i) or p.sampled(2*i+1) else "첫걸음")
+		line_at(179,y+18,52,stage,10,c if on else SOFT)
+	box(Rect2(243,67,350,230),PAPER,9)
+	for k in 2:
+		var i:=(selected & ~1)+k
+		_button(257+165*k,82,157,Paths.JOBS[i]+("   ·  체험함" if p.sampled(i) else ""),i==selected)
+	line_at(258,130,319,TIPS[selected][0],12,INK)
+	line_at(258,149,319,TIPS[selected][1],12,INK)
+	var id:String=Paths.IDS[selected]
+	var rank:int=p.level(selected)
+	var effect:String="기력 절약" if rank==1 else "기력 절약   ·   생산량 +%d"%(rank-1)
+	match id:
+		"hunt","dungeon":effect="공격력 +%d"%rank
+		"water":effect="입질 대응 시간 +%.2f초"%(0.15*rank)
+		"dive":effect="잠수 공기 +%d초"%(2*rank)
+	var status:String="적용 중" if id==p.focus else "선택하면"
+	line_at(258,177,319,"%s    %d단계   /   %s"%[status,rank,effect],12,ACTIVE)
+	box(Rect2(258,186,320,6),Color("#d9cda9"))
+	if p.days[selected]>0:box(Rect2(258,186,320*float(p.days[selected])/42,6),ACTIVE)
+	box(Rect2(364,184,2,10),INK,0)
+	line_at(258,211,320,"전문 활동 %d일   ·   14일과 42일에 성장해요."%p.days[selected],11,INK)
+	var msg:String=p.reason(f,id)
+	if msg.is_empty():msg="주특기로 직접 일한 날마다 하루씩 쌓여요."
+	line_at(258,238,322,msg,11,ACTIVE)
+	_button(257,260,171,"Enter   길 안내")
+	_button(439,260,139,"C   주특기 선택",p.reason(f,id).is_empty())
+
+func _road(f)->void:
+	box(Rect2(47,66,546,231),PAPER)
+	for i in 5:
+		var y:=71+i*45
+		var active:bool=f.day>=[1,113,225,449,1009][i]
+		box(Rect2(57,y+3,74,35),ACTIVE if active else Color("#e3d5b0"))
+		line_at(68,y+25,61,GROW[i][0],13,PALE if active else INK)
+		line_at(145,y+15,426,GROW[i][1],13,ACTIVE)
+		line_at(145,y+33,435,GROW[i][2],11,INK)
+
+func _table(f)->void:
+	box(Rect2(47,67,546,230),PAPER)
+	line_at(62,94,500,"마당에서 차리는 한 끼    /    하루 한 번",15,INK)
+	box(Rect2(61,105,150,52),Color("#ead7aa"))
+	Art.sprite(self,"supplies",5,Rect2(69,114,34,34))
+	line_at(107,136,100,"달걀  %d개"%f.item_count("egg"),13,INK)
+	box(Rect2(225,105,352,52),Color("#ead7aa"))
+	line_at(238,136,22,"◀",14,INK)
+	line_at(545,136,22,"▶",14,INK)
+	var label:String="채소를 수확해 보세요" if dish=="" else "%s  %d개"%[f.CROPS[dish].label,f.item_count(dish)]
+	if dish!="":
+		var b:=Rect2(273,112,38,38)
+		if dish=="onion":host.book.Onion.icon(self,dish,b)
+		else:Art.sprite(self,"crops",host.book.CROP_ART.find(dish),b)
+	line_at(320,136,220,label,14,INK)
+	line_at(62,182,512,"달걀 1개 + 채소 1개     /     기력 +32    체력 +8    마나 +6",13,ACTIVE)
+	var text:="채소를 조금 남겨 두면 장에 다녀와서 금방 한 끼를 차릴 수 있어요."
+	if f.family.spouse>=0:text="“내가 달걀 부칠게. 밭에서 뭐 좀 따다 줄래?”"
+	if not f.family.children.is_empty():text="“오늘은 우리 밭에서 딴 걸로 같이 먹자.”"
+	if f.table_day==f.day:text="오늘은 밥상을 치웠어요. 내일 또 함께해요."
+	line_at(62,210,510,text,12,INK)
+	line_at(62,237,510,f.household.summary(),11,ACTIVE)
+	if not confirm:line_at(62,278,350,"재료는 차리기로 결정할 때만 씁니다.",11,INK)
+	_button(438,260,139,"Enter  밥상 차리기",f.table_day!=f.day)

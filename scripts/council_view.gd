@@ -3,7 +3,8 @@ extends Control
 ## votes, money and village changes are settled by the farm after confirmation.
 signal closed
 const Art=preload("res://scripts/minhwa_art.gd")
-const TABS:=["청년회","마을 일손","이장 선거","마을 사업","마을 기록"]
+const TABS:=["청년회","마을 일손","이장 선거","마을 사업","마을 기록","마을 방향"]
+const POLICY_ART:=[["market_life",2],["animals",0],["fishes",5],["mine_props",1]]
 const WORK_ART:=[["outings",13],["bapsang",5],["market_life",0],["implements",4]]
 const PLAN_ART:=[["market_life",14],["village_life",0],["park",0],["park",6]]
 const INK:=Color("183c36")
@@ -76,6 +77,7 @@ func _switch(to:int)->void:
 	queue_redraw()
 
 func _rows()->Array:
+	if tab==5:return _info.directions
 	return _info.projects if tab==3 else _info.actions
 
 func _offer()->Dictionary:
@@ -88,7 +90,7 @@ func _pages()->int:
 	return maxi(1,ceili(_info.history.size()/float(LOG_PAGE)))
 
 func _select(step:int)->void:
-	if tab in [1,3]:index=posmod(index+step,_rows().size())
+	if tab in [1,3,5]:index=posmod(index+step,_rows().size())
 	elif tab==4:index=posmod(index+step,_pages())
 	else:return
 	receipt=""
@@ -126,7 +128,7 @@ func _commit()->void:
 		_info=_farm.council.info(_farm)
 
 func _tab_box(i:int)->Rect2:
-	return Rect2(26+i*119,52,113,30)
+	return Rect2(26+i*99,52,94,30)
 
 func _row_box(i:int)->Rect2:
 	return Rect2(234,95+i*52,174,48)
@@ -140,8 +142,8 @@ func _input(event:InputEvent)->void:
 		if k in [KEY_F4,KEY_ESCAPE]:_back()
 		elif k in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:_commit()
 		elif not confirming:
-			if k>=KEY_1 and k<=KEY_5:_switch(k-KEY_1)
-			elif k>=KEY_KP_1 and k<=KEY_KP_5:_switch(k-KEY_KP_1)
+			if k>=KEY_1 and k<=KEY_6:_switch(k-KEY_1)
+			elif k>=KEY_KP_1 and k<=KEY_KP_6:_switch(k-KEY_KP_1)
 			elif k in [KEY_LEFT,KEY_A] or (k==KEY_TAB and event.shift_pressed):_switch(tab-1)
 			elif k in [KEY_RIGHT,KEY_D,KEY_TAB]:_switch(tab+1)
 			elif k in [KEY_UP,KEY_W]:_select(-1)
@@ -170,7 +172,7 @@ func _input(event:InputEvent)->void:
 				if PREV.has_point(_hover):_select(-1)
 				if NEXT.has_point(_hover):_select(1)
 			elif ACTION.has_point(_hover):_commit()
-			elif tab in [1,3]:
+			elif tab in [1,3,5]:
 				for i in _rows().size():
 					if _row_box(i).has_point(_hover):_select(i-index)
 
@@ -265,19 +267,31 @@ func _choices(row:Dictionary)->void:
 		var selected:=i==index
 		var y:float=box.position.y
 		_box(box,PINE if selected else (HONEY if box.has_point(_hover) else IVORY),INK if selected else EDGE,6)
-		var icon:Array=PLAN_ART[i] if tab==3 else WORK_ART[i]
+		var icon:Array=POLICY_ART[i] if tab==5 else (PLAN_ART[i] if tab==3 else WORK_ART[i])
 		Art.sprite(self,icon[0],icon[1],Rect2(241,y+6,37,35))
 		_line(item.title,285,y+20,117,13,IVORY if selected else INK)
 		var label:String=("사업 %d단계"%item.level if item.level else "미착수") if tab==3 else item.cost
+		if tab==5:
+			label="현재 추진 중" if item.selected else item.project
 		_line(label,285,y+37,116,11,HONEY if selected else MUTE)
 	_box(Rect2(416,95,197,204),IVORY,EDGE)
 	_line(row.title,427,119,174,15)
 	_wrap(row.desc,427,141,174,12,INK,16,3)
-	_line(_info.get("request","") if tab==3 else "주 1회   ·   누적 %d회"%_info.service,427,197,175,12,RED)
+	var benefit:String=_info.request if tab==3 else "주 1회   ·   누적 %d회"%_info.service
+	var note:String=row.cost
+	if tab==5:
+		benefit=row.project
+		note=row.end+"까지" if _info.chief else "임기 중 한 분야 선택"
+	elif tab==3:
+		for i in _info.directions.size():
+			var choice:Dictionary=_info.directions[i]
+			if choice.selected and _farm.council.PRIORITIES[i]==index:
+				benefit="주력 산업 연계 · 기금 20% 절약"
+	_line(benefit,427,197,175,12,RED)
 	draw_rect(Rect2(427,206,175,1),EDGE)
-	_line(row.cost,427,223,175,12,PINE)
+	_line(note,427,223,175,12,PINE)
 	_wrap(row.reason if row.reason!="" else row.get("preview","지금 시작할 수 있어요."),427,242,174,11,MUTE,15,2)
-	_button(ACTION,"Enter   "+("사업 결정" if tab==3 else "일손 보태기"),row.reason=="")
+	_button(ACTION,"Enter   "+("방향 결정" if tab==5 else ("사업 결정" if tab==3 else "일손 보태기")),row.reason=="")
 
 func _election(row:Dictionary)->void:
 	var votes:int=clampi(_info.votes,0,31)
@@ -316,7 +330,7 @@ func _dialog(row:Dictionary)->void:
 	_line(row.title,164,119,311,17)
 	_wrap(row.desc,165,143,309,13,INK,18,2)
 	_box(Rect2(164,177,312,30),SHEET,EDGE)
-	_line(row.cost,171,197,298,13,RED,HORIZONTAL_ALIGNMENT_CENTER)
+	_line("회의 30분 · 임기 만료 전 변경은 112일 후 가능" if tab==5 else row.cost,171,197,298,13,RED,HORIZONTAL_ALIGNMENT_CENTER)
 	_button(NO,"Esc   취소",true,true)
 	_button(YES,"Enter   확정")
 
@@ -339,11 +353,11 @@ func _draw()->void:
 	_village()
 	match tab:
 		0:_overview(row)
-		1,3:_choices(row)
+		1,3,5:_choices(row)
 		2:_election(row)
 		4:_history()
 	if receipt!="":_wrap(receipt,29,324,582,12,HONEY,15,2)
 	else:
-		var nav:=" ↑↓ 고르기    ·   " if tab in [1,3] else ""
+		var nav:=" ↑↓ 고르기    ·   " if tab in [1,3,5] else ""
 		_line("← →  메뉴    ·   "+nav+("↑↓ 쪽 넘기기" if tab==4 else "Enter  자세히 보기")+"    ·    Esc  나가기",27,334,585,12,IVORY,HORIZONTAL_ALIGNMENT_CENTER)
 	if confirming:_dialog(row)

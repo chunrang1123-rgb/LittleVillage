@@ -136,6 +136,7 @@ var hud_stats: Label
 var hud_route: Label
 var hud_vital_bars: Array[ProgressBar] = []
 var hud_vital_labels: Array[Label] = []
+var household_view: Control
 var price_board: Control
 var guide_panel: Control
 var book: Control
@@ -342,13 +343,17 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
+		return
+	if household_view.visible:
+		household_view.handle(event)
+		get_viewport().set_input_as_handled()
 		return
 	if price_board.visible:
 		price_board.handle(event)
@@ -365,11 +370,12 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-			if hotkey==KEY_F9 and state.frontier and not _modal_open():
+			if hotkey in [KEY_F4,KEY_F9] and state.frontier and not _modal_open():
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
 				walking=false
-				price_board.open_board()
+				if hotkey==KEY_F4:household_view.open_board()
+				else:price_board.open_board()
 				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
 				get_viewport().set_input_as_handled()
@@ -669,9 +675,12 @@ func _save_morning() -> void:
 		message_time=10.0
 	if state.day == GameState.DAYS_PER_YEAR + 1:
 		if state.guardians.starter.is_empty():
-			_notify("아기 사방신이 찾아왔어요! P로 만나기 · 청년회 가입은 마을 F4  9~18시")
+			_notify("두 번째 봄 · F1 주특기 선택 · P 아기 사방신 · 마을 F4 청년회")
 		else:
 			_notify("마을 청년회에서 새 식구를 받아요!  ·  마을 F4  ·  오전 9시~오후 6시")
+		message_time=10.0
+	elif state.frontier and state.day in [225,449,1009]:
+		_notify({225:"세 번째 봄 · 서쪽 벌판에서 미경의 가게와 이장님의 땅을 인수할 수 있어요.",449:"다섯 번째 봄 · 큰밭과 가게의 2단계 확장이 열렸어요.",1009:"열 번째 봄 · 직판장과 시설 농장으로 마지막 확장을 할 수 있어요."}[state.day])
 		message_time=10.0
 	elif state.council.joined and state.day>=323 and posmod(state.day-1,112) in [98,105] and not state.council.chief(state.day) and state.council.last_vote<state.day-7:
 		_notify("겨울 28일까지 이장 선거가 열려요.  ·  마을 F4에서 지지와 출마 조건 확인")
@@ -1573,6 +1582,9 @@ func _make_guide(root: Control) -> void:
 	price_board=preload("res://scripts/market_board.gd").new()
 	root.add_child(price_board)
 	price_board.setup(self)
+	household_view=preload("res://scripts/household_view.gd").new()
+	root.add_child(household_view)
+	household_view.setup(self)
 
 func _panel(parent: Control, bounds: Rect2, color: Color, border: Color) -> Panel:
 	var panel := Panel.new()
@@ -1628,7 +1640,9 @@ func _update_hud() -> void:
 	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F9 시세"
 	if state.frontier and state._season_index()==3 and state.life.active=="":hud_tip.text="F9 시세   F10 삼·장   F11 겨울 운동"
 	if state.frontier and state.day<=GameState.DAYS_PER_YEAR and state.life.active=="":
-		hud_tip.text="F1 수첩   G 지도   F9 시세·소문   E 살피기"
+		hud_tip.text="F1 진로   F4 살림   F9 시세   G 지도"
+	if state.frontier and state.day>112 and state.life.active=="":
+		hud_tip.text="F1 주특기   F4 살림   F9 시세   G 지도"
 	if state.day%5==0: hud_tip.text="오일장 · 마을 좌판 +20%    F9 시세·소문"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
