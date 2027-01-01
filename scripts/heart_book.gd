@@ -4,7 +4,11 @@ extends Control
 signal closed(pin:int)
 const Art=preload("res://scripts/minhwa_art.gd")
 const Family=preload("res://scripts/family_life.gd")
+const DolArt=preload("res://scripts/doljabi_art.gd")
+const Dol=Family.Dol
+var _dol_child:=-1
 const P=Family.PEOPLE
+const Paths=Family.PathBook
 const INK:=Color("#283c35")
 const PINE:=Color("#183f36")
 const MOSS:=Color("#2f6a54")
@@ -20,7 +24,7 @@ const X:=Rect2(514,19,96,27)
 const NEXT:=Rect2(465,296,137,35)
 const YES:=Rect2(336,211,134,35)
 const NO:=Rect2(174,211,134,35)
-const ACTIONS:={"confess":"고백하기","propose":"청혼하기","wedding":"혼례 올리기","part":"이별하기","welcome":"아이 맞이","gift":"선물하기"}
+const ACTIONS:={"confess":"고백하기","propose":"청혼하기","wedding":"혼례 올리기","part":"이별하기","welcome":"아이 맞이","gift":"선물하기","shared":"함께하기"}
 const WORDS:={"confess":"한 사람과 연인이 됩니다. 서로의 하루에 한 걸음 더 다가갈까요?",
 	"propose":"마음을 전하고 약혼합니다. 내일부터 두 사람이 만나는 날에 혼례를 올릴 수 있어요.",
 	"wedding":"나무 기러기를 혼례상에 올리고 부부가 됩니다. 앞으로 한집에서 살아갈까요?",
@@ -160,7 +164,7 @@ func _show(next:String,at:=0)->void:
 			for i in P.size(): _add("person",P[i].name,str(i))
 		"person":
 			_add("talk","안부 묻기")
-			_add("gifts","선물 고르기")
+			_add("gifts","선물 · 함께할 일")
 			_add("story","추억 만들기")
 			_add(_relation(),ACTIONS.get(_relation(),"우리 가족"))
 			_add("date","둘이서 나들이")
@@ -172,6 +176,19 @@ func _show(next:String,at:=0)->void:
 			for j in 3:
 				var item:String=P[who].likes[j]
 				_add("gift",P[who].gifts[j]+"   × "+str(farm.item_count(item)),item)
+			_add("paths","함께할 일  ·  %s  %d/3"%[Paths.TITLES[who],kin.journal(who).size()])
+		"paths":
+			var count:int=kin.journal(who).size()
+			if count<3:
+				for j in 2:
+					var o:=Paths.offer(farm,who,count,j)
+					_add("shared","%s  ·  %d분%s"%[o.action,o.time,"  호감 +%d"%mini(o.value,100-kin.points(who)) if kin.points(who)<100 else ""],str(j))
+			if count>0: _add("album","함께 쓴 일지 다시 보기  ·  %d/3"%count)
+		"album":
+			var entries:Array=kin.journal(who)
+			for j in entries.size():
+				var o:=Paths.offer(farm,who,j,entries[j][1])
+				_add("entry","%s  ·  %s"%[_stamp(entries[j][0]),o.action],str(j))
 		"memo":
 			for j in 2:
 				_add("read",P[who].titles[j] if kin.stories(who)>j else "아직 쓰지 않은 페이지",str(j))
@@ -181,7 +198,7 @@ func _show(next:String,at:=0)->void:
 			_add("help_farm","들나물 찾기","forage")
 			_add("help_farm","나란히 쉬기","rest")
 			_add("names","아이 맞이하기")
-			_add("children","아이의 하루")
+			_add("children","아이의 하루 · 돌잡이!" if Dol.available(kin,farm.day) else "아이의 하루")
 			_add("person","배우자와 대화",str(who))
 			_add("photo","혼례 사진")
 			_add("list","인연 목록")
@@ -189,14 +206,31 @@ func _show(next:String,at:=0)->void:
 			for child_name in Family.CHILD_NAMES: _add("welcome",child_name,child_name)
 		"children":
 			for n in kin.children.size(): _add("child",kin.children[n].name+"  ·  "+kin.child_stage(farm,n),str(n))
+			for n in kin.children.size():
+				var child:Dictionary=kin.children[n]
+				var item:=Dol.picked(kin,n)
+				var days:int=child.born+Dol.FIRST_BIRTHDAY-farm.day
+				var status:="돌상 차리기" if days<=0 else "%d일 뒤 첫돌"%days
+				if item!="":status=Dol.OPTIONS[item][0]+" · "+Dol.OPTIONS[item][1]
+				_add("dols",child.name+"의 돌잡이   ·   "+status,str(n))
+		"dols":
+			for key in Dol.ITEMS:_add("pick_dol",Dol.OPTIONS[key][0],key)
 	cursor=clampi(cursor,0,maxi(0,_buttons.size()-1))
 	queue_redraw()
 
 func _why(action:String,arg:String)->String:
+	if action in ["paths","album","entry"]: return ""
 	match action:
 		"list","person","memo","home","photo","gifts","child": return ""
 		"read": return "" if int(arg)<kin.stories(who) else "호감도를 쌓고 추억을 만들어 보세요."
 		"children": return "" if not kin.children.is_empty() else "아직 아이가 없어요."
+		"dols","pick_dol":
+			var i:=int(arg) if action=="dols" else _dol_child
+			if i<0 or i>=kin.children.size():return "아이를 먼저 골라요."
+			if action=="dols" and Dol.picked(kin,i)!="":return ""
+			if not Dol.ready(kin,i,farm.day):return "태어난 지 112일 뒤에 첫돌을 맞아요. 늦어도 괜찮아요."
+			if village or not _near():return "농장에서 배우자와 함께 돌상을 차려요. 평일은 17시부터 만나요."
+			return ""
 		"guide":
 			if _near(): return "이미 가까이에 있어요."
 			return "" if village and _location(who).available else _route()
@@ -215,14 +249,19 @@ func _prompt()->String:
 	if _buttons.is_empty(): return ""
 	var cmd:Array=_buttons[cursor]
 	var why:=_why(cmd[0],cmd[2])
+	if cmd[0]=="shared":
+		var o:=Paths.offer(farm,who,kin.journal(who).size(),int(cmd[2]))
+		return why if why!="" else o.need+"   ·   오늘은 선물 대신 함께 시간을 보내요."
 	if why!="": return why
 	match str(cmd[0]):
+		"paths": return "선물 대신 함께할 수 있는 세 가지 일과 준비물을 알아봐요."
+		"entry","album": return "함께했던 날을 다시 읽어요. 시간도 물건도 들지 않아요."
 		"person": return "마음과 안부를 살펴봐요. 배우자와도 추억을 쌓을 수 있어요."
 		"guide": return "마을에서 움직이는 주민에게 가는 길을 표시해요."
 		"talk": return "오늘은 어떤 하루를 보냈는지 물어봐요."
 		"story": return "함께 기억할 하루   ·   "+kin.story_title(who)
 		"gift": return "가방에서 하나를 꺼내 건넵니다. 오늘 줄 선물을 골라요."
-		"gifts": return "좋아하는 선물 세 가지와 내가 가진 수량을 확인해요."
+		"gifts": return "선물은 1~3, 함께할 일은 4를 선택해요. 한 사람에게 하루 한 가지만 할 수 있어요."
 		"memo","read","photo": return "그날을 다시 떠올려요. 기록은 달라지지 않아요."
 		"help_farm":
 			if cmd[2]=="forage" and farm.companion.kind=="cat":
@@ -231,7 +270,12 @@ func _prompt()->String:
 				return "농장 가장자리에서 제철 채집물을 찾아요. 토요일에는 고양이도 도와줘요."
 			return {"water":"물이 필요한 밭을 함께 돌봐요. 집에 남은 일손마다 한 칸 더 도와요.","rest":"다 같이 쉬며 기력과 마나를 회복해요.","forage":"농장 가장자리에서 제철 채집물을 찾아요."}[cmd[2]]
 		"names","welcome": return "혼례 %d일 뒤부터 첫째를, 첫째를 맞고 %d일 뒤부터 둘째를 맞을 수 있어요."%[Family.FIRST_CHILD, Family.SIBLING_GAP]
+		"dols":
+			var item:=Dol.picked(kin,int(cmd[2]))
+			return Dol.effect(item) if item!="" else "아이의 재능을 골라요. 다음에 와도 늦지 않아요."
+		"pick_dol":return "숫자 또는 방향키로 선택   ·   Enter 확인   ·   Esc 다음에"
 		"child","children":
+			if cmd[0]=="children" and Dol.available(kin,farm.day):return "첫돌을 맞았어요! 아이의 하루에서 함께 돌상을 차려요."
 			if farm.frontier: return "청소년과 견습생을 지나 3년 만에 성인이 돼요. 농장에서 F4로 함께 사냥해요."
 			return "아이와 눈을 맞춰요. 아기는 14일 뒤 유아, 28일 뒤 어린이로 자라요."
 		"date": return "둘만의 시간을 보내요. 결혼한 뒤에도 함께 걸을 수 있어요."
@@ -247,6 +291,9 @@ func _back()->void:
 			if village: _show("person",3)
 			else: _show("list",who)
 		"names","children": _show("home",3 if page=="names" else 4)
+		"dols":_show("children",kin.children.size()+_dol_child)
+		"paths": _show("gifts",3)
+		"album": _show("paths",2)
 		"gifts","memo": _show("person",1 if page=="gifts" else 6)
 		"scene","ask": _show(_return,_previous)
 
@@ -295,9 +342,23 @@ func _child(n:int)->void:
 			line="“오늘은 같이 산에 갈까? 나도 이제 내 몫을 할 수 있어.”"
 	else:
 		line=["“오늘은 내가 물 주는 날! 새싹들이 얼마나 컸는지 자로 재 봤어.”","“내 이름을 쓴 나무 팻말을 만들었어. 우리 밭에 꽂아도 돼?”","“저녁상엔 내가 고른 채소도 올려 줘. 잎이 제일 예쁜 걸로 골랐어.”"][age%3]
+	var item:=Dol.picked(kin,n)
+	if item!="" and (farm.day-row.dol_day)%3==0 and not farm.party.busy(farm,n) and not farm.household.busy(farm,n):
+		line=Dol.VOICES[item][2 if age>=Family.ADULT else 1 if age>=Family.APPRENTICE else 0]
 	_arg=str(n)
 	_choice="child"
-	_scene(row.name+"의 하루   ·   "+stage,line,2,"children",n)
+	var title:String=row.name+"의 하루   ·   "+stage
+	if item!="":title+="   ·   "+Dol.OPTIONS[item][1]
+	_scene(title,line,2,"children",n)
+
+func _dol_memory()->void:
+	var child:Dictionary=kin.children[_dol_child]
+	var item:=Dol.picked(kin,_dol_child)
+	var entry:Array=Dol.OPTIONS[item]
+	_choice="pick_dol"
+	_arg=item
+	_scene("%s의 돌잡이   ·   %s   ·   %s"%[child.name,entry[0],entry[1]],
+		entry[4]+"   "+Dol.effect(item),2,"children",kin.children.size()+_dol_child)
 
 func _act(action:String,arg:String)->void:
 	var err:=_why(action,arg)
@@ -310,10 +371,24 @@ func _act(action:String,arg:String)->void:
 		"person":
 			who=int(arg)
 			_show("person",0 if _near() else 5)
+		"paths","album": _show(action)
+		"entry":
+			var pair:Array=kin.journal(who)[int(arg)]
+			var o:=Paths.offer(farm,who,int(arg),pair[1])
+			_choice="entry"
+			_scene(_stamp(pair[0])+"  ·  "+o.action,o.text,-1,"album",cursor)
 		"guide": close_view(who)
 		"list": _show("list",who)
 		"gifts","memo","home","names","children": _show(action)
 		"child": _child(int(arg))
+		"dols":
+			_dol_child=int(arg)
+			if Dol.picked(kin,_dol_child)=="":_show("dols")
+			else:_dol_memory()
+		"pick_dol":
+			if page!="ask":_ask(action,arg)
+			elif Dol.choose(kin,_dol_child,farm.day,arg):_dol_memory()
+			else:_back()
 		"read":
 			_choice="read"
 			_scene(P[who].titles[int(arg)],kin.story_text(who,int(arg)),1,"memo",cursor)
@@ -334,6 +409,13 @@ func _act(action:String,arg:String)->void:
 			var after:="person"
 			match action:
 				"talk": message=kin.talk(farm,who)
+				"shared":
+					var index:int=kin.journal(who).size()
+					var o:=Paths.offer(farm,who,index,int(arg))
+					title=Paths.TITLES[who]+"  ·  %d장"%(index+1)
+					message=kin.share(farm,who,int(arg))
+					after="paths"
+					at=2
 				"gift":
 					message=kin.gift(farm,who,arg)
 					at=1
@@ -379,9 +461,14 @@ func _stamp(day:int)->String:
 	return "%d년 %s %d일"%[1+floori((day-1)/112.0),["봄","여름","가을","겨울"][floori((day-1)/28.0)%4],1+(day-1)%28]
 
 func _cols()->int:
+	if page in ["paths","album"]: return 1
 	return 3 if page=="list" else 1 if page in ["gifts","memo","children"] else 2
 
 func _box_for(n:int)->Rect2:
+	if page=="gifts": return Rect2(265,118+n*43,329,38)
+	if page=="paths": return Rect2(265,145+n*48,329,41)
+	if page=="dols" or (page=="ask" and _return=="dols"):return DolArt.box(n)
+	if page=="children":return Rect2(265,120+n*43,329,37)
 	if page=="list": return Rect2(23+(n%3)*200,64+floori(n/3.0)*117,194,111)
 	if _cols()==1: return Rect2(265,138+n*47,329,40)
 	return Rect2(262+(n%2)*172,126+floori(n/2.0)*40,166,35)
@@ -548,10 +635,18 @@ func _detail()->void:
 	_text(label,263,85,332,16,PINE)
 	var detail:String=entry.hobby
 	match page:
-		"gifts": detail="가방 속 선물   ·   하루에 하나씩 건넬 수 있어요."
+		"gifts": detail="하루에 한 가지   ·   선물하기 또는 함께할 일"
+		"paths":
+			var count:int=kin.journal(who).size()
+			detail="%s  ·  %d/3장  ·  일주일에 한 장씩"%[Paths.TITLES[who],count]
+			if count<3:
+				_text(Paths.ENTRIES[who][count][0],263,133,333,13,PINE)
+			else:
+				_text("함께한 세 날을 일지에 남겼어요.",263,133,333,13,PINE)
+		"album": detail=Paths.TITLES[who]+"   ·   함께 쓴 일지"
 		"memo": detail="함께 만든 추억   ·   %d / 2"%kin.stories(who)
 		"names": detail="아이 이름을 고르고 두 사람의 마음을 확인하세요."
-		"children": detail="오늘은 아이에게 어떤 이야기를 들을까요?"
+		"children": detail="오늘의 이야기와 첫돌의 추억을 펼쳐 보세요."
 		"home":
 			detail="오늘 함께한 일   ·   "+str({"water":"텃밭 물 주기","rest":"마루에서 쉬기","forage":"들나물 찾기"}.get(kin.help_kind,"한 번")) if kin.help_day==farm.day else "가족과 하루 한 번   ·   물 주기, 채집, 휴식 중 하나"
 			if not _location(who).home: detail="배우자 외출 중   ·   평일 17시 귀가, 주말에는 농장에서 만나요."
@@ -579,8 +674,15 @@ func _detail()->void:
 func _question()->void:
 	draw_rect(Rect2(0,0,640,360),Color("#0a211dcc"))
 	_rect(Rect2(105,78,430,203),IVORY,EARTH,9)
-	_text(ACTIONS[_choice]+"   ·   "+P[who].name,128,114,383,18,WINE,true)
+	var title:String=ACTIONS.get(_choice,"")+"   ·   "+P[who].name
 	var body:String=WORDS.get(_choice,"")
+	if _choice=="pick_dol":
+		title=kin.children[_dol_child].name+"의 돌잡이   ·   "+Dol.OPTIONS[_arg][0]
+		body=Dol.effect(_arg)+". 선택한 재능은 바꿀 수 없어요. 이대로 정할까요?"
+	_text(title,128,114,383,18,WINE,true)
+	if _choice=="shared":
+		var o:=Paths.offer(farm,who,kin.journal(who).size(),int(_arg))
+		body="%s  ·  %s  ·  %d분. 오늘은 선물 대신 같이할까요?"%[o.action,o.need,o.time]
 	if _choice=="gift": body="%s 한 개를 건넬까요? 오늘의 선물은 한 번만 줄 수 있어요."%P[who].gifts[P[who].likes.find(_arg)]
 	if _choice=="welcome": body="아이 이름을 ‘%s’로 정할까요? 두 사람의 농장에서 함께 자랄 거예요."%_arg
 	_para(body,137,151,367,14,INK,23)
@@ -628,12 +730,16 @@ func _scene_draw()->void:
 			var x:=219 if together else 275
 			var y:=214
 			var she:=417 if together else 366
+			if _choice=="pick_dol":
+				x=193
+				she=447
 			draw_circle(Vector2(x,y-6),16,Color("#4a261a40"))
 			draw_circle(Vector2(she,y-6),16,Color("#4a261a40"))
 			Art.sprite(self,"yeon_home",2 if _image==0 else 0,Rect2(x-39,y-103,78,103))
 			Art.sprite(self,"yeon_brides" if _image==0 else "yeon_folk",who,Rect2(she-40,y-105,80,105))
 			if _image==0: _wood_goose()
-			if together:
+			if _choice=="pick_dol":DolArt.celebration(self,_arg)
+			elif together:
 				for i in kin.children.size():
 					_draw_child(i,320 if kin.children.size()==1 else 293+55*i,224)
 			if _image==0 or _choice in ["confess","date","propose","welcome"]:
@@ -644,7 +750,9 @@ func _scene_draw()->void:
 					var py:=fposmod(i*61+_elapsed*(19+i%12),239)
 					draw_rect(Rect2(px,py,3+i%3,2),Color("#ffe2bdbb") if _image!=0 else Color("#fab4bfee"))
 		_rect(Rect2(18,15,221,30),Color("#183f36ed"),EARTH)
-		_text("솔내마을   ·   "+_stamp(kin.married_day if _choice=="photo" else farm.day),18,35,221,13,IVORY,true)
+		var stamp_day:int=kin.married_day if _choice=="photo" else farm.day
+		if _choice=="pick_dol":stamp_day=kin.children[_dol_child].dol_day
+		_text("솔내마을   ·   "+_stamp(stamp_day),18,35,221,13,IVORY,true)
 		_rect(Rect2(0,242,640,118),IVORY,EARTH,0)
 		_text(_heading,29,271,557,17,WINE)
 		_para(_line,29,296,420,14,PINE,20)
@@ -659,7 +767,7 @@ func _draw()->void:
 		return
 	_rect(Rect2(11,9,618,342),PAPER,TEA,11)
 	_rect(Rect2(15,12,610,43),PINE)
-	var heading:String={"list":"인연 수첩","home":"우리 가족","person":"마주 앉아","memo":"우리의 추억","gifts":"마음을 담아","names":"새 식구","children":"아이의 하루"}.get(_return if page=="ask" else page,"인연 수첩")
+	var heading:String={"list":"인연 수첩","home":"우리 가족","person":"마주 앉아","memo":"우리의 추억","gifts":"마음을 담아","paths":"함께할 일","album":"함께 쓴 일지","names":"새 식구","children":"아이의 하루","dols":"첫돌  ·  돌잡이"}.get(_return if page=="ask" else page,"인연 수첩")
 	_heart(Vector2(31,28),2,BERRY)
 	_text(heading,54,41,199,19,IVORY)
 	_text(_stamp(farm.day)+"     ·     "+("솔내마을" if village else "우리 농장"),255,39,247,12,GOLD,true)
@@ -667,6 +775,7 @@ func _draw()->void:
 	_text("Esc   "+("닫기" if page=="list" else "뒤로"),514,38,96,12,INK,true)
 	if page=="list":
 		for i in P.size(): _card(i)
+	elif page=="dols" or (page=="ask" and _return=="dols"):DolArt.draw(self,_dol_child)
 	else: _detail()
 	_rect(Rect2(22,301,596,40),Color("#ead9b3"))
 	_text(_prompt(),30,326,580,13,WINE if note!="" else TEA,true)

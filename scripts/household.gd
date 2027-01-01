@@ -105,7 +105,10 @@ func _workers(f)->Array:
 		if f.day%2==0:slots.reverse()
 		slots.append_array([SPOUSE,SPOUSE])
 		for i in f.family.children.size():
-			if i in slots and f.party.adult(f,i):slots.append(i)
+			if i not in slots:continue
+			if f.party.adult(f,i):slots.append(i)
+			var kid:Dictionary=f.family.children[i]
+			if kid.get("dol")=="rice" and f.day-kid.born>=f.family.APPRENTICE:slots.append(i)
 	if hired:
 		for j in LIMIT:slots.append(HAND)
 	return slots
@@ -253,6 +256,8 @@ func restore(raw:Variant,day:int,family,crops:Dictionary)->bool:
 		if age<family.OLDER:return false
 		helpers+=1
 		free_limit+=2 if age>=family.ADULT else 1
+		var kid:Dictionary=family.children[i]
+		if age>=family.APPRENTICE and kid.get("dol")=="rice" and kid.dol_day<=raw.last_day:free_limit+=1
 	var free:=total-int(raw.paid)
 	if free>0 or helpers>0:
 		if family.spouse<0 or family.help_day!=raw.last_day:return false

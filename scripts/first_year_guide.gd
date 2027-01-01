@@ -32,6 +32,8 @@ var page:=0
 var dish:=""
 var note:=""
 var confirm:=false
+var offer_id:=0
+var celebrating:=false
 
 func setup(world:Node)->void:
 	host=world
@@ -46,8 +48,10 @@ func browse()->void:
 
 func _tab(index:int)->void:
 	page=index
+	celebrating=false
 	note=""
 	confirm=false
+	if page==3:offer_id=0
 	if page==2:
 		var food:=Meal.available(host.state)
 		dish="" if food.is_empty() else food.front()
@@ -63,6 +67,18 @@ func bookmark()->void:
 
 func _decide()->void:
 	var f=host.state
+	if page==3:
+		if offer_id==1 and f.neighborhood.feast>0:
+			celebrating=true
+			return
+		if confirm:
+			note=f.neighborhood.act(f,offer_id)
+			celebrating=offer_id==1 and f.neighborhood.feast>0
+			confirm=false
+		else:
+			note=f.neighborhood.reason(f,offer_id)
+			confirm=note.is_empty()
+		return
 	var id:String=Paths.IDS[selected]
 	if page==2:
 		if not host.Courtyard.BASE_YARD.has_point(host.player):note="집 울타리 안으로 들어와서 밥상을 차려요."
@@ -80,17 +96,31 @@ func _decide()->void:
 	confirm=note.is_empty()
 
 func _input_key(k:int)->void:
+	if celebrating:
+		if k in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER,KEY_F1]:
+			celebrating=false
+			note=""
+		return
 	if k==KEY_F1:hide()
 	elif k==KEY_ESCAPE:
 		if confirm:confirm=false
 		else:hide()
 	elif confirm:
 		if k in [KEY_ENTER,KEY_KP_ENTER]:_decide()
-	elif k==KEY_TAB:_tab((page+1)%3)
+	elif k==KEY_TAB:_tab((page+1)%4)
+	elif k==KEY_G:_tab(3)
 	elif k==KEY_M:_tab(0 if page==2 else 2)
 	elif k==KEY_O:
 		hide()
 		host._open_skills()
+	elif page==3:
+		if k in [KEY_ENTER,KEY_KP_ENTER]:_decide()
+		elif k>=KEY_1 and k<=KEY_5:
+			offer_id=k-KEY_1
+			_decide()
+		elif k in [KEY_UP,KEY_DOWN]:
+			offer_id=posmod(offer_id+(1 if k==KEY_DOWN else -1),5)
+			note=""
 	elif page==0:
 		note=""
 		if k>=KEY_1 and k<=KEY_4:selected=(k-KEY_1)*2
@@ -107,11 +137,17 @@ func _input_key(k:int)->void:
 		elif k in [KEY_ENTER,KEY_KP_ENTER]:_decide()
 
 func _click(p:Vector2)->void:
-	if Rect2(541,24,63,35).has_point(p):_input_key(KEY_ESCAPE)
+	if celebrating:_input_key(KEY_ESCAPE)
+	elif Rect2(541,24,63,35).has_point(p):_input_key(KEY_ESCAPE)
+	elif confirm and page==3:
+		if Rect2(476,266,106,28).has_point(p):_decide()
+		elif Rect2(352,266,112,28).has_point(p):confirm=false
 	elif confirm:
 		if Rect2(437,257,154,35).has_point(p):_decide()
 		elif Rect2(301,257,131,35).has_point(p):confirm=false
-	elif Rect2(258,24,279,35).has_point(p):_tab(floori((p.x-258)/93))
+	elif Rect2(220,24,320,35).has_point(p):_tab(floori((p.x-220)/80))
+	elif page==3:
+		if Rect2(356,101,226,165).has_point(p):_input_key(KEY_1+floori((p.y-101)/33))
 	elif page==0:
 		if Rect2(47,78,185,208).has_point(p):_input_key(KEY_1+floori((p.y-78)/52))
 		elif Rect2(257,86,325,37).has_point(p):
@@ -148,22 +184,31 @@ func _draw()->void:
 	if not visible:return
 	var f=host.state
 	box(Rect2(0,0,640,360),Color("#0c211f85"),0)
+	if celebrating:
+		_feast(f)
+		return
 	box(Rect2(31,23,578,317),Color("#182626ab"),14)
 	box(Rect2(31,19,578,317),Color("#153f37"),14)
-	line_at(49,48,196,"솔내 생활 수첩   /   %d년 차"%(1+(f.day-1)/112),15,PALE)
-	for i in 3:_button(258+i*93,29,86,["진로","성장 길잡이","집밥  M"][i],page==i)
+	line_at(49,48,165,"솔내 생활 수첩   /   %d년 차"%(1+(f.day-1)/112),15,PALE)
+	for i in 4:_button(220+i*80,29,75,["진로","성장 길잡이","집밥  M","이웃  G"][i],page==i)
 	line_at(549,47,51,"Esc  닫기",11,SOFT)
 	match page:
 		0:_paths(f)
 		1:_road(f)
 		2:_table(f)
-	var hints:String=["1~4 분야   ↑↓ 이동   ←→ 세부 일   O 능력치   Tab 다음 쪽   M 집밥","마당 F4  일손 배정   ·   마을 F4  이장 회의   ·   Tab 다음 쪽","←→ 채소 고르기    Enter 밥상 차리기    M 진로로 돌아가기"][page]
+		3:_neighbors(f)
+	var hints:String=["1~4 분야   ↑↓ 이동   ←→ 세부 일   O 능력치   Tab 다음 쪽   M 집밥","마당 F4  일손 배정   ·   마을 F4  이장 회의   ·   Tab 다음 쪽","←→ 채소 고르기    Enter 밥상 차리기    M 진로로 돌아가기","1~5 선택    ↑↓ 이동    Enter 확인    ·    같은 주 나눔 꾸러미는 한 가지만"][page]
 	var hint:String=note if note!="" else hints
 	if confirm:
 		hint=("달걀 1개와 %s 1개로 차릴까요?"%f.CROPS[dish].label if page==2 else "%s 선택 후 28일 동안 유지됩니다. 결정할까요?"%Paths.JOBS[selected])
-		box(Rect2(254,254,332,40),PAPER)
-		_button(303,260,126,"Esc  취소")
-		_button(439,260,139,"Enter  확인",true)
+		if page==3:hint=["기력 10과 2시간 30분을 들여 이웃을 도울까요?","세 시간 동안 온 마을이 모이는 잔치를 열까요?","이번 주에는 당근 씨앗을 받을까요?","이번 주에는 사료를 받을까요?","이번 주에는 주먹밥을 받을까요?"][offer_id]
+		if page==3:
+			_button(352,267,112,"Esc  취소")
+			_button(476,267,106,"Enter  확인",true)
+		else:
+			box(Rect2(254,254,332,40),PAPER)
+			_button(303,260,126,"Esc  취소")
+			_button(439,260,139,"Enter  확인",true)
 	line_at(51,319,541,hint,12,GOLD if confirm or note!="" else PALE)
 
 func _paths(f)->void:
@@ -239,3 +284,60 @@ func _table(f)->void:
 	line_at(62,237,510,f.household.summary(),11,ACTIVE)
 	if not confirm:line_at(62,278,350,"재료는 차리기로 결정할 때만 씁니다.",11,INK)
 	_button(438,260,139,"Enter  밥상 차리기",f.table_day!=f.day)
+
+func _neighbors(f)->void:
+	var n=f.neighborhood
+	var r:int=n.rank()
+	var earned:=mini(n.score(),n.GOAL)
+	var got:Array=n.conditions(f)
+	box(Rect2(47,66,546,231),PAPER)
+	box(Rect2(56,75,281,55),Color("#ead7aa"))
+	line_at(66,94,258,"%s   ·   신뢰 %d / %d   ·   지지 호감 +%d"%[n.RANKS[r],n.score(),n.GOAL,2*r],13,INK)
+	box(Rect2(66,102,260,6),Color("#cfba8c"),3)
+	if earned>0:box(Rect2(66,102,maxi(2,260*earned/n.GOAL),6),ACTIVE,3)
+	var today:bool=n.worked==f.day
+	var count:int=n.actions if n.last==f.day else 0
+	var line:="오늘 내 일 완료" if today else "오늘 일 %d/3회"%count
+	if n.count(f.day,false)>=4:line="이번 주 내 일 완료"
+	line_at(66,123,260,"내 일 %d/4일   ·   이웃 %d/2일   ·   %s"%[n.count(f.day,false),n.count(f.day,true),line],11,INK)
+	line_at(63,149,272,"내 일   같은 일 세 번 또는 두 종류의 일을 해요.",12,ACTIVE)
+	line_at(63,166,272,"이웃   알바·의뢰·큰밭 납품·봉사·품앗이 중 하나",12,ACTIVE)
+	line_at(63,183,272,"각각 하루 +1  ·  7일마다 갱신  ·  쉬어도 유지",11,INK)
+	line_at(63,208,269,"솔내 잔칫날   ·   "+("함께한 날 "+f.Council.stamp(n.feast) if n.feast else "네 가지를 이루면 열려요"),13,INK)
+	var rows:=["신뢰 %d / %d"%[n.score(),n.GOAL],"이웃 일손 %d / %d일"%[n.help,n.SHARES],"한 분야 달인 달성","일터 인수, 이장 당선, 4단계 집 중 하나"]
+	for i in 4:
+		line_at(66,227+i*18,260,("완료   " if got[i] else "준비   ")+rows[i],12,ACTIVE if got[i] else INK)
+	line_at(354,90,231,f.Council.stamp(f.day)+"   /   "+("잔치 뒤의 나눔" if n.feast else "오늘 할 수 있는 일"),13,INK)
+	var buttons:=["1   "+n.task(f.day),"2   잔칫날 다시 보기" if n.feast else "2   솔내 잔치 열기    ·    3시간"]
+	for j in 3:buttons.append("%d   나눔 꾸러미   ·   %s ×%d"%[j+3,n.NAMES[j],2 if n.feast else 1])
+	for j in 5:
+		var ok:bool=(j==1 and n.feast>0) or n.reason(f,j).is_empty()
+		var on:bool=offer_id==j
+		box(Rect2(353,101+33*j,229,28),GOLD if on else (ACTIVE if ok else Color("#e6d8b6")))
+		line_at(362,120+33*j,212,buttons[j],12,INK if on or not ok else PALE)
+	if not confirm:line_at(354,282,230,"품앗이   07~16시  ·  기력 10  ·  150분",11,INK)
+
+func _feast(f)->void:
+	var n=f.neighborhood
+	box(Rect2(37,23,566,314),Color("#153f37"),14)
+	box(Rect2(50,35,540,287),PAPER,9)
+	box(Rect2(61,46,518,132),Color("#354c51"),6)
+	box(Rect2(61,133,518,45),Color("#866041"),3)
+	for i in 13:
+		var x:=77+i*40
+		var y:=54+int(11*sin(PI*i/12.0))
+		draw_line(Vector2(x-16,y-1),Vector2(x+24,y+1),Color("#f4d7a0"),1.5)
+		box(Rect2(x,y,10,12),[GOLD,Color("#f87953"),Color("#a9d4ad")][i%3],4)
+	Art.sprite(self,"homesteads",mini(2,f.improvements.home(f)-1),Rect2(210,65,220,80))
+	for i in 8:
+		var x:=77+i*49+(93 if i>=4 else 0)
+		Art.sprite(self,"neighbors",[1,5,4,12,10,8,13,6][i],Rect2(x,90,45,72))
+	Art.sprite(self,"bapsang",5,Rect2(267,119,107,58))
+	Art.sprite(self,"bapsang",7,Rect2(369,129,56,47))
+	Art.sprite(self,"bapsang",6,Rect2(214,129,62,47))
+	line_at(72,203,495,"솔내 잔칫날     /     "+f.Council.stamp(n.feast),17,INK)
+	line_at(72,226,500,"“처음 오던 날, 그 작은 호미 한 자루 들고 서 있던 게 엊그제 같은데.”",13,INK)
+	line_at(72,246,500,"순덕 어르신이 비워 둔 자리를 톡톡 두드린다. “자, 우리 식구 다 모였네.”",13,INK)
+	line_at(72,272,500,"솔내의 어른  ·  이제 이웃들이 나눔 꾸러미를 두 배로 챙겨 줍니다.",12,ACTIVE)
+	line_at(72,300,311,"내일도 아침 여섯 시에 하루가 시작돼요.",12,INK)
+	_button(423,281,144,"Enter   마을로 돌아가기",true)

@@ -127,6 +127,7 @@ func _support(f)->Dictionary:
 		if amount>0:varied+=1
 		credit+=mini(4,amount)*2
 	var favor:=mini(100,mini(fond,20)+mini(12,mentors*2)+mini(12,desk*2)+mini(12,warm)+credit+mini(12,service()/3)+mini(8,total()))
+	if f.frontier:favor=mini(100,favor+f.neighborhood.rank()*2)
 	var wealth:=assets(f)
 	# Publicly visible, deterministic ballot. Capital gives at most 4 of 31 votes.
 	var votes:=mini(4,floori(wealth/30000.0))+mini(7,network*3/5)+mini(9,favor/11)+mini(5,service()/6)+varied
@@ -293,6 +294,7 @@ func act(f,id:String)->String:
 		f.vitals.spend(4)
 		counts[i]+=1
 		last_service=f.day
+		if f.frontier:f.neighborhood.neighbor(f.day)
 		greet(NEIGHBORS[i],f.day)
 		funds=mini(MAX_FUND,funds+SPONSOR)
 		f.train_class(["forest","ranch","farm","forest"][i],1)

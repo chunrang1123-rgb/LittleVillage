@@ -177,6 +177,7 @@ func answer(farm,choice:int)->Dictionary:
 	_worked.append(site)
 	_last=farm.day
 	_visits[site]+=1
+	if farm.frontier:farm.neighborhood.neighbor(farm.day)
 	cancel()
 	farm.tick(float(MINUTES)/farm.GAME_MINUTES_PER_SECOND)
 	return result

@@ -1,6 +1,7 @@
 extends RefCounted
 ## The cast is deliberately closed: only these six adult residents can be
 ## courted. A child is a household entry and never an index in this cast.
+const PathBook = preload("res://scripts/heart_path.gd")
 const PEOPLE := [
 	{"name":"한서윤","job":"초등학교 교사","age":29,"hobby":"마을 지도를 손으로 그려요.",
 	 "likes":["carrot","potato","cook_ongsimi"],"gifts":["당근","감자","감자옹심이"],
@@ -70,6 +71,7 @@ const OLDER := 28
 const TEEN := 112
 const APPRENTICE := 224
 const Party = preload("res://scripts/family_party.gd")
+const Dol = preload("res://scripts/doljabi.gd")
 const ADULT := Party.ADULT
 const HOME_LINES := [
 	["아이들이 그린 마을 지도에 우리 밭이 제일 크게 나왔어요.", "빈 공책 한 권을 찾아냈어요. 올해 첫 꽃이 핀 날부터 적어 봐요."],
@@ -112,7 +114,7 @@ static func _valid(i: int) -> bool:
 	return i >= 0 and i < PEOPLE.size()
 
 static func _points(row: Dictionary) -> int:
-	return mini(100, row.talks*2 + row.gifts*3 + row.dates*4)
+	return mini(100, row.talks*2 + row.gifts*3 + row.dates*4 + PathBook.total(row.get("journal",[])))
 
 func points(i: int) -> int:
 	return _points(_bonds[i]) if _valid(i) else 0
@@ -169,7 +171,8 @@ func _help_reason(farm,kind:String) -> String:
 	if farm.day<=help_day: return "오늘 함께한 일은 여기까지예요."
 	if kind=="water" and _dry(farm).is_empty(): return "물이 필요한 밭이 없어요."
 	if kind=="rest" and farm.vitals.stamina>=farm.vitals.max_stamina and farm.vitals.mana>=farm.vitals.max_mana:
-		return "기력과 마나가 가득해요."
+		if farm.vitals.health>=farm.vitals.max_health or Dol.total(self,helper_indices(farm),"bow",farm.day)==0:
+			return "기력과 마나가 가득해요."
 	if kind=="forage":
 		var item:String=farm.hillside_id()
 		if farm.item_count(item)>=farm.MAX_ITEM_COUNT or (farm.item_count(item)==0 and farm._inventory.size()>=farm.MAX_ITEM_TYPES):
@@ -183,7 +186,11 @@ func reason(farm, i:int, action:String, arg:String="") -> String:
 	match action:
 		"talk":
 			if today<=bond.talk: return "오늘은 이미 안부를 나눴어요."
+		"shared":
+			if arg not in ["0","1"]: return "함께할 일을 골라 주세요."
+			return PathBook.reason(farm,bond,i,int(arg),points(i))
 		"gift":
+			if bond.has("journal") and today<=bond.journal[-1][0]: return "오늘은 함께한 시간으로 충분해요. 선물은 내일 건네요."
 			if today<=bond.gift: return "선물은 하루에 하나면 충분해요."
 			if points(i)==100: return "마음만으로도 충분해요."
 			var slot:int=PEOPLE[i].likes.find(arg)
@@ -233,6 +240,8 @@ func talk(farm,i:int) -> String:
 	row.talk=farm.day
 	row.talks+=1
 	if row.talks==1: return PEOPLE[i].hello
+	var callback:=PathBook.echo_line(i,row.get("journal",[]),farm.day,farm.DAYS_PER_YEAR)
+	if callback!="" and spouse!=i: return callback
 	if spouse==i:
 		if (farm.day-married_day)%farm.DAYS_PER_YEAR==0 and farm.day>married_day:
 			for kid in children:
@@ -251,6 +260,7 @@ func talk(farm,i:int) -> String:
 				return "%s, 첫걸음을 뗐어요! 둘이서 손을 잡아 주고 마당을 한 바퀴 돌아요."%kid.name
 			if age==OLDER:
 				return "%s, 이제 혼자 물뿌리개를 들겠대요. 함께 물 줄 때 한 줄을 맡겨 볼까요?"%kid.name
+		if callback!="": return callback
 		# Rotate daily details by conversation count, even on a weekly visit.
 		# Only calendar milestones above interrupt the rotation.
 		var week: int = row.talks / 7
@@ -293,6 +303,21 @@ func talk(farm,i:int) -> String:
 	if farm.weather_name()=="Rain": return "소나기가 그칠 때까지 여기 있어요. 처마에 빗방울 떨어지는 소리가 좋아요."
 	if partner==i: return "저녁엔 시간이 좀 나요? 둘이서만 걷고 싶어요."
 	return "오늘은 밭에서 어떤 하루를 보내셨어요? 잠깐 앉아서 얘기해요." if farm.minute_of_day>=960 else "마을에 익숙해졌나요? 다음엔 제가 좋아하는 곳도 보여 드릴게요."
+
+func journal(i:int) -> Array:
+	return _bonds[i].get("journal",[]).duplicate(true) if _valid(i) else []
+
+func share(farm,i:int,pick:int) -> String:
+	var no:=reason(farm,i,"shared",str(pick))
+	if no!="": return no
+	var row:Dictionary=_bonds[i]
+	var pages:Array=row.get("journal",[])
+	var activity:=PathBook.offer(farm,i,pages.size(),pick)
+	if activity.item!="" and not farm.remove_item(activity.item,1): return "가방을 다시 확인해 주세요."
+	pages.append([farm.day,pick])
+	row.journal=pages
+	farm.tick(float(activity.time)/farm.GAME_MINUTES_PER_SECOND)
+	return activity.text
 
 func gift(farm,i:int,item_id:String) -> String:
 	var no:=reason(farm,i,"gift",item_id)
@@ -378,7 +403,7 @@ func help_farm(farm,kind:String) -> String:
 	match kind:
 		"water":
 			var plots:=_dry(farm)
-			var n:=mini(plots.size(),3+count)
+			var n:=mini(plots.size(),3+count+Dol.total(self,able,"rice",farm.day))
 			for j in n:
 				var plot:int=plots[j]
 				if farm.crop_states[plot]==farm.CropState.PLANTED: farm._initial_water(plot)
@@ -390,21 +415,25 @@ func help_farm(farm,kind:String) -> String:
 		"rest":
 			var before_stamina:int=farm.vitals.stamina
 			var before_mana:int=farm.vitals.mana
-			farm.vitals.recover(15+5*count,0,5)
+			var before_health:int=farm.vitals.health
+			farm.vitals.recover(15+5*count+8*Dol.total(self,able,"thread",farm.day),
+				4*Dol.total(self,able,"bow",farm.day),5+5*Dol.total(self,able,"thread",farm.day,APPRENTICE))
 			var scene:="둘이 마루에 앉아 쉬었다."
 			if count>0: scene="%s 덕분에 마루에 방석을 깔고 앉았다."%children[able[0]].name if count==1 else "온 가족이 마루에 모여 부채질을 했다."
 			elif not children.is_empty() and child_stage(farm,children.size()-1) in ["아기","유아"]: scene="마루에 누워 막내의 옹알이를 들었다."
 			result="%s 기력 +%d · 마나 +%d"%[scene,farm.vitals.stamina-before_stamina,farm.vitals.mana-before_mana]
+			if farm.vitals.health>before_health:result+=" · 체력 +%d"%(farm.vitals.health-before_health)
 		"forage":
 			var item:String=farm.hillside_id()
 			var bonus:=cat_forages(farm)
-			if not farm.add_item(item,2 if bonus else 1): return "가방에 빈자리를 만들어 주세요."
+			var extra:=Dol.total(self,able,"book",farm.day)+Dol.total(self,able,"book",farm.day,APPRENTICE)
+			var amount:=mini(1+int(bonus)+extra,farm.MAX_ITEM_COUNT-farm.item_count(item))
+			if not farm.add_item(item,amount): return "가방에 빈자리를 만들어 주세요."
 			var scene:="둘이 농장 둘레를 천천히 걸었다."
 			if count>0: scene="%s 손에 들린 바구니에 나물을 담았다."%children[able[0]].name if count==1 else "온 가족이 농장 둘레에서 바구니를 함께 들었다."
-			if bonus:
-				result="%s 고양이가 풀숲에서 하나 더 찾아냈다! %s +2"%[scene,farm.HILLSIDE_NAMES[item]]
-			else:
-				result="%s %s +1"%[scene,farm.HILLSIDE_NAMES[item]]
+			if bonus:scene+=" 고양이가 풀숲에서 하나 더 찾아냈다!"
+			if amount>1+int(bonus):scene+=" 도감에서 본 나물도 찾았다."
+			result="%s %s +%d"%[scene,farm.HILLSIDE_NAMES[item],amount]
 	help_day=farm.day
 	help_kind=kind
 	if farm.frontier and count>0:
@@ -422,7 +451,7 @@ static func _whole(value:Variant,low:int,high:int)->bool:
 	return (value is int or value is float) and is_finite(float(value)) and value>=low and value<=high and float(value)==floorf(float(value))
 
 static func _read_bond(raw:Variant, day:int) -> Dictionary:
-	if not raw is Dictionary or raw.size()!=7: return {}
+	if not raw is Dictionary or raw.size()!=7+int(raw.has("journal")): return {}
 	var row:Dictionary={}
 	for key in ["talk","gift","date"]:
 		if not _whole(raw.get(key),0,day) or not _whole(raw.get(key+"s"),0,int(raw[key])): return {}
@@ -431,9 +460,12 @@ static func _read_bond(raw:Variant, day:int) -> Dictionary:
 		if (row[key]==0)!=(row[key+"s"]==0): return {}
 	if not _whole(raw.get("stories"),0,2): return {}
 	row.stories=int(raw.stories)
+	if raw.has("journal"):
+		row.journal=PathBook.load_entries(raw.journal,day,row)
+		if row.journal.is_empty(): return {}
 	if row.stories>0 and _points(row)<STORY_NEED[row.stories-1]: return {}
 	# A first relationship requires at least eight distinct days and 5 chats.
-	if row.dates>0 and (row.talks<5 or row.stories<1 or row.talks*2+row.gifts*3<CONFESSION or row.date<8+row.dates):
+	if row.dates>0 and (row.talks<5 or row.stories<1 or row.talks*2+row.gifts*3+PathBook.total(row.get("journal",[]))<CONFESSION or row.date<8+row.dates):
 		return {}
 	return row
 
@@ -480,9 +512,15 @@ func restore(data:Variant,day:int) -> bool:
 	var kids:Array[Dictionary]=[]
 	var earliest:=int(data.married_day)+LEGACY_FIRST_CHILD
 	for kid in data.children:
-		if not kid is Dictionary or kid.size()!=2 or not kid.get("name") is String or kid.name not in CHILD_NAMES: return false
+		if not kid is Dictionary or kid.size()!=2+2*int(kid.has("dol")) or not kid.get("name") is String or kid.name not in CHILD_NAMES: return false
 		if not _whole(kid.get("born"),earliest,day) or (not kids.is_empty() and kid.name==kids[0].name): return false
-		kids.append({"name":kid.name,"born":int(kid.born)})
+		var child:={"name":kid.name,"born":int(kid.born)}
+		if kid.has("dol"):
+			if not kid.dol is String or kid.dol not in Dol.ITEMS: return false
+			if not _whole(kid.get("dol_day"),child.born+Dol.FIRST_BIRTHDAY,day): return false
+			child.dol=kid.dol
+			child.dol_day=int(kid.dol_day)
+		kids.append(child)
 		earliest=int(kid.born)+LEGACY_SIBLING_GAP
 	_bonds=rows
 	partner=love

@@ -94,6 +94,7 @@ func deeds()->void:
 		f.start_farm()
 		for d in range(1,9):
 			f.day=d
+			f.minute_of_day=Game.WAKE_MINUTE
 			f.vitals.refill()
 			for i in [4,5]:f.coop.act(f,i)
 		f.day=224

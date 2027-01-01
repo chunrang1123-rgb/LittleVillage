@@ -139,8 +139,9 @@ func _offer(farm,index:int) -> Dictionary:
 	var payout:=0 if land else roundi(amount*unit*PRICE_PERCENT[maxi(1,stage)]/100.0)
 	var stamina:int=farm.life.cost(site.field,site.stamina,farm.progress) if shift else 0
 	var available:int=farm.item_count(item)
+	var shift_time:int=[150,135,120,105,90][farm.neighborhood.rank()] if shift and farm.frontier else 0
 	var row:={
-		"id":site.id,"title":site.title,"owner":site.owner,"field":site.field,"stage":stage,
+		"shift_time":shift_time,"id":site.id,"title":site.title,"owner":site.owner,"field":site.field,"stage":stage,
 		"shifts":job.shifts,"worked":worked,"tasks":tasks.duplicate(),"wage":wage,"opens":opening_label(farm,index),
 		"stamina":stamina,"batches":job.batches,"price":price,"next_title":next,
 		"duration":duration,"remaining":left,"processing":processing,"ready":ready,
@@ -154,7 +155,9 @@ func _offer(farm,index:int) -> Dictionary:
 		row.action="일손 돕기"
 		row.recipe="%s → %s" % tasks
 		row.stock="품삯 %d원 · 기력 %d" % [wage,stamina]
+		if shift_time:row.stock="%d분 · %d원 · 기력 %d"%[shift_time,wage,stamina]
 		if worked: row.reason="오늘은 이미 도왔어요. 내일 다시 오세요."
+		elif shift_time and farm._active_offset()+shift_time>=farm.ACTIVE_MINUTES:row.reason="근무를 마치기 전에 새벽 2시가 돼요. 내일 봐요."
 		elif not farm.vitals.can_spend(stamina): row.reason="기력이 %d 필요해요. 잠시 쉬었다 오세요." % stamina
 		elif farm.coins>farm.MAX_COINS-wage: row.reason="품삯을 받을 수 있도록 소지금을 조금 사용하세요."
 	elif land:
@@ -242,6 +245,7 @@ func act(farm,index:int) -> String:
 		if not farm.vitals.spend(row.stamina): return "기력이 부족해요."
 		job.last=farm.day
 		job.shifts+=1
+		if farm.frontier:farm.neighborhood.neighbor(farm.day)
 		farm.coins+=row.wage
 		var previous:int=farm.life.points(row.field,farm.progress)
 		farm.life.record(row.field,2)
@@ -254,6 +258,7 @@ func act(farm,index:int) -> String:
 		if experience>0: suffix+=" · %s 경험 +%d"%[farm.career.TITLES[farm.career.IDS.find(trained)],experience]
 		if experience>0 and farm.career.xp(trained)==200: suffix+=" · 달인 달성!"
 		elif previous_level<farm.career.level(): suffix+=" · Lv.%d!"%farm.career.level()
+		if row.shift_time:farm.tick(float(row.shift_time)/farm.GAME_MINUTES_PER_SECOND)
 		return "%s 일손 · 품삯 +%d원%s" % [row.title,row.wage,suffix]
 	if row.id=="land":
 		if not farm.add_item(row.item_id,row.amount): return "가방에 자리를 비워 주세요."

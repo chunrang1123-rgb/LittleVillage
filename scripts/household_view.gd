@@ -158,7 +158,7 @@ func _family(f,h)->void:
 		if adult:
 			_button(_child(i),"%d  "%(8+i)+("동행 중" if active else "예약 취소" if h.tomorrow==i else "내일 동행" if h.busy(f,i) else "함께 사냥"),active or h.tomorrow==i)
 		else:_line(208,y+17,84,"동행까지 %d일"%(f.party.ADULT-age),10,MUTED)
-	_line(45,247,247,"성인이 되면 집안일 두 가지 또는 사냥 동행",11,RUST)
+	_line(45,247,247,"성인 일손 2회(쌀 +1회) 또는 사냥 동행",11,RUST)
 
 func _draw()->void:
 	if not visible or not is_instance_valid(host):return

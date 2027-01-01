@@ -11,6 +11,17 @@ const DAILY:=2
 const DAY_TOTAL:=3
 const MASTERY:=200
 const STEP:=20
+const Practice=preload("res://scripts/practice_ledger.gd")
+var practice:=Practice.new()
+var challenge_days:int:
+	get:return practice.days
+
+func note_challenge(day:int)->void:
+	practice.note(day)
+
+func valid_practice(jobs,coop,sports,winter)->bool:
+	return practice.spent()==0 or practice.tally(jobs,coop,sports,winter).left>=0
+
 var records:Dictionary={}
 func _init()->void:
 	for id in IDS: records[id]=[0,0,0]
@@ -36,7 +47,7 @@ func rank(id:String)->int:
 	return n
 
 func bonus(id:String)->int:
-	return maxi(0,rank(id)-2)
+	return maxi(0,rank(id)-2)+int(id in IDS and id in practice.tracks)
 
 func daily_left(day:int)->int:
 	var left:=DAY_TOTAL
@@ -52,10 +63,12 @@ func train(id:String,amount:int,day:int)->int:
 	return earned
 
 func snapshot()->Dictionary:
-	return records.duplicate(true)
+	var result:=records.duplicate(true)
+	if not practice.empty():result["practice"]=practice.snapshot()
+	return result
 
 func restore(data:Variant,day:int)->bool:
-	if not data is Dictionary or data.size()!=IDS.size(): return false
+	if not data is Dictionary or data.size()!=IDS.size()+int(data.has("practice")): return false
 	var checked:={}
 	for id in IDS:
 		var row:Variant=data.get(id)
@@ -67,5 +80,8 @@ func restore(data:Variant,day:int)->bool:
 			if row[1]!=0 or row[2]!=0: return false
 		elif row[1]<1 or row[2]<1 or row[0]>(row[1]-1)*DAILY+row[2]: return false
 		checked[id]=[int(row[0]),int(row[1]),int(row[2])]
+	var ledger:=Practice.new()
+	if data.has("practice") and not ledger.restore(data.practice,day,checked):return false
+	practice=ledger
 	records=checked
 	return true

@@ -126,6 +126,7 @@ func act(farm,ship:=false,pick:="")->String:
 		if ship:
 			if farm.coins>farm.MAX_COINS-r.delivery: return "소지금 한도를 확인하세요."
 			farm.coins+=r.delivery
+			if farm.frontier:farm.neighborhood.neighbor(farm.day)
 			note="%s %d개 일괄 납품 · +%d원"%[r.label,r["yield"],r.delivery]
 		else:
 			if not farm.add_item(crop,r["yield"]): return "가방에 수확할 자리를 마련해 주세요."

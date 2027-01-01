@@ -99,6 +99,8 @@ const NeighborJobs=preload("res://scripts/neighbor_jobs.gd")
 var jobs:=NeighborJobs.new()
 const Council=preload("res://scripts/council.gd")
 var council:=Council.new()
+const Neighborhood=preload("res://scripts/neighborhood.gd")
+var neighborhood:=Neighborhood.new()
 const Hills=preload("res://scripts/hill_stamps.gd")
 var hills:=Hills.new()
 const Grasses=preload("res://scripts/wildgrass.gd")
@@ -122,7 +124,9 @@ func train_class(id:String,amount:=1)->int:
 	var old:=career.level()
 	# Skills still share the original six career meters. Specialty days track
 	# what was actually done, so diving never becomes a day spent fishing.
-	if frontier and amount>0:pathways.record(id,day)
+	if frontier and amount>0:
+		pathways.record(id,day)
+		neighborhood.record(day,id)
 	var shared:String={"dive":"water","dungeon":"hunt"}.get(id,id)
 	var got:=career.train(shared,amount,day)
 	if got>0 and old!=career.level(): vitals.apply_level(career.level())
@@ -879,6 +883,7 @@ func _housing_collect_members(target: int, ready: Array[int], individual: bool =
 	progress.record("ranch",count)
 	life.record("ranch",count)
 	train_class("ranch",count)
+	if skilled and frontier:career.note_challenge(day)
 	var note := guardians.record("jujak",day)
 	if skilled:note="숙련 보상 +1  "+note
 	if individual:
@@ -994,6 +999,7 @@ func complete_order(index: int) -> String:
 		return "의뢰를 완료할 수 없습니다."
 	coins += reward
 	_completed_orders.append(index)
+	if frontier:neighborhood.neighbor(day)
 	return "%s 의뢰 완료 · +%d원" % [order.title, reward]
 
 func _season_cycle() -> int:
@@ -1033,6 +1039,7 @@ func complete_seasonal_order(index: int) -> String:
 	if not _exchange(order.needs, {}):
 		return "의뢰를 완료할 수 없습니다."
 	coins += reward
+	if frontier:neighborhood.neighbor(day)
 	var cycle := _season_cycle()
 	if _seasonal_claim_cycle != cycle:
 		_seasonal_claim_cycle = cycle
@@ -1218,6 +1225,7 @@ func skill_harvest(target: int, success: bool) -> String:
 		return "Harvest is not ready."
 	var result := _perform_action(target, 1 if success else 0, SKILL_MANA_COST if success else 0)
 	if success and not harvest_ready(target):
+		if frontier:career.note_challenge(day)
 		result += " Skill bonus +1!"
 	return result
 
@@ -1766,7 +1774,7 @@ func snapshot() -> Dictionary:
 	if not travel.empty(): data["travel"]=travel.snapshot()
 	if not jobs.empty(): data["jobs"]=jobs.snapshot()
 	if not civic.empty(): data["civic"]=civic.snapshot()
-	if career.total()>0: data["career"]=career.snapshot()
+	if career.total()>0 or career.challenge_days>0: data["career"]=career.snapshot()
 	if frontier and not pathways.empty():data["pathways"]=pathways.snapshot()
 	if dive_day>0: data["dive_day"]=dive_day
 	if not life.empty(): data["life"]=life.snapshot()
@@ -1791,6 +1799,7 @@ func snapshot() -> Dictionary:
 	var data_rumors:=rumors.snapshot()
 	if not data_rumors.is_empty():data["rumors"]=data_rumors
 	if hills.last.max()>0:data["hill_walk"]=hills.snapshot()
+	if frontier:data["neighborhood"]=neighborhood.snapshot()
 	if not council.empty():data["council"]=council.snapshot()
 	if snowman_stage > 0 and weather_name()=="Snow": data["snowman_stage"] = snowman_stage
 	if home_level > 1:
@@ -2011,6 +2020,7 @@ func restore(data: Dictionary) -> bool:
 		if next_coop.shop.frontier_lot():return false
 		for id in next_coop.shop.basket:
 			if next_coop.shop.frontier_only(id):return false
+	if not next_career.valid_practice(next_jobs,next_coop,next_sports,next_winter):return false
 	var next_life := LifeSkills.new()
 	if data.has("life"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_life.restore(data.life,next_progress):
@@ -2118,6 +2128,9 @@ func restore(data: Dictionary) -> bool:
 	var next_tree_timers: Array[float] = [0.0, 0.0]
 	var next_buildings:=FarmBuildings.new()
 	var new_ranch:=data.has("farm_buildings")
+	var next_neighborhood:=Neighborhood.new()
+	if data.has("neighborhood") and (not new_ranch or not next_neighborhood.restore(self,data.neighborhood,int(data.day))):return false
+	if next_neighborhood.memory>next_career.total()/2+mini(40,next_council.service()):return false
 	if new_ranch and (not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_buildings.restore(data.farm_buildings)):return false
 	var next_cow_state := int(CowState.HUNGRY)
 	var next_cow_timer := 0.0
@@ -2278,6 +2291,12 @@ func restore(data: Dictionary) -> bool:
 		var staged:={"frontier":new_ranch,"fields":next_fields,"buildings":next_buildings,"_housing":next_housing,"garden":next_garden,"mushroom_day":int(data.get("mushroom_day",0))}
 		if not next_site.valid(staged):return false
 	var next_interior:=Interior.new()
+	if next_neighborhood.feast:
+		var has_master:=false
+		for id in Career.IDS:
+			if next_career.xp(id)>=Career.MASTERY:has_master=true
+		if not has_master:return false
+		if next_coop.owned()==0 and next_council.wins==0 and next_home_level+next_improvements.level("house")<4:return false
 	if data.has("interior") and (not new_ranch or not next_interior.restore(data.interior,next_home_level+next_improvements.level("house"))):return false
 	var next_household:=Household.new()
 	if data.has("household") and (not new_ranch or not next_household.restore(data.household,int(data.day),next_family,CROPS)):return false
@@ -2343,9 +2362,11 @@ func restore(data: Dictionary) -> bool:
 	sports=next_sports
 	paddy=next_paddy
 	council=next_council
+	neighborhood=next_neighborhood
 	travel=next_travel
 	civic=next_civic
 	career=next_career
+	if new_ranch and not data.has("neighborhood"):neighborhood.inherit_work(self)
 	vitals = next_vitals
 	mine.bind_vitals(vitals)
 	tilled = next_tilled

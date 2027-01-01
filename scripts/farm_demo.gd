@@ -718,6 +718,9 @@ func _save_morning() -> void:
 	elif state.frontier and state.day in [225,449,1009]:
 		_notify({225:"세 번째 봄 · 서쪽 벌판에서 미경의 가게와 이장님의 땅을 인수할 수 있어요.",449:"다섯 번째 봄 · 큰밭과 가게의 2단계 확장이 열렸어요.",1009:"열 번째 봄 · 직판장과 시설 농장으로 마지막 확장을 할 수 있어요."}[state.day])
 		message_time=10.0
+	elif state.frontier and state.day%7==2 and (state.day<=23 or state.neighborhood.ready(state)):
+		_notify("오늘은 온 마을의 잔칫날을 열어 볼까요?  ·  F1 → G" if state.neighborhood.ready(state) else "이웃을 도우면 마을의 신뢰가 쌓여요.  ·  F1 → G 품앗이 장부")
+		message_time=8.0
 	elif state.council.joined and state.day>=323 and posmod(state.day-1,112) in [98,105] and not state.council.chief(state.day) and state.council.last_vote<state.day-7:
 		_notify("겨울 28일까지 이장 선거가 열려요.  ·  마을 F4에서 지지와 출마 조건 확인")
 		message_time=10.0

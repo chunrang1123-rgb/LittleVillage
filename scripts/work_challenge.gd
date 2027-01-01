@@ -80,7 +80,7 @@ func _ready() -> void:
 	_feedback_label = _label(Vector2(68, 233), Vector2(504, 31), 14, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	_time_label = _label(Vector2(68, 283), Vector2(504, 20), 12, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	_footer = _label(Vector2(68, 305), Vector2(504, 18), 11, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_footer.text = "실패해도 기본 생산물 획득   |   Esc  취소 (작업하지 않음)"
+	_footer.text = "하루 첫 성공에 도장 하나  ·  O → T 솜씨 전수  ·  실패해도 기본 수확  ·  Esc 취소"
 	close_challenge()
 
 func _label(at: Vector2, extent: Vector2, point_size: int, color: Color, alignment: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:

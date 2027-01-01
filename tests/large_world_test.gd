@@ -188,6 +188,7 @@ func old_exit()->void:
 	check(not area.visible and w.player==w.EXITS.village and not w._modal_open(),"Esc returns through the correct gate")
 
 func work_and_buy()->void:
+	farm.minute_of_day=farm.WAKE_MINUTE  # Six paid shifts now take most of a day.
 	farm.coins=0
 	farm.vitals.refill()
 	var earned:=0

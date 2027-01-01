@@ -38,6 +38,7 @@ func _owner()->Farm:
 	f.add_item("iron",12)
 	for d in range(1,9):
 		f.day=d
+		f.minute_of_day=f.WAKE_MINUTE
 		f.vitals.refill()
 		f.coop.act(f,5)
 	f.day=224

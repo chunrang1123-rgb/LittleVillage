@@ -38,7 +38,8 @@ func choose(f,i:int)->String:
 	return "%s, 같이 산에 가자! 사냥할 때 서로의 뒤를 지켜요."%f.family.children[i].name
 
 func preview_hit(f)->int:
-	return 1+level(member) if adult(f,member) else 0
+	if not adult(f,member):return 0
+	return 1+level(member)+int(f.family.Dol.picked(f.family,member)=="bow")
 
 func assist(f)->int:
 	var hit:=preview_hit(f)

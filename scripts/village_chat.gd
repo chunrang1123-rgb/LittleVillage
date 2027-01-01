@@ -107,6 +107,10 @@ func open(c,who:Dictionary,text:String)->void:
 		replies[0]=[scene[0],scene[1],scene[part]]
 	if lead>=0:replies[1]=["이웃 소식",NEWS[lead][1],NEWS[lead][2]]
 	if who.id=="village" and c.avatar.distance_to(c.Square.CENTER)<135:replies[1]=daily
+	if c._farm.frontier and who.id=="village":
+		var standing=c._farm.neighborhood
+		var line:String=["처음엔 모판 하나 나르는 것도 큰 힘이 돼요. 마당에서 F1, G를 눌러 품앗이를 찾아봐요.","이제 얼굴이 익었네. 이번 주에도 일손을 보태면 씨앗이랑 사료 중에 하나 챙겨 가요.","누가 내 밭을 맡아 주겠냐고 물으면 다들 당신 얘기를 해요.","한 해 두 해 손을 보태 주더니 이제 마을 살림을 다 아네요.","그날 잔치에 처음 이사 왔을 때 사진을 가져갔지요. 애들까지 다 웃더군요."][standing.rank()]
+		replies[1]=["마을살이","요즘 제 몫은 하고 있나요?",line]
 	if who.pos!=c.avatar:c.facing=c.avatar.direction_to(who.pos)
 	c._keys.clear()
 	c.walking=false
