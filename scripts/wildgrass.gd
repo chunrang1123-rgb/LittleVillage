@@ -120,6 +120,7 @@ func _clean(c,p:Vector2)->bool:
 		if trail.Lake.inside(p-(trail.POND if forest else trail.BASIN),forest,42.):return false
 		if not forest and trail.CLIFF.grow(27).has_point(p):return false
 	if c.id=="village":
+		if Rect2(749,453,68,64).has_point(p) or Rect2(692,-223,233,140).has_point(p):return false
 		if c.streets.margin(p)<20 or c.Precinct.contains(p) or c.Precinct.contains(p+Vector2(0,18)):return false
 		if c.District.Park.PARK.grow(10).has_point(p):return false
 		if absf(p.x-c.District.river(p.y))<64:return false

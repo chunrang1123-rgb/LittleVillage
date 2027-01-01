@@ -4,6 +4,7 @@ const Tales=preload("res://scripts/porch_stories.gd")
 const VisitPlan=preload("res://scripts/porch_plan.gd")
 const Villas:=[1,4,5,6,7,10,11,14,15,18,19]
 const SEAT:=Vector2(320,184)
+var news:=""
 
 func _init()->void:
 	_plan=VisitPlan.new()
@@ -52,9 +53,6 @@ func _draw()->void:
 		line(_plan.hint(foot) if _route.is_empty() else "이웃에게 가는 중  ·  방향키로 멈추기",119,340,320,13,CREAM)
 		_button(ACTION,"T   "+row[1]+" 만나기",GOLD,INK)
 	else:
-		_panel(Rect2(15,193,610,117),CREAM,7)
-		Art.sprite(self,"neighbors",row[2],Rect2(26,200,72,102))
-		line(row[1],111,223,488,16,color)
-		line(row[3],111,258,498,15,INK)
-		line(row[4],111,284,498,15,INK)
+		var actor:String=["grandma","elder","customer","cook","customer","farmer","customer","market","smith","farmer","grandma","seeds","market","customer","elder","market"][site]
+		Chat.panel(self,actor,row[1],news if news!="" else row[3]+"  "+row[4],room_time,false,"warm",209,room_time-said_at)
 		_button(ACTION,"Enter   둘러보기",GOLD,INK)

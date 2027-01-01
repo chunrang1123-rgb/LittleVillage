@@ -1,5 +1,6 @@
 extends RefCounted
 ## Indoor coordinates are feet positions. Each prop owns its walk-blocking base.
+const Decor=preload("res://scripts/interior_decor.gd")
 const Art=preload("res://scripts/minhwa_art.gd")
 const Cue=preload("res://scripts/npc_cue.gd")
 const Actor=preload("res://scripts/rural_actor.gd")
@@ -73,20 +74,35 @@ func configure(i:int)->void:
 	shapes.append(Rect2(guest.x-13,guest.y-7,26,14))
 	var x1:int=left/2
 	var x2:int=(640+right)/2
-	_add(row[2],x1,133,86)
-	_add(row[3],x2,133,86)
-	_add(row[4],x1+[-26,18,0][site%3],286,67)
-	_add(row[5],x2+[20,-15,0][site%3],286,67)
-	_add(1,44,143,44)
-	_add(1,596,143,44)
-	_add(1,left+38,129,47)
-	_add(1,right-38,129,47)
-	if site<6:
-		_add(2,left+50,174,70)
-		_add(2 if site!=1 else 11,right-50,174,70)
-	else:
-		_add(17 if site<12 else 31 if site>=15 else 11,left+51,169,52)
-		_add(17 if site<12 else 31 if site>=15 else 11,right-51,169,52)
+	# The outer shelves are high. The side rooms lead past low, staggered
+	# tables and displays. Leave the space next to the conversational NPC free.
+	var diner:=site>=6 and site<=11
+	var stagger:int=[-20,9,17,-12,21][site%5]
+	_add(row[2],x1+stagger/2,140,91)
+	_add(row[3],x2-stagger/2,155 if diner and site!=11 else 141,92)
+	_add(83 if site in [0,2,5,9,11,16] else 1,40,161,43)
+	_add(79 if diner else 1,599,157,46)
+	# Small props use additional painted atlases in groups of sixteen.
+	# homely starts at 32, bapsang at 48, cafe at 64, porch_objects at 80.
+	const DETAIL:=[
+		[29,13,2,1,2,11],[10,11,11,2,10,11],[44,46,14,15,45,51],
+		[7,6,11,2,6,7],[13,8,2,2,12,11],[2,5,1,13,83,4],
+		[38,37,19,17,49,53],[19,81,26,29,81,42],[39,17,19,26,20,37],
+		[36,53,39,38,49,81],[38,53,26,17,39,37],[77,81,79,1,79,42],
+		[44,46,45,26,51,24],[25,11,15,11,43,25],[26,27,23,27,24,26],
+		[14,29,28,31,31,42],[30,31,28,29,42,30]]
+	var goods:Array=DETAIL[site]
+	var lower_left:=x1-22 if site%2==0 else x1+26
+	var lower_right:=x2-24 if site%2==0 else x2+24
+	_add(goods[0],lower_left,281,72)
+	_add(goods[1],lower_right,288,72)
+	_add(goods[4],lower_left+65 if site%2==0 else lower_left-64,295,50)
+	_add(goods[5],lower_right+65 if site%2==0 else lower_right-65,284,47)
+	_add(goods[2],left+39,135,55)
+	_add(goods[3],right-38,143,58)
+	if diner:
+		_add(81 if site==11 else 53,249,182,55)
+		_add(42 if site==11 else 37,388,178,49)
 	furniture.sort_custom(func(a,b):return a[2]<b[2])
 
 func _add(id:int,x:int,y:int,w:int)->void:
@@ -150,60 +166,11 @@ func portrait(c,x:int,y:int,h:int)->void:
 	c.draw_texture_rect_region(tex,Rect2(x-w/2,y-h,w,h),src)
 
 func _floor(c,tone:Color)->void:
-	var wood:=site in [0,2,6,7,8,9,10,11,13,15,16]
-	var board:=Color("deab72") if wood else Color("e8dbc5").lerp(tone,0.13)
-	var wall:=Color("fae9c4").lerp(tone,0.15)
-	c.draw_rect(Rect2(7,35,626,279),DARK)
-	c.draw_rect(Rect2(12,39,616,269),board.darkened(0.14))
-	var h:=14 if wood else 24
-	for y in range(88,308,h):
-		var stride:=60 if wood else 32
-		for x in range(12-(30 if wood and y%28==4 else 0),628,stride):
-			var off:=clampi(x,12,628)
-			var tile:=Rect2(off,y,mini(628,x+stride)-off-1,mini(h,308-y)-1)
-			var bias:=posmod(y*23+x*31+site,9)
-			c.draw_rect(tile,board.lightened(bias*0.013))
-			if wood:
-				c.draw_rect(Rect2(off+4,y+3,minf(24,tile.size.x-6),1),Color("ffeecc44"))
-				c.draw_rect(Rect2(off+10,y+9,minf(12,tile.size.x-12),1),Color("88482a28"))
-	# Wainscot, windows, cross-corridor and the entry doormat.
-	c.draw_rect(Rect2(12,39,616,49),wall)
-	for x in range(12,628,14):
-		c.draw_rect(Rect2(x,40,1,39),wall.darkened(0.08))
-	for y in [39,77,85]:
-		c.draw_rect(Rect2(12,y,616,4),Color("805030"))
-		c.draw_rect(Rect2(12,y,616,1),Color("e7af69"))
-	for x in [38,157,240,400,484,602]:
-		Art.sprite(c,"desks",3,Rect2(x-18,44,36,34))
-		c.draw_colored_polygon(PackedVector2Array([Vector2(x-16,89),Vector2(x+15,89),Vector2(x-2,141),Vector2(x-34,141)]),Color("ffefad36"))
-	c.draw_rect(Rect2(12,89,616,7),Color("46271831"))
-	for x in [left,right]:
-		for r in [Rect2(x-8,36,16,141),Rect2(x-8,239,16,70)]:
-			c.draw_rect(Rect2(r.position+Vector2(5,4),r.size),Color("57341730"))
-			c.draw_rect(r,DARK)
-			c.draw_rect(r.grow(-2),tone.lerp(Color("bc996c"),0.55))
-			c.draw_rect(Rect2(r.position+Vector2(2,2),Vector2(3,r.size.y-4)),Color("fae4b4"))
-			c.draw_rect(Rect2(x-10,r.end.y-13,20,13),DARK)
-			c.draw_rect(Rect2(x-8,r.end.y-11,16,7),Color("c6844a"))
-		c.draw_rect(Rect2(x-7,181,14,58),Color("a47145"))
-		for y in range(183,239,6): c.draw_rect(Rect2(x-6,y,12,3),Color("e3b37c"))
-	c.draw_rect(Rect2(281,269,78,46),tone.darkened(0.17))
-	c.draw_rect(Rect2(284,272,72,41),Color("ffd284"))
-	c.draw_rect(Rect2(286,274,68,39),tone)
-	c.draw_line(Vector2(315,303),Vector2(320,308),PALE,2)
-	c.draw_line(Vector2(320,308),Vector2(325,303),PALE,2)
+	Decor.room(c,site,left,right,tone)
 
 func _staff(c,tone:Color)->void:
 	portrait(c,320,110,48)
-	c.draw_rect(Rect2(264,103,112,28),DARK)
-	c.draw_rect(Rect2(266,104,108,24),tone)
-	c.draw_rect(Rect2(266,104,108,7),Color("f8c775"))
-	c.draw_rect(Rect2(266,112,108,2),Color("9c5935"))
-	c.draw_rect(Rect2(266,126,108,2),Color("ad7343"))
-	c.draw_rect(Rect2(345,94,19,13),DARK)
-	c.draw_rect(Rect2(347,96,15,8),Color("869aa5"))
-	c.draw_rect(Rect2(274,102,16,5),Color("f4ecda"))
-	c.line("안내",281,125,78,10,PALE,HORIZONTAL_ALIGNMENT_CENTER)
+	Decor.counter(c,site,tone)
 
 func _person(c,p:Vector2,d:Vector2,m:bool,f:float)->void:
 	c.draw_set_transform(p.round(),0,Vector2(1.45,1.45))
@@ -230,8 +197,7 @@ func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:
 		if not placed and p.y<y-4:
 			_person(c,p,d,m,f)
 			placed=true
-		if obj[0]!=2: c.draw_rect(Rect2(x-w*0.4,y-5,w*0.8,6),Color("49242036"))
-		Art.sprite(c,"desks" if obj[0]<16 else "interiors",obj[0]%16,Rect2(x-w/2,y-w,w,w))
+		Decor.prop(c,obj[0],x,y,w,p)
 	if not placed: _person(c,p,d,m,f)
 	if labels:
 		var names:Array=[PLANS[site][0],"안내 창구",PLANS[site][1]]

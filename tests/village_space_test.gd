@@ -5,7 +5,7 @@ const Region := preload("res://scripts/region_map.gd")
 const D := preload("res://scripts/district.gd")
 const Farm := preload("res://scripts/game_state.gd")
 const Art := preload("res://scripts/minhwa_art.gd")
-# Archived ground anchors from v0.3.0. Every sprite retained its footprint.
+# Archived ground anchors from v0.3.0. Use the historical footprint even when new roofs change size.
 # Compare the same building to its nearest neighbour in each version, even
 # when that neighbour changes. No legacy game files are needed to run this.
 const OLD_TOWN := Rect2(24,-318,1800,1020)
@@ -41,6 +41,11 @@ func building(label: String, foot: Vector2, w: float, h: float, old_foot: Vector
 	if solid:
 		check(town.blocked(foot-Vector2(0,14)),"blocker under "+label)
 	lots[label] = box
+	var archived:={"villa 1":[89,65],"villa 4":[104,76],"villa 5":[79,58],"villa 6":[109,81],
+		"villa 7":[100,86],"villa 10":[78,64],"villa 11":[117,102],"villa 18":[89,72],"villa 19":[125,84],"side 5":[65,58]}
+	if label in archived:
+		w=archived[label][0]
+		h=archived[label][1]
 	old_lots[label] = Rect2(old_foot.x-w*0.5,old_foot.y-h,w,h)
 
 func spacing(bounds: Rect2, buildings: Dictionary, current: bool) -> Dictionary:

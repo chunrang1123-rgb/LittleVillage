@@ -3,7 +3,7 @@ extends RefCounted
 ## player or spends time. Each active rest spends just ten in-game minutes.
 const Art=preload("res://scripts/minhwa_art.gd")
 const Actor=preload("res://scripts/rural_actor.gd")
-const SEATS:=[Vector2(550,244),Vector2(1310,320),Vector2(2260,265),Vector2(2750,280),Vector2(690,-139),Vector2(1070,799)]
+const SEATS:=[Vector2(550,244),Vector2(1310,320),Vector2(2260,265),Vector2(2750,280),Vector2(577,-97),Vector2(1070,799)]
 const PARK:=[Vector2(3132,852),Vector2(3340,907),Vector2(3554,915),Vector2(3813,769)]
 const FLOWERS:=preload("res://scripts/avenue.gd").SEATS
 const LINES:=["꽃잎이 무릎에 한 장 내려앉았어요.","풀벌레 소리 사이로 버스가 지나가요.","낙엽을 밟는 소리가 골목 끝에서 들려요.","호주머니 속 군밤이 아직 따뜻해요."]
@@ -19,7 +19,7 @@ func reset()->void:
 
 func nearest(c)->Vector2:
 	if c.id!="village":return Vector2.INF
-	for bank in [SEATS,PARK,FLOWERS,c.Precinct.benches()]:
+	for bank in [c.Square.BENCHES,SEATS,PARK,FLOWERS,c.Precinct.benches()]:
 		for s in bank:
 			if c.avatar.distance_squared_to(s)<1444:return s
 	return Vector2.INF

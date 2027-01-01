@@ -59,6 +59,9 @@ static func _build()->void:
 		if i in D.PUBLIC or i in [9,16,17]:continue
 		var a:Array=D.VILLAS[i]
 		var left:bool=i in [1,5,7,10,14,19]
+		if i==1:
+			_add(Vector2(a[1],a[2]),HOME,i,[62,78,55,36,STONE,0,"925636"])
+			continue
 		var wide:int=mini(123,a[3]/2+61)
 		_add(Vector2(a[1],a[2]),HOME,i,[wide if left else 84,84 if left else wide,50+i%4*5,32+i%3*6,[TIMBER,STONE,PLANT][i%3],0,"925636"])
 	for i in D.DINERS.size():

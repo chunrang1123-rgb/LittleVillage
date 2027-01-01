@@ -124,7 +124,7 @@ static func _drift(c: CanvasItem, season: String, t: float, wind: bool) -> void:
 
 static func sky(c: CanvasItem, id: String, minute: int, season: String, weather: String, t: float, market: bool, dark: float, origin:=Vector2.ZERO) -> void:
 	if weather=="Rain":
-		c.draw_rect(PLAY,Color("#3656832a"))
+		c.draw_rect(Rect2(Vector2(24,53)-Vector2(24,53)/c._zoom,Vector2(640,360)/c._zoom) if id=="village" and "_zoom" in c else PLAY,Color("#3656832a"))
 		for i in range(95):
 			var p := _air_point(i,t,weather)
 			if id=="village" and "pause_seat" in c and c.pause_seat.sitting and c.pause_seat.roof and Rect2(c.pause_seat.foot-origin-Vector2(28,38),Vector2(56,37)).has_point(p):continue

@@ -67,6 +67,9 @@ func follow(c,delta:float)->void:
 	var water:=clampf(1.-dist/152.,0,1)
 	var falls:=0. if forest else clampf(1.-c.avatar.distance_to(Vector2(1518,883))/337.,0.,1.)
 	var level:=maxf(falls*.64,water*.20)
+	if c.id=="village":
+		level=.21*clampf(1.-c.avatar.distance_to(c.Square.CENTER)/180.,0.,1.)
+		falls=0.
 	if not c.listening or level<.002:
 		if playing:stop()
 		return
@@ -75,4 +78,4 @@ func follow(c,delta:float)->void:
 		volume_db=-54.
 		play()
 	volume_db=move_toward(volume_db,linear_to_db(level),delta*56)
-	pitch_scale=1.07-.28*falls
+	pitch_scale=1.55 if c.id=="village" else 1.07-.28*falls

@@ -229,6 +229,8 @@ func step_walk(speed:float,dt:float)->void:
 	_stuck=_stuck+dt if before.distance_squared_to(_area.avatar)<0.01 else 0.0
 	if _area.avatar.distance_to(target)<14 or route.is_empty() or _stuck>0.45:
 		_area.message=goal+(" 도착  ·  E로 둘러보기" if _area._near(target) else " 근처예요. 방향키로 이동하세요.")
+		if goal in ["기와집","빨간 지붕집"] and _area._near(target):
+			_area.message=goal+" 앞이에요. F로 들어가서 T로 인사를 건네 보세요."
 		if goal in D.Ridge.LABELS and _area._near(target):
 			_area.message=goal+"에 다다랐어요. J로 다음 풍경을 찾아가세요."
 		cancel_pin()
@@ -273,6 +275,22 @@ func _guide(walk:=false)->void:
 		_area._keys.clear()
 	close_view()
 
+func walk_to(c,title:String,point:Vector2)->void:
+	if track(c,-1,title,point) and not route.is_empty():
+		strolling=true
+		_stuck=0
+		c._keys.clear()
+		c.transport.kind="walk"
+		c._farm.rider.dismount()
+	else:c.message=title+" 근처에 도착했어요." if c._near(point) else "길이 막혔어요. 큰길에서 다시 출발해 보세요."
+
+func spring_walk()->void:
+	if _area.id!="village":return
+	var c=_area
+	close_view()
+	var goal_point:Vector2=c.Square.CENTER+Vector2(0,24)
+	walk_to(c,"샘물마당",goal_point)
+
 func _input(e:InputEvent)->void:
 	if not is_visible_in_tree(): return
 	if e is InputEventKey:
@@ -281,6 +299,7 @@ func _input(e:InputEvent)->void:
 		var k:int=e.physical_keycode if e.physical_keycode else e.keycode
 		match k:
 			KEY_M,KEY_ESCAPE: close_view()
+			KEY_J:spring_walk()
 			KEY_X: cancel_pin();close_view()
 			KEY_TAB:
 				if _area.id=="village": _page(not civic)
@@ -431,7 +450,7 @@ func _draw()->void:
 	var help_line:="↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기"
 	if civic: help_line="1~6 선택    Enter 길 안내    X 안내 끄기    도착 후 F 입장·알바"
 	elif outing: help_line="1~9 또는 ↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기    P 골목 지도"
-	elif town: help_line="0 중앙시장    "+help_line
+	elif town: help_line="J 샘물마당 걷기   0 중앙시장    ↑↓ 선택    Enter 길 안내    X 안내 끄기"
 	if walk_map:
 		var f=_area._farm
 		var season:int=f._season_index()

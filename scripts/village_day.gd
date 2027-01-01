@@ -21,7 +21,7 @@ const NEW_FRAMES := ["mail","farmer","cook","child"]
 # The path to every destination joins the public lane. The marked front
 # apron below the market has its own approach around the awning.
 const P := {
-	"home_w":Vector2(96,-143),"home_e":Vector2(1136,-141),"hall":Vector2(301,321),
+	"home_w":Vector2(96,-143),"home_e":Vector2(1042,-151),"hall":Vector2(301,321),
 	"side":Vector2(377,320),"chief":Vector2(462,215),"west":Vector2(58,146),
 	"east":Vector2(1150,146),"post":Vector2(434,105),"seed":Vector2(251,55),
 	"rack":Vector2(318,91),"iron":Vector2(620,84),"anvil":Vector2(589,111),
@@ -70,9 +70,9 @@ const SEATS:={
 	"smith":{"cart":Vector2(788,354)},
 	"grandma":{"side":Vector2(332,320),"garden":Vector2(164,323),"hall":Vector2(281,319),"porch":Vector2(304,271)},
 	"farmer":{"rack":Vector2(359,113),"patio":Vector2(195,115),"tea_l":Vector2(562,357),"anvil":Vector2(542,110),"awning":Vector2(964,348)},
-	"mail":{"mailbox":Vector2(891,82),"iron":Vector2(653,109),"patio":Vector2(225,191),"side":Vector2(391,296),"tree":Vector2(518,332),"parcel":Vector2(1087,90),"hall":Vector2(277,267),"home_e":Vector2(1106,-118),"home_w":Vector2(133,-118)},
+	"mail":{"mailbox":Vector2(891,82),"iron":Vector2(653,109),"patio":Vector2(225,191),"side":Vector2(391,296),"tree":Vector2(518,332),"parcel":Vector2(1087,90),"hall":Vector2(277,267),"home_e":Vector2(1028,-128),"home_w":Vector2(133,-118)},
 	"cook":{"side":Vector2(367,281),"tea_r":Vector2(622,369)},
-	"child":{"corner":Vector2(1086,206),"home_e":Vector2(1162,-118),"tree":Vector2(445,266),"cart":Vector2(761,379),"shade":Vector2(630,282),"tea_r":Vector2(674,287),"parcel":Vector2(970,140),"east":Vector2(1110,246)},
+	"child":{"corner":Vector2(1086,206),"home_e":Vector2(1078,-136),"tree":Vector2(445,266),"cart":Vector2(761,379),"shade":Vector2(630,282),"tea_r":Vector2(674,287),"parcel":Vector2(970,140),"east":Vector2(1110,246)},
 	"market":{"east":Vector2(1136,228),"awning":Vector2(918,328)}
 }
 
@@ -86,7 +86,10 @@ func _leg(from: String, to: String) -> Array:
 	var b: Vector2=_point(to)
 	var path: Array[Vector2]=[a]
 	if from!=to:
-		if (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<110 and (a.y<=204 and b.y<=204 or a.y>=236 and b.y>=236 and minf(a.x,b.x)>524 and maxf(a.x,b.x)<812)):
+		if (from=="home_e" and to=="store") or (from=="store" and to=="home_e"):
+			path.append(Vector2(1043,36))
+			path.append(b)
+		elif (from in ["stall","awning","brook"] and to in ["stall","awning","brook"]) or (absf(a.x-b.x)<110 and (a.y<=204 and b.y<=204 or a.y>=236 and b.y>=236 and minf(a.x,b.x)>524 and maxf(a.x,b.x)<812)):
 			path.append(b)
 		else:
 			var edge_a:=a

@@ -53,10 +53,14 @@ var wild:=preload("res://scripts/wild_encounter.gd").new()
 var _away:=false
 var stroll_stop:=-1
 var scenery:=District.new()
+const Vista=preload("res://scripts/maeul_hud.gd")
+const Square=preload("res://scripts/spring_square.gd")
+const Alley=preload("res://scripts/spring_lane.gd")
+var chat:=preload("res://scripts/village_chat.gd").new()
 const Precinct=preload("res://scripts/precinct.gd")
 var streets:=preload("res://scripts/solnae_roads.gd").new()
 func precinct_ground()->void:
-	Precinct.ground(self,view)
+	Precinct.ground(self,scenery_bounds())
 
 var view:=Rect2(24,53,592,246)
 var _extended:=false
@@ -72,7 +76,14 @@ func sight()->Rect2:
 	if bounds==District.OLD: return PLAY
 	var span:=PLAY.size/lens
 	var top:Vector2=(avatar-span*Vector2(0.5,0.61)).round().clamp(bounds.position,bounds.end-span)
+	if id=="village":
+		# PLAY remains the safe rectangle for labels and hit conversion.
+		top=top.clamp(bounds.position+PLAY.position/lens,bounds.end-(Vector2(640,360)-PLAY.position)/lens)
 	return Rect2(top,span)
+
+func scenery_bounds()->Rect2:
+	if id!="village":return view
+	return Rect2(view.position-PLAY.position/_zoom,Vector2(640,360)/_zoom)
 
 func magnify(step:int)->void:
 	if _extended or _upland:
@@ -106,11 +117,11 @@ var _npc_obstacles:Array=[]
 # The stall rectangle is shared by the market painting and mouse picking.
 const MARKET_STALL := Rect2(859,230,86,64)
 const TOWN_PROPS := [
-	[4,96,-162,60,55],[5,1136,-160,65,58],[6,621,337,85,74],[7,485,312,71,71],
+	[4,96,-162,60,55],[5,1042,-172,86,62],[6,621,337,85,74],[7,485,312,71,71],
 	[8,338,79,37,26],[9,542,94,32,26],[11,114,310,50,30],[11,1118,355,52,29]
 ]
 const VILLAGE_PROPS := [
-	Rect2(72,-196,49,34),Rect2(1110,-190,52,30),Rect2(90,289,48,20),
+	Rect2(72,-196,49,34),Rect2(1007,-211,70,39),Rect2(90,289,48,20),
 	Rect2(864,256,76,30),Rect2(483,297,12,11),Rect2(1094,334,47,18)
 ]
 
@@ -354,6 +365,7 @@ func _init() -> void:
 		modal.closed.connect(_resume)
 
 func _resume()->void:
+	chat.close(self)
 	_memo_area=""
 	suspended=false
 	_keys.clear()
@@ -361,7 +373,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return wildlife.page>=0 or fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return chat.turn>0 or wildlife.page>=0 or fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -397,6 +409,9 @@ func _porch_site()->int:
 func _visit_home(i:int)->void:
 	suspended=true
 	porch_visit.open_view(_farm,i,listening)
+	porch_visit.news=""
+	if chat.story>=0 and chat.NEWS[chat.story][0]==i:
+		porch_visit.news=chat.NEWS[chat.story][3]
 
 func _enter_work(i:int)->void:
 	suspended=true
@@ -461,6 +476,7 @@ func open_region(farm, destination: String) -> bool:
 	return true
 
 func close_region() -> void:
+	chat.reset(self)
 	heart_open=false
 	traffic.reset(null)
 	voyage.clear()
@@ -488,6 +504,7 @@ func market_day() -> bool:
 	return _farm != null and _farm.day % 5 == 0
 
 func _change(destination: String, origin: String) -> void:
+	chat.reset(self)
 	id = destination
 	traffic.reset(_farm if id=="village" else null)
 	voyage.clear()
@@ -541,6 +558,7 @@ func blocked(p: Vector2) -> bool:
 	if not District.limits(id).grow(-6.0).has_point(p) or District.blocked(id,p):
 		return true
 	if id=="village":
+		if Square.blocked(p):return true
 		if Rect2(1952,1210,79,60).has_point(p) or Precinct.blocked(p):return true
 		for prop in VILLAGE_PROPS:
 			if prop.grow(5.0).has_point(p): return true
@@ -566,6 +584,7 @@ func move(amount: Vector2) -> void:
 		if not blocked(py):
 			avatar.y = py.y
 	if amount.length_squared() > 0.0:
+		chat.close(self)
 		facing = amount.normalized()
 	_clear_shore_line()
 	queue_redraw()
@@ -574,6 +593,9 @@ func _process(delta: float) -> void:
 	if not _active or suspended or _away:
 		return
 	_clock += delta
+	if chat.turn>0:
+		queue_redraw()
+		return
 	if wildlife.page>=0:
 		queue_redraw()
 		return
@@ -593,6 +615,7 @@ func _process(delta: float) -> void:
 	if _speech_left>0:
 		_speech_left=maxf(0,_speech_left-delta)
 		if _speech_left==0:
+			chat.close(self)
 			if message==_last_dialogue: message=""
 			_conversing=""
 			clue_line=""
@@ -622,6 +645,7 @@ func _process(delta: float) -> void:
 		step_phase = 0.0
 	if _upland:
 		wildlife.advance(self,delta)
+	if _upland or id=="village":
 		riverbed.follow(self,delta)
 	if wild.advance(self,delta):
 		var source:=id
@@ -783,6 +807,7 @@ func _input(event: InputEvent) -> void:
 		_keys[key] = event.pressed
 		if not event.pressed or event.echo:
 			return
+		if chat.input(self,key):return
 		if guide.strolling and key!=KEY_SHIFT:
 			guide.cancel_pin()
 			if key in [KEY_X,KEY_SPACE,KEY_ESCAPE]:return
@@ -933,6 +958,15 @@ func _input(event: InputEvent) -> void:
 		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
 			return
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		if chat.name_tag!="":
+			if chat.turn>0:
+				if chat.VISIT.has_point(point) and chat.visit(self):return
+				chat.input(self,KEY_ENTER)
+				return
+			if chat.FIRST.has_point(point) or chat.SECOND.has_point(point):
+				chat.input(self,KEY_1 if chat.FIRST.has_point(point) else KEY_2)
+				return
+			chat.close(self)
 		if id=="village" and _shop.is_empty() and _near(SHOPS[3][1]) and _farm.market_class_open() and MARKET_STALL.has_point(view.position+(point-PLAY.position)/_zoom):
 			_visit_kitchen()
 			return
@@ -972,6 +1006,13 @@ func interact() -> void:
 	if voyage.mode!="": return
 	if pause_seat.sitting:pause_seat.get_up(self)
 	if id=="village":
+		if Alley.at_water(avatar):
+			chat.close(self)
+			message=Alley.water(_farm)
+			_last_dialogue=message
+			_speech_left=4.0
+			queue_redraw()
+			return
 		var stop:=Hills.near(avatar)
 		if stop>=0:
 			guide.cancel_pin()
@@ -1092,6 +1133,7 @@ func residents() -> Array:
 					person.name="전임 이장님"
 					person.line="이장님, 오래갈 사업은 주민들 얘기부터 들어 봐요."
 		_visitors.append_array(CivicWalks.people(_farm))
+		_visitors.append_array(Alley.people(_farm))
 		_visitors.append_array(HillVisitors.people(_farm))
 		_visitors.append_array(hearts.people(_farm))
 	elif NPC.has(id):
@@ -1146,6 +1188,7 @@ func _nearest() -> Dictionary:
 	return closest
 
 func _say(who:Dictionary,value:String) -> void:
+	chat.close(self)
 	clue_line=""
 	_greetings[who.id]=[_farm.get_instance_id(),_farm.day]
 	_conversing=who.id
@@ -1211,6 +1254,8 @@ func _talk(who:Dictionary) -> void:
 		clue_line=clue
 		_speech_left=9.0
 	else:_say(who,"%s · %s" % [who.name,line])
+
+	if id=="village":chat.open(self,who,line)
 
 func _greet_goblin()->void:
 	facing=avatar.direction_to(GOBLIN)
@@ -1354,6 +1399,11 @@ func hint() -> String:
 	if pause_seat.sitting:
 		return "B  10분 더 쉬기   ·   방향키로 일어서기   ·   "+pause_seat.detail(self)
 	if id=="village":
+		if Alley.at_water(avatar):
+			var spring:="E  물소리 듣기"
+			if _farm.frontier and _farm.fields.water<_farm.can_capacity():spring="E  물조리개에 샘물 뜨기"
+			if not _nearest().is_empty():spring+="   ·   T  가까운 이웃과 이야기"
+			return spring
 		var hill:=Hills.near(avatar)
 		if hill>=0:
 			return "E  "+Hills.title(hill)+"   ·   "+("실내로 들어가기" if hill<4 else Hills.ACTIONS[hill])+("  ·  오늘 방문" if _farm.hills.done(_farm.day,hill) else "")+"   ·   M → H 마실길"
@@ -1964,12 +2014,15 @@ func _draw() -> void:
 	_npc_obstacles.clear()
 	var origin:=view.position-PLAY.position
 	scene_transform(-origin)
+	var canvas:=scenery_bounds()
 	var jobs:Array=_farm.coop.rows(_farm) if id=="westfield" else []
 	if _extended:
-		scenery.landscape(self,view,jobs)
+		scenery.landscape(self,canvas,jobs)
 		if id=="village":
-			Precinct.front(self,view)
-			District.Ridge.mark(self,view)
+			Precinct.front(self,canvas)
+			Square.front(self,canvas)
+			Alley.Gardens.front(self,canvas)
+			District.Ridge.mark(self,canvas)
 	else:
 		if _upland:
 			_tile(GROUND_ART[id],view,146)
@@ -2083,7 +2136,7 @@ func _draw() -> void:
 			if view.grow(60).has_point(v.pos):crowd.append(v)
 		crowd.sort_custom(func(a,b):return a.pos.y<b.pos.y)
 	for who in crowd:
-		if not view.grow(60).has_point(who.pos): continue
+		if not canvas.grow(60).has_point(who.pos): continue
 		if not pet_drawn and pet_position.y<who.pos.y and pet_position.y<avatar.y:
 			_draw_pet()
 			pet_drawn=true
@@ -2106,7 +2159,7 @@ func _draw() -> void:
 	wild.fx.scale=Vector2.ONE*_zoom
 	wild.draw_feedback(self)
 	draw_set_transform(Vector2.ZERO)
-	if darkness>0.0: draw_rect(PLAY,Color(0.10,0.15,0.32,darkness*0.43))
+	if darkness>0.0: draw_rect(Rect2(0,0,640,360) if id=="village" else PLAY,Color(0.10,0.15,0.32,darkness*0.43))
 	scene_transform()
 	Atmosphere.sky(self,id,minute,season,weather,_clock,market_day(),darkness,origin)
 	scene_transform(-origin)
@@ -2116,44 +2169,50 @@ func _draw() -> void:
 	_town_labels()
 	if _extended or _upland:
 		draw_set_transform(Vector2.ZERO)
-		for margin in [Rect2(0,0,640,53),Rect2(0,299,640,61),Rect2(0,53,24,246),Rect2(616,53,24,246)]: _r(margin,"#243831")
+		if id!="village":
+			for margin in [Rect2(0,0,640,53),Rect2(0,299,640,61),Rect2(0,53,24,246),Rect2(616,53,24,246)]: _r(margin,"#243831")
 
-	# Shared palette with quieter chrome. Show only actionable information.
-	_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
-	_t("솔내 웃마을" if id=="village" and avatar.y < -654 else TITLES[id],Vector2(22,28),128,17)
-	if _extended:
-		_t(transport.summary(self) if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
-	elif id in ["backmountain","range"] and not wild.active:
-		_t("B 수첩   J 설화   F10 삼밭",Vector2(125,28),111,10,GOLD)
-	elif id in diving.AREAS:
-		if id=="creek" and season=="Summer": _t("N 피서",Vector2(107,28),37,10,GOLD)
-		_t("V 잠수" if _farm.dive_day<_farm.day else "잠수 완료",Vector2(145,28),56,11,GOLD)
-	if _upland and not wild.active and bank()=="" and wildlife.guide<0:
-		var target:Vector2=MINE if id=="range" else GATES.backmountain[1][1]
-		if not view.has_point(target):
-			var toward:=avatar.direction_to(target)
-			var aim:Vector2=PLAY.get_center()+toward*minf(246/maxf(0.01,absf(toward.x)),97/maxf(0.01,absf(toward.y)))
-			_box(Rect2(aim-Vector2(38,9),Vector2(76,18)),"#163735dd","#dcbc78")
-			_t(("광산" if id=="range" else "깊은 산")+"  "+str(roundi(avatar.distance_to(target)/10.0))+"m",aim+Vector2(-36,4),64,10,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
-			var tip:=aim+Vector2(30,0)
-			draw_colored_polygon(PackedVector2Array([tip+toward*5,tip-toward*3+toward.orthogonal()*4,tip-toward*3-toward.orthogonal()*4]),GOLD)
-	if wild.active:
-		wild.draw_hud(self)
+	if id=="village":
+		var title:="샘물마당" if avatar.distance_to(Square.CENTER)<149 else "솔내 웃마을" if avatar.y < -654 else "솔내마을"
+		var day_label:String=["봄","여름","가을","겨울"][_farm._season_index()]+" %d일  ·  "%_farm.season_day()
+		Vista.banner(self,title,day_label+{"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather])
 	else:
-		var calendar:String={"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}[season]+" %d일  ·  " % _farm.season_day()
-		calendar+={"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather]
-		_t(calendar,Vector2(217 if _upland else 202,28),132,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
-		_t("%s  ·  %s원  ·  기력 %d" % [_farm.time_text().right(5),_farm.coins,_farm.vitals.stamina],Vector2(336,28),281,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
-	_box(Rect2(10,304,620,48),"#203b33","#788e70")
+		# Shared palette with quieter chrome. Show only actionable information.
+		_box(Rect2(10,7,620,39),"#1e3a32","#788e70")
+		_t(TITLES[id],Vector2(22,28),128,17)
+		if _extended:
+			_t("M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
+		elif id in ["backmountain","range"] and not wild.active:
+			_t("B 수첩   J 설화   F10 삼밭",Vector2(125,28),111,10,GOLD)
+		elif id in diving.AREAS:
+			if id=="creek" and season=="Summer": _t("N 피서",Vector2(107,28),37,10,GOLD)
+			_t("V 잠수" if _farm.dive_day<_farm.day else "잠수 완료",Vector2(145,28),56,11,GOLD)
+		if _upland and not wild.active and bank()=="" and wildlife.guide<0:
+			var target:Vector2=MINE if id=="range" else GATES.backmountain[1][1]
+			if not view.has_point(target):
+				var toward:=avatar.direction_to(target)
+				var aim:Vector2=PLAY.get_center()+toward*minf(246/maxf(0.01,absf(toward.x)),97/maxf(0.01,absf(toward.y)))
+				_box(Rect2(aim-Vector2(38,9),Vector2(76,18)),"#163735dd","#dcbc78")
+				_t(("광산" if id=="range" else "깊은 산")+"  "+str(roundi(avatar.distance_to(target)/10.0))+"m",aim+Vector2(-36,4),64,10,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
+				var tip:=aim+Vector2(30,0)
+				draw_colored_polygon(PackedVector2Array([tip+toward*5,tip-toward*3+toward.orthogonal()*4,tip-toward*3-toward.orthogonal()*4]),GOLD)
+		if wild.active:
+			wild.draw_hud(self)
+		else:
+			var calendar:String={"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}[season]+" %d일  ·  " % _farm.season_day()
+			calendar+={"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather]
+			_t(calendar,Vector2(217 if _upland else 202,28),132,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+			_t("%s  ·  %s원  ·  기력 %d" % [_farm.time_text().right(5),_farm.coins,_farm.vitals.stamina],Vector2(336,28),281,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
+		_box(Rect2(10,304,620,48),"#203b33","#788e70")
 	var interaction := hint()
 	if _winter_stop() and not wild.active and _shop.is_empty():
 		interaction="E  솔내공원 빙상장   ·   얼음썰매 / 팽이치기 / 피겨스케이팅" if id=="village" else "E  산마루 스키장   ·   스키 / 스노보드 / 눈썰매"
-	if interaction.begins_with("E"):
+	if id!="village" and interaction.begins_with("E"):
 		_box(Rect2(21,312,18,15),"#ad9361","#d3bf8a")
 		_t("E",Vector2(21,323),18,10,Color("#273b31"),HORIZONTAL_ALIGNMENT_CENTER)
 		_t(interaction.substr(1).strip_edges(),Vector2(46,323),572,11,GOLD)
-	else:
+	elif id!="village":
 		_t(interaction,Vector2(22,323),596,10,Color("#d0dec5"))
 	var note:String=wild.note() if wild.active else _village_note()
 	if not wild.active and _speech_left<=0 and (note=="" or note.ends_with("에 도착했습니다.")):
@@ -2211,12 +2270,14 @@ func _draw() -> void:
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")
 		_t("옛이야기를 들었어요   ·   F7 구전 수첩",Vector2(48,78),534,12,GOLD)
 		_t(clue_line,Vector2(48,99),540,13,CREAM)
-	_t(note,Vector2(22,341),596,11,CREAM)
+	if id=="village":Vista.prompts(self,interaction,note)
+	else:_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():
 		_draw_shop()
 	if voyage.mode=="gear": voyage.draw(self)
 	if id=="village":park.hud(self)
 	if _upland and wildlife.page>=0:wildlife.JournalPage.paint(self,wildlife)
+	if id=="village" and chat.name_tag!="" and _shop.is_empty():chat.draw(self)
 
 func _draw_avatar() -> void:
 	if pause_seat.sitting:
@@ -2241,14 +2302,14 @@ func _town_props() -> void:
 			var lift:=fposmod(_clock*0.62+j*0.2,1.0)
 			draw_circle(Vector2(769+4*sin(_clock*2+j),277-20*lift),1.3+lift*2,Color(1,1,0.92,0.5*(1-lift)))
 
-	pause_seat.furniture(self,view)
-	Vending.draw(self,scenery,view)
-	Highstreet.draw(self,scenery,view)
+	pause_seat.furniture(self,scenery_bounds())
+	Vending.draw(self,scenery,scenery_bounds())
+	Highstreet.draw(self,scenery,scenery_bounds())
 
 func _town_labels() -> void:
 	if id=="village":
-		Highstreet.neon(self,scenery,view)
-		Motors.signs(self,scenery,view)
+		Highstreet.neon(self,scenery,scenery_bounds())
+		Motors.signs(self,scenery,scenery_bounds())
 		_tag(District.GAS-Vector2(0,111),"솔내주유소",69,_near(District.GAS))
 		for j in District.STOPS.size():
 			var q:Vector2=District.STOPS[j]
