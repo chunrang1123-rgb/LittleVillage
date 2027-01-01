@@ -3,6 +3,12 @@ extends RefCounted
 ## Only the last harvest date at each stop is saved. Scenery never consumes RNG.
 const Art := preload("res://scripts/minhwa_art.gd")
 const Food := preload("res://scripts/trail_food.gd")
+const Lake=preload("res://scripts/highland_water.gd")
+const Falls=preload("res://scripts/cliff_falls.gd")
+const POND:=Vector2(828,713)
+const BASIN:=Vector2(1518,905)
+const CLIFF:=Rect2(1417,771,202,109)
+const LIMITS:={"backmountain":Rect2(24,53,1420,805),"range":Rect2(24,53,1820,936)}
 const ROUTES := {
 	"backmountain":[
 		[36,413,184,553,187,640,174,716,192,779,226,873,226,927,202,970,244,1014,305,1108,318,1196,384,1278,374,1362,410],
@@ -13,6 +19,10 @@ const ROUTES := {
 		[18,1093,151,1117,241,1108,318],
 		[17,896,421,968,489,1062,511,1140,481,1196,384],
 		[15,1278,374,1344,316,1331,248,1290,169],
+		[19,765,585,730,608,666,661,636,731,694,799,742,811],
+		[17,888,593,945,606,1003,659,1032,753,971,814,924,822],
+		[16,92,631,156,655,232,642,297,677,424,667,519,705,636,731],
+		[17,1003,659,1151,643,1269,697,1353,666],
 	],
 	"range":[
 		[34,457,180,612,183,694,230,776,211,845,207,896,267,995,293,1071,249,1115,204,1187,232,1266,212,1330,165,1360,201,1378,246,1455,256,1467,336,1562,336,1612,275,1580,177,1635,124,1710,165],
@@ -28,6 +38,9 @@ const ROUTES := {
 		[17,369,577,377,497],[17,735,651,725,559,686,509,696,397],
 		[21,1027,614,1009,546,1040,469,1037,382],[17,1455,256,1470,151,1443,106],
 		[17,1316,556,1457,532,1472,437,1467,336],
+		[19,1381,770,1330,807,1348,880,1406,940,1454,967],
+		[17,1704,769,1677,821,1684,906,1616,960],
+		[17,102,843,189,856,302,899,463,834,551,888,684,854,819,870,933,837,1109,868,1246,850,1335,847],
 		[15,1576,630,1600,525,1570,453,1648,377,1700,352],
 		[16,1770,454,1810,322,1747,234,1710,165],
 	]
@@ -43,6 +56,10 @@ const ISLANDS := {
 		[908,367,25,14,0],[1077,397,44,24,0],[54,448,22,30,0],[176,497,34,29,0],
 		[278,496,42,24,1],[373,472,28,16,2],[497,513,58,36,0],[683,516,56,31,0],
 		[754,511,21,15,2],[921,543,46,19,0],[1198,512,33,26,0],[1327,521,67,31,1],
+		[86,805,54,25,0],[190,755,38,16,0],[320,602,41,18,0],[339,803,69,25,1],
+		[482,605,53,21,0],[519,824,56,22,0],[595,639,32,17,2],[629,797,27,15,0],
+		[697,614,18,10,2],[978,715,15,10,1],[1084,806,53,23,0],[1101,600,40,15,0],
+		[1230,790,67,22,0],[1335,608,39,22,1],[1404,755,29,20,0],
 	],
 	"range":[
 		[681,120,55,42,1],[802,138,37,18,2],[923,90,54,14,1],[1114,107,48,30,1],
@@ -59,6 +76,11 @@ const ISLANDS := {
 		[1739,640,63,38,0],[1615,705,60,29,0],[1581,563,9,13,2],[1401,404,30,20,0],
 		[1332,636,25,18,2],[1361,534,18,11,2],[1443,235,14,11,0],[1622,185,13,14,2],
 		[1796,266,15,12,2],[1775,708,45,20,0],[1569,488,12,11,0],
+		[75,945,33,16,0],[279,799,51,19,0],[426,959,48,30,1],[571,792,46,18,0],
+		[715,952,37,25,0],[803,783,41,17,1],[935,941,52,26,0],[1066,795,57,24,1],
+		[1141,939,44,28,0],[1262,786,42,15,0],[1291,951,46,23,1],
+		[1382,799,23,12,2],[1387,865,21,17,1],[1640,836,21,16,1],[1652,796,13,9,2],
+		[1751,906,45,29,0],[1796,795,19,13,0],
 	]
 }
 const STREAM_CROSSINGS := [226,421]
@@ -223,10 +245,22 @@ static func _bridge(y: float, forest := true) -> bool:
 			return true
 	return false
 
+static func shore(id:String,p:Vector2)->String:
+	var forest:=id=="backmountain"
+	var center:=POND if forest else BASIN
+	if not forest and CLIFF.has_point(p):return ""
+	if p.distance_squared_to(center)<38025 and Lake.inside(p-center,forest,34.0):
+		return "pond" if forest else "creek"
+	return "creek" if absf(p.x-_stream(p.y,forest))<=57 else ""
+
 static func blocked(id: String, p: Vector2) -> bool:
 	if not ISLANDS.has(id) or (p.x <= 616 and p.y <= 299):
 		return false
 	var forest := id == "backmountain"
+	if p.y>(578 if forest else 753):
+		var delta:=p-(POND if forest else BASIN)
+		if not forest and CLIFF.has_point(p):return true
+		if absf(delta.x)<160 and Lake.inside(delta,forest):return true
 	if absf(p.x-_stream(p.y,forest)) <= 21.0 and not _bridge(p.y,forest):
 		return true
 	for a in ISLANDS[id]:
@@ -250,7 +284,7 @@ func paint(area, view: Rect2) -> void:
 	if not forest and view.end.x > 1115:
 		for i in 6:
 			var shade := Color(area._season_tint(4), [0.17,0.21,0.23,0.28,0.35,0.59][i])
-			var patch := Rect2(1115+i*62,45,795-i*62,720).intersection(view)
+			var patch := Rect2(1115+i*62,45,795-i*62,960).intersection(view)
 			if patch.has_area():
 				Art.tile(area,4,patch,shade,133)
 				if snow: area.draw_rect(patch,Color("#ecf6f51e"))
@@ -259,8 +293,19 @@ func paint(area, view: Rect2) -> void:
 		area.scenery._ribbon(area,branch,branch[0]+13,0 if forest else 5,Color("#ffdfa551"))
 		area.scenery._ribbon(area,branch,branch[0]+6,1,Color(road_color,0.43))
 		area.scenery._ribbon(area,branch,branch[0],1 if forest else 5,Color(road_color,0.9))
+	# Continue both paths through the former southern boundary. Existing
+	# planting coordinates keep their terrain rules north of that boundary.
+	for line in ([[16,746,420,746,478,811,531,765,585],[15,886,423,867,495,873,562,888,593]] if forest else [[17,1470,630,1420,663,1381,723,1381,770],[15,1638,580,1673,659,1705,706,1704,769]]):
+		area.scenery._ribbon(area,line,line[0]+6,1,Color(road_color,0.43))
+		area.scenery._ribbon(area,line,line[0],1 if forest else 5,Color(road_color,0.9))
 	_ground_cover(area,view,forest,snow)
 	_waterway(area,view,forest)
+	area.riverbed.riffles(area,self,forest,snow)
+	var pool:=POND if forest else BASIN
+	if view.grow(197).has_point(pool):
+		var minute:int=area._farm.minute_of_day
+		Lake.paint(area,pool,area._clock,forest,season,minute>=1140 or minute<120)
+		if not forest: Falls.paint(area,BASIN-Vector2(0,22),area._clock,snow)
 	if not forest:
 		_pass_steps(area,view)
 	var fringe := view.grow(110)
@@ -277,8 +322,8 @@ func paint(area, view: Rect2) -> void:
 func _ground_cover(c, view: Rect2, forest: bool, snow: bool) -> void:
 	# Irregular low flowers or scree soften the path edges without blocking movement.
 	var bounds := view.grow(13)
-	for n in (235 if forest else 409):
-		var p := Vector2(37+posmod(109*n*n+179*n,1398 if forest else 1798),78+posmod(5*n*n+79*n,496 if forest else 673))
+	for n in (358 if forest else 548):
+		var p := Vector2(37+posmod(109*n*n+179*n,1398 if forest else 1798),78+posmod(5*n*n+79*n,772 if forest else 895))
 		if not bounds.has_point(p) or (p.x < 635 and p.y < 318):
 			continue
 		var size := 8+posmod(n*19,13)
@@ -296,18 +341,18 @@ func _waterway(c, view: Rect2, forest: bool) -> void:
 	if view.end.x < bank-76 or view.position.x > bank+76:
 		return
 	var center := [42]
-	for y in range(43,598 if forest else 773,9):
+	for y in range(43,884 if forest else 1010,9):
 		center.append_array([_stream(y,forest),y])
 	c.scenery._ribbon(c,center,59,5,Color("#d9d5ac"))
 	c.scenery._ribbon(c,center,47,3,Color("#a3ece6"))
 	c.scenery._ribbon(c,center,33,3,Color("#77c6e5"))
-	for n in (37 if forest else 50):
+	for n in (57 if forest else 66):
 		var y := 66+n*14
 		if not _bridge(y,forest) and view.grow(16).has_point(Vector2(bank,y)):
 			var sign_x := 1 if n%2 == 0 else -1
 			c._object(7 if n%3 else 13,Vector2(_stream(y,forest)+sign_x*(23+n%7),y),Vector2(12+n%15,10+n%8))
 	for n in 56:
-		var y := 50+fposmod(n*33.2+c._clock*18.0,530.0 if forest else 705.0)
+		var y := 50+fposmod(n*33.2+c._clock*18.0,810.0 if forest else 935.0)
 		if not _bridge(y,forest):
 			var at := Vector2(_stream(y,forest)+16*sin(n*7.3),y)
 			c.draw_line(at,at+Vector2(3,5+n%4),Color(0.84,1,1,0.35+sin(n+c._clock*3)*0.26),1.1)

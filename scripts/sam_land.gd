@@ -10,7 +10,7 @@ const MAX_ROWS := 1256
 const REACH := 50.0
 const SPACING := 60.0
 const LEGACY_SITE := Vector2(361,247)
-const MOUNTAIN_LIMITS := {"backmountain":Rect2(24,53,1420,525),"range":Rect2(24,53,1820,700)}
+const MOUNTAIN_LIMITS := Trail.LIMITS
 const MOUNTAIN_BLOCKERS := {
 	"backmountain":[Rect2(49,76,195,89),Rect2(402,77,188,92),Rect2(45,216,145,64),Rect2(462,220,109,59)],
 	"range":[Rect2(55,69,207,82),Rect2(377,72,213,75),Rect2(74,215,119,59),Rect2(470,217,126,61)]

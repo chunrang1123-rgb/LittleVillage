@@ -47,6 +47,8 @@ var estate:=preload("res://scripts/estate_view.gd").new()
 var guide:=preload("res://scripts/wayfinder.gd").new()
 var kitchen_day:=preload("res://scripts/market_day.gd").new()
 var voyage:=preload("res://scripts/sea_voyage.gd").new()
+var riverbed:=preload("res://scripts/boulder_creek.gd").new()
+var wildlife:=preload("res://scripts/mountain_life.gd").new()
 var wild:=preload("res://scripts/wild_encounter.gd").new()
 var _away:=false
 var stroll_stop:=-1
@@ -307,6 +309,7 @@ var pet_position := Vector2.ZERO
 var suspended := false:
 	set(value):
 		suspended = value
+		if value:riverbed.stop()
 		wild.fx.visible=not value and wild.index>=0
 		sound.listen(listening and not value)
 		road_sounds.listen(listening and not value and not _away)
@@ -342,6 +345,7 @@ var council_view:=preload("res://scripts/council_view.gd").new()
 
 func _init() -> void:
 	add_child(sound)
+	add_child(riverbed)
 	add_child(road_sounds)
 	lobby.play.connect(func(): _play_leisure(lobby.activity))
 	add_child(wild.fx)
@@ -357,7 +361,7 @@ func _resume()->void:
 	queue_redraw()
 
 func browsing()->bool:
-	return fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
+	return wildlife.page>=0 or fish_album.visible or story_view.visible or rooms.visible or outing_game.visible or council_view.visible or board.visible or club.visible or courts.visible or transport.visible or lobby.visible or leisure.visible or park.playing or porch_visit.visible or workplace.visible or heart_open or kitchen_day.visible or voyage.mode in ["choose","gear","sail"] or tales.visible or counter.visible or dining.visible or estate.visible or guide.visible or diving.visible
 
 func _office()->int:
 	if id=="village":
@@ -410,7 +414,7 @@ func _visit(i:int)->void:
 
 func bank()->String:
 	if id in ["backmountain","range"]:
-		return "creek" if absf(avatar.x-District.Trail._stream(avatar.y,id=="backmountain"))<=57 else ""
+		return District.Trail.shore(id,avatar)
 	if id=="village":
 		return "river" if absf(avatar.x-District.river(avatar.y))<=72 else ""
 	if id in ["coast","reservoir","creek","meadow"]:
@@ -461,6 +465,8 @@ func close_region() -> void:
 	traffic.reset(null)
 	voyage.clear()
 	wild.reset("")
+	wildlife.reset()
+	riverbed.stop()
 	guide.reset()
 	for modal in [dining,estate,diving,counter,tales,kitchen_day,workplace,porch_visit,lobby,leisure,transport,club,courts,board,council_view,rooms,outing_game,story_view,fish_album]: modal.close_view()
 	sound.reset()
@@ -486,6 +492,8 @@ func _change(destination: String, origin: String) -> void:
 	traffic.reset(_farm if id=="village" else null)
 	voyage.clear()
 	wild.reset(id,_farm.day)
+	wildlife.reset()
+	riverbed.stop()
 	guide.reset()
 	_extended=id in ["village","westfield"]
 	if id=="village":streets.bake(District.TOWN_ROADS)
@@ -566,6 +574,9 @@ func _process(delta: float) -> void:
 	if not _active or suspended or _away:
 		return
 	_clock += delta
+	if wildlife.page>=0:
+		queue_redraw()
+		return
 	if voyage.mode!="":
 		voyage.advance(self,delta)
 		return
@@ -609,6 +620,9 @@ func _process(delta: float) -> void:
 	else:
 		walking = false
 		step_phase = 0.0
+	if _upland:
+		wildlife.advance(self,delta)
+		riverbed.follow(self,delta)
 	if wild.advance(self,delta):
 		var source:=id
 		close_region()
@@ -634,6 +648,7 @@ func _held(keys: Array) -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_away=true
+		riverbed.stop()
 		park.cancel_input()
 		road_sounds.listen(false)
 		_keys.clear()
@@ -747,6 +762,11 @@ func _outings(key:int)->bool:
 func _input(event: InputEvent) -> void:
 	if not visible or not _active or suspended or _away:
 		return
+	if wildlife.page>=0:
+		get_viewport().set_input_as_handled()
+		if event is InputEventKey and event.pressed and not event.echo:
+			wildlife.key(self,event.physical_keycode if event.physical_keycode else event.keycode)
+		return
 	if trade.active(self):
 		get_viewport().set_input_as_handled()
 		trade.input(self,event)
@@ -784,6 +804,9 @@ func _input(event: InputEvent) -> void:
 					close_region()
 					returned.emit(source)
 			queue_redraw()
+			return
+		if _upland and key==KEY_B:
+			wildlife.open(self)
 			return
 		if key==KEY_SPACE and wild.available(self):
 			wild.strike(self,false)
@@ -1046,6 +1069,7 @@ func interact() -> void:
 	_talk(_nearest())
 
 func listen(enabled:bool) -> void:
+	if not enabled:riverbed.stop()
 	listening=enabled
 	sound.listen(enabled and not suspended)
 	road_sounds.listen(enabled and not suspended and not _away)
@@ -1425,6 +1449,8 @@ func _outdoor_hint() -> String:
 				return District.SCHOOLS[i]+"   ·   F2 인연 수첩에서 선생님의 오늘 일정을 확인하세요."
 	var near_person:=_resident_hint()
 	if near_person!="": return "E  대화 · "+near_person
+	if _upland and bank()!="":return "F5  물가에서 낚시    ·    F8  낚시 수첩    ·    휠 시야    ·    Esc 귀가"
+	if _upland and (wildlife.target>=0 or wildlife.guide>=0):return "산길 산책    ·    Shift  달리기    ·    휠 시야    ·    Esc 귀가"
 	if wild.available(self): return "%s  ·  K 무기 교체  ·  %s 곁에서 Space 공격 (선택)  ·  Esc 귀가"%[_farm.Arms.NAMES[_farm.weapon],wild.TITLE[wild.index]]
 	if _upland: return "동쪽 길 · E 채집  ·  K 무기 교체  ·  휠 시야  ·  Esc 귀가"
 	if id=="village" and _farm.day>=113:return "M 지도 · F4 청년회 · F2 인연 · E 대화 / 장보기 · Q 배우기 · Esc 귀가"
@@ -2045,6 +2071,7 @@ func _draw() -> void:
 			SnowArt.sign(self,gate,id!="village")
 			_tag(gate-Vector2(0,42),"빙상장 F11" if id=="village" else "스키장 F11",76,_winter_stop())
 	sam_markers.plots(self)
+	if _upland:wildlife.scene(self)
 	wild.draw_ground(self)
 	# Character renderers use their own transforms. Give them screen positions once.
 	scene_transform()
@@ -2097,11 +2124,11 @@ func _draw() -> void:
 	if _extended:
 		_t(transport.summary(self) if id=="village" else "M 지도  ·  ± 시야",Vector2(112,27),98,10,GOLD)
 	elif id in ["backmountain","range"] and not wild.active:
-		_t("J 설화  F10 삼밭",Vector2(132,28),90,11,GOLD)
+		_t("B 수첩   J 설화   F10 삼밭",Vector2(125,28),111,10,GOLD)
 	elif id in diving.AREAS:
 		if id=="creek" and season=="Summer": _t("N 피서",Vector2(107,28),37,10,GOLD)
 		_t("V 잠수" if _farm.dive_day<_farm.day else "잠수 완료",Vector2(145,28),56,11,GOLD)
-	if _upland and not wild.active:
+	if _upland and not wild.active and bank()=="" and wildlife.guide<0:
 		var target:Vector2=MINE if id=="range" else GATES.backmountain[1][1]
 		if not view.has_point(target):
 			var toward:=avatar.direction_to(target)
@@ -2115,7 +2142,7 @@ func _draw() -> void:
 	else:
 		var calendar:String={"Spring":"봄","Summer":"여름","Autumn":"가을","Winter":"겨울"}[season]+" %d일  ·  " % _farm.season_day()
 		calendar+={"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}[weather]
-		_t(calendar,Vector2(202,28),132,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
+		_t(calendar,Vector2(217 if _upland else 202,28),132,11,CREAM,HORIZONTAL_ALIGNMENT_CENTER)
 		_t("%s  ·  %s원  ·  기력 %d" % [_farm.time_text().right(5),_farm.coins,_farm.vitals.stamina],Vector2(336,28),281,12,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(22,37),Vector2(617,37),Color("#788e704d"),0.7,true)
 	_box(Rect2(10,304,620,48),"#203b33","#788e70")
@@ -2176,6 +2203,9 @@ func _draw() -> void:
 		if sam_markers.zone!="":note=sam_markers.hint(self)
 		elif _farm._season_index()==2 and _farm.wildgrass.prompt(self)=="":
 			note="가을 산길  ·  발밑 살피기 F10     숲그늘과 물안개, 산바람을 찾아보세요.    K 무기"
+	if _upland and not wild.active and _speech_left<=0 and (message=="" or message.ends_with("에 도착했습니다.") or wildlife.guide>=0):
+		var tip:String=wildlife.hint(self)
+		if tip!="":note=tip
 	if pause_seat.sitting:note=message
 	if clue_line!="" and _speech_left>0 and _conversing!="":
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")
@@ -2186,6 +2216,7 @@ func _draw() -> void:
 		_draw_shop()
 	if voyage.mode=="gear": voyage.draw(self)
 	if id=="village":park.hud(self)
+	if _upland and wildlife.page>=0:wildlife.JournalPage.paint(self,wildlife)
 
 func _draw_avatar() -> void:
 	if pause_seat.sitting:

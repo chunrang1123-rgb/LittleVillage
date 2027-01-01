@@ -114,6 +114,11 @@ func cut(c)->String:
 
 func _clean(c,p:Vector2)->bool:
 	if c.blocked(p):return false
+	if c.id in ["range","backmountain"]:
+		var trail=c.District.Trail
+		var forest:bool=c.id=="backmountain"
+		if trail.Lake.inside(p-(trail.POND if forest else trail.BASIN),forest,42.):return false
+		if not forest and trail.CLIFF.grow(27).has_point(p):return false
 	if c.id=="village":
 		if c.streets.margin(p)<20 or c.Precinct.contains(p) or c.Precinct.contains(p+Vector2(0,18)):return false
 		if c.District.Park.PARK.grow(10).has_point(p):return false
@@ -155,6 +160,10 @@ func _river(c,v:Rect2)->void:
 		if town:
 			if c.District.bridge(y) or c.District.bridge(y-14) or c.District.bridge(y+12):continue
 		elif c.District.Trail._bridge(y,forest):continue
+		# The pools have their own vegetation. Never place the old straight
+		# bank strips across open water, the plunge pool or a sheer cliff.
+		elif y>=(595 if forest else 735):continue
+		elif (y>=255 and y<=406 if forest else y>=364 and y<=610):continue
 		for side in [-1,1]:
 			var n:=posmod(i*39+side*146,565)
 			if n%6==0:continue

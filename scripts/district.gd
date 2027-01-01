@@ -35,8 +35,7 @@ const SCHOOL_FEET := [Vector2(1408,891), Vector2(1842,916)]
 const FARMS := [[8,-570,393,93,77],[10,-461,483,128,105],[9,-103,523,112,94],
 	[8,153,457,101,89],[11,-97,306,80,64],[9,459,-70,110,90],[10,-354,-113,100,75]]
 static func limits(id:String)->Rect2:
-	if id=="backmountain": return Rect2(24,53,1420,525)
-	if id=="range": return Rect2(24,53,1820,700)
+	if id in Trail.LIMITS:return Trail.LIMITS[id]
 	return TOWN if id=="village" else ESTATE if id=="westfield" else OLD
 static func river(y:float)->float:
 	var bend:=(y-180.0)/1.65+180.0

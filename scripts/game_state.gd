@@ -62,6 +62,8 @@ var coop := Cooperative.new()
 const TrailFood=preload("res://scripts/trail_food.gd")
 const Trail=preload("res://scripts/trail_walk.gd")
 var trail:=Trail.new()
+const MountainJournal=preload("res://scripts/mountain_journal.gd")
+var mountain_journal:=MountainJournal.new()
 var boss_seasons:Array[int]=[0,0,0]
 var wild_days:Array[int]=[0,0]
 var dive_day:=0
@@ -1678,6 +1680,7 @@ func snapshot() -> Dictionary:
 			"livestock": _livestock.duplicate(true),
 		},
 	}
+	if not mountain_journal.entries.is_empty():data["mountain_journal"]=mountain_journal.entries.duplicate(true)
 	if not trail.empty(): data["trail"]=trail.snapshot()
 	if boss_seasons.max()>0: data["boss_seasons"]=boss_seasons.duplicate()
 	if weapon!=0: data["weapon"]=weapon
@@ -1781,6 +1784,8 @@ func restore(data: Dictionary) -> bool:
 			return false
 		next_home_level = int(data.home_level)
 	if data.has("weapon") and (not current_schema or not _whole_in_range(data.weapon,0,Arms.NAMES.size()-1)): return false
+	var next_journal:=MountainJournal.new()
+	if data.has("mountain_journal") and (not current_schema or not next_journal.restore(data.mountain_journal,int(data.day))):return false
 	var next_trail:=Trail.new()
 	if data.has("trail") and (not current_schema or not next_trail.restore(data.trail,int(data.day))): return false
 	var next_boss:Array[int]=[0,0,0]
@@ -2202,6 +2207,7 @@ func restore(data: Dictionary) -> bool:
 	life = next_life
 	coop = next_coop
 	wild_days=next_wild
+	mountain_journal=next_journal
 	trail=next_trail
 	boss_seasons=next_boss
 	weapon=int(data.get("weapon",0))

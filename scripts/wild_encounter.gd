@@ -263,7 +263,7 @@ func draw_feedback(area)->void:
 	if _flash>0:
 		var hand:Vector2=area.avatar-Vector2(0,19)
 		Arms.draw_attack(area,_weapon,(hand if _weapon!=2 else _origin),_impact,1.0-_flash/SWING_TIME,_spell)
-	elif active or (available(area) and area.avatar.distance_to(pos)<=172.0 and not area._farm.rider.mounted):
+	elif active or (available(area) and area.avatar.distance_to(pos)<=86.0 and not area._farm.rider.mounted):
 		Arms.draw_idle(area,area._farm.weapon,area.avatar-Vector2(0,16),area.facing)
 	if _hurt>0:
 		area.draw_rect(area.PLAY,Color(1,0.4,0.3,_hurt*0.8),false,4.0)
