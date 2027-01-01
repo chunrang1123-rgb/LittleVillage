@@ -77,6 +77,8 @@ var pathways:=Pathways.new()
 const Household=preload("res://scripts/household.gd")
 var household:=Household.new()
 const Improvements=preload("res://scripts/improvements.gd")
+const Garden=preload("res://scripts/garden.gd")
+var garden:=Garden.new()
 var improvements:=Improvements.new()
 const FamilyParty=preload("res://scripts/family_party.gd")
 var party:=FamilyParty.new()
@@ -1749,6 +1751,7 @@ func snapshot() -> Dictionary:
 	if weapon!=0: data["weapon"]=weapon
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
+	if frontier and not garden.snapshot().is_empty():data["garden"]=garden.snapshot()
 	if frontier and not improvements.snapshot().is_empty():data["improvements"]=improvements.snapshot()
 	if frontier and not household.snapshot().is_empty():data["household"]=household.snapshot()
 	if frontier and not party.snapshot().is_empty():data["party"]=party.snapshot()
@@ -2258,6 +2261,8 @@ func restore(data: Dictionary) -> bool:
 	var next_fields:=FieldPlan.new()
 	if data.has("homestead")!=new_ranch:return false
 	if new_ranch and not next_fields.restore(data.homestead,int(data.day),[6,12,24][int(data.get("tool_grade",1))-1],next_tilled,next_states):return false
+	var next_garden:=Garden.new()
+	if data.has("garden") and (not new_ranch or not next_garden.restore(data.garden)):return false
 	var next_improvements:=Improvements.new()
 	if data.has("improvements") and (not new_ranch or not next_improvements.restore(data.improvements,self,int(data.day),next_home_level,int(data.get("tool_grade",1)))):return false
 	var next_household:=Household.new()
@@ -2274,6 +2279,7 @@ func restore(data: Dictionary) -> bool:
 	if data.has("auction") and (not new_ranch or not next_auction.restore(self,data.auction,int(data.day))):return false
 	party=next_party
 	household=next_household
+	garden=next_garden
 	improvements=next_improvements
 	table_day=int(data.get("table_day",0))
 	pathways=next_pathways

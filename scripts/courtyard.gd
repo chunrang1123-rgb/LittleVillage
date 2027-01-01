@@ -1,5 +1,6 @@
 extends RefCounted
 ## South-facing mountain home. Boundary art, pathfinding and the gate share a footprint.
+const GardenArt=preload("res://scripts/garden_art.gd")
 const Upgrades=preload("res://scripts/upgrade_yard.gd")
 
 static func vent(c,id:String)->void:
@@ -177,7 +178,9 @@ static func ground(c) -> void:
 	# Stone slabs lead directly to the opening, even after a house upgrade.
 	var gap := (yard.end.y-180.0)/3.0
 	var tint := Color("#d3e3f0") if winter else Color.WHITE
+	if c.state.frontier:GardenArt.ground(c)
 	for i in 3:
+		if c.state.frontier and c.state.garden.visible_level(0)>0:break
 		var slab := Rect2(GATE.x-19,161+gap*i,38,gap-7)
 		Art.sprite(c,"courtyard",15,slab,tint,false,i==1)
 	for i in 3:
@@ -192,6 +195,7 @@ static func queue_entities(items:Array[Dictionary],sparse:=false) -> void:
 	if not sparse:
 		for i in range(TREES.size()):
 			items.append({"y":TREES[i].y,"grove":i,"player":false})
+	if sparse:items.append({"y":GardenArt.Garden.BENCH.y,"yard":-2,"player":false})
 	items.append({"y":gate(sparse).y,"yard":-1,"player":false})
 
 static func prop(c, item:Dictionary) -> void:
@@ -208,6 +212,9 @@ static func prop(c, item:Dictionary) -> void:
 		_pic(c,tree,p,112+(x%3)*17,125,tint)
 		return
 	var i: int = item.yard
+	if i==-2:
+		GardenArt.bench(c)
+		return
 	if i<0:
 		var fence_line := rails(bounds(c.state.frontier))
 		for j in [3,4]:
@@ -221,6 +228,7 @@ static func prop(c, item:Dictionary) -> void:
 		elif c.state.frontier and not c.state.companion.kind.is_empty() and crossing.has_point(c.pet_at):
 			tint.a=0.52
 		_pic(c,2,entry+Vector2(0,7),93,56,tint,false)
+		if c.state.frontier:GardenArt.gate(c)
 		return
 	var data: Array = HOME_OBJECTS[i] if c.state.frontier else OBJECTS[i]
 	var sprite: int = data[0]

@@ -111,6 +111,10 @@ const DawnMenu = preload("res://scripts/dawn_menu.gd")
 const NightSave = preload("res://scripts/night_save.gd")
 const StreamChallenge = preload("res://scripts/stream_challenge.gd")
 const FarmAtlas = preload("res://scripts/farm_atlas.gd")
+# Separate story, including backups. Never load a late visit from the ordinary menu.
+var summer_manual:="user://solnae_visit_v1.json"
+var summer_night:="user://solnae_visit_night_v1.json"
+var visiting:=false
 var night_path := NightSave.DEFAULT_PATH
 var manual_path := SaveStore.DEFAULT_PATH
 var stream_challenge: Control
@@ -136,6 +140,10 @@ var hud_stats: Label
 var hud_route: Label
 var hud_vital_bars: Array[ProgressBar] = []
 var hud_vital_labels: Array[Label] = []
+var country_album=preload("res://scripts/country_album.gd").new()
+var farm_camera=preload("res://scripts/farm_camera.gd").new()
+var pc_options=preload("res://scripts/pc_options.gd").new()
+var garden_view=preload("res://scripts/garden_view.gd").new()
 var improvement_view: Control
 var household_view: Control
 var price_board: Control
@@ -195,6 +203,7 @@ func _ready() -> void:
 	_make_hud()
 	_setup_music()
 	_read_preferences()
+	pc_options.apply_preferences()
 	regions.listen(music_enabled and not unfocused)
 	_update_hud()
 	# First-time orientation is modal only in a real interactive window.
@@ -217,7 +226,7 @@ func _notification(what: int) -> void:
 		if outing != null and outing.visible: outing.set_listening(music_enabled)
 
 func _physics_process(delta: float) -> void:
-	if unfocused:
+	if unfocused or farm_camera.active:
 		return
 	if option_delay > 0.0:
 		option_delay = maxf(0.0, option_delay-delta)
@@ -281,7 +290,7 @@ func _physics_process(delta: float) -> void:
 		var follow := player - facing * 25.0 + facing.orthogonal() * 8.0
 		if pet_at.distance_to(follow) > 90.0: pet_at = follow
 		pet_at = pet_at.move_toward(follow, delta * 170.0)
-	_advance_clock(delta)
+	_advance_clock(delta * pc_options.farm_speed)
 	ambience_phase = fmod(ambience_phase + delta, 3600.0)
 	message_time = maxf(0.0, message_time - delta)
 	meal_check_timer += delta
@@ -337,20 +346,26 @@ func _return_home_after_sleep() -> void:
 
 func _take_rest() -> void:
 	var serial: int = state.auto_sleep_serial
-	var result: String = RestTimer.take(state, "home" if _target() == 19 else "outside")
+	var result: String = RestTimer.take(state,"bench" if state.garden.bench_at(player) else ("home" if _target() == 19 else "outside"))
 	if state.auto_sleep_serial != serial:
 		_return_home_after_sleep()
 	else:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
+		return
+	if farm_camera.active or country_album.visible or pc_options.visible:return
+	if garden_view.visible:
+		garden_view.handle(event)
+		get_viewport().set_input_as_handled()
+		queue_redraw()
 		return
 	if improvement_view.visible:
 		improvement_view.handle(event)
@@ -376,12 +391,14 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
-			if hotkey in [KEY_F4,KEY_F9,KEY_F12] and state.frontier and not _modal_open():
+			if hotkey==KEY_F12 and (OS.has_environment("SteamAppId") or OS.has_environment("SteamGameId")):return
+			if hotkey in [KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD] and state.frontier and not _modal_open():
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
 				walking=false
 				if hotkey==KEY_F4:household_view.open_board()
-				elif hotkey==KEY_F12:improvement_view.open_board()
+				elif hotkey in [KEY_F12,KEY_BRACKETRIGHT]:improvement_view.open_board()
+				elif hotkey==KEY_PERIOD:garden_view.open_board()
 				else:price_board.open_board()
 				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
@@ -647,6 +664,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _save_game(path: String = "") -> bool:
+	if visiting and not path.is_empty() and path!=summer_manual:return false
 	var error: String = SaveStore.save_game(state, player, manual_path if path.is_empty() else path)
 	if not error.is_empty():
 		_notify("수동 저장에 실패했습니다. 저장 공간과 폴더 권한을 확인해 주세요.")
@@ -710,13 +728,16 @@ func _refresh_land()->void:
 	for tree in GameState.FieldPlan.GREEN if state.frontier else TREES:
 		obstacles.append(Rect2(tree - Vector2(9,10),Vector2(18,16)))
 
-func _load_game(path: String = "", from_night := false, previous := false) -> bool:
+func _load_game(path: String = "", from_night := false, previous := false, summer_template:=false) -> bool:
+	if visiting and (previous or summer_template or (not path.is_empty() and path not in [summer_manual,summer_night])):return false
 	var migrate:=state.frontier or title_screen.visible
 	var result: Dictionary
-	if previous:
+	if summer_template:
+		result=SaveStore._restore_file(state,"res://assets/solnae_summer.json")
+	elif previous:
 		result = SaveStore.load_previous_demo(state)
 	elif from_night:
-		result = NightSave.load_game(state, night_path)
+		result = NightSave.load_game(state, night_path if path.is_empty() else path)
 	else:
 		result = SaveStore.load_game(state, manual_path if path.is_empty() else path)
 	if not result.get("ok", false):
@@ -967,6 +988,9 @@ func _play_work_effect(target: int, tool: String, before: Dictionary = {}) -> vo
 	queue_redraw()
 
 func _interact() -> void:
+	if state.garden.jars_at(player):
+		heirloom_view.open_view(state,music_enabled and not unfocused)
+		return
 	var exit_id := _near_exit()
 	if not exit_id.is_empty():
 		regions.open_region(state,exit_id)
@@ -1493,6 +1517,14 @@ func _make_hud() -> void:
 	root.add_child(hearts)
 	regions.heart_requested.connect(_open_hearts)
 	hearts.closed.connect(_close_hearts)
+	root.add_child(garden_view)
+	garden_view.setup(self)
+	root.add_child(country_album)
+	country_album.setup(self)
+	root.add_child(pc_options)
+	pc_options.setup(self)
+	add_child(farm_camera)
+	farm_camera.setup(self)
 
 func _open_hearts(index:int=-1)->void:
 	if hearts.visible or unfocused: return
@@ -1544,12 +1576,44 @@ func _make_title(root: Control) -> void:
 	title_screen = DawnMenu.new()
 	root.add_child(title_screen)
 	title_notice = title_screen.notice
+	title_screen.visit_requested.connect(_visit_solnae)
 	title_screen.start_new.connect(_start_from_title.bind(false))
 	title_screen.resume_manual.connect(_start_from_title.bind(true))
 	title_screen.resume_night.connect(_start_from_title.bind(true, true))
 	title_screen.resume_previous.connect(_start_from_title.bind(true, false, true))
 	title_screen.leave.connect(func(): get_tree().quit())
 	title_screen.hide()
+
+func _visit_solnae()->void:
+	if not title_screen.visible or outing.visible or visiting:return
+	var has_manual:=_has_files(summer_manual)
+	var has_night:=_has_files(summer_night)
+	var has_progress:=has_manual or has_night
+	var night_first:=has_night and (not has_manual or _latest_copy(summer_night)>_latest_copy(summer_manual))
+	var loaded:=false
+	if has_progress:
+		var path:=summer_night if night_first else summer_manual
+		loaded=_load_game(path,night_first)
+		if not loaded and has_night and has_manual:
+			title_notice.text="별채의 최신 기록을 읽지 못했어요. 별채 백업을 확인하세요."
+			return
+	else:
+		loaded=_load_game("",false,false,true)
+	if not loaded:
+		title_notice.text="별채 농장을 열지 못했어요. 본편 저장은 그대로입니다."
+		return
+	manual_path=summer_manual
+	night_path=summer_night
+	visiting=true
+	title_screen.hide()
+	toolbelt_view.show()
+	_notify("솔내 별채  ·  본편과 따로 저장해요. 다음에도 제목 화면에서 V를 두 번 누르세요.")
+	message_time=7.0
+
+func _latest_copy(path:String)->int:
+	for ext in ["",".rollback",".bak"]:
+		if FileAccess.file_exists(path+ext):return FileAccess.get_modified_time(path+ext)
+	return 0
 
 func _start_from_title(continue_game: bool, use_night := false, previous := false) -> void:
 	if continue_game and not _load_game("", use_night, previous):
@@ -1640,7 +1704,8 @@ func _update_hud() -> void:
 		toolbelt_view.refresh()
 	var term_name := SeasonalLight.term(state.day)
 	var date_text := "%d년 %s %d일" % [floori(float(state.day - 1) / GameState.DAYS_PER_YEAR) + 1, FarmBook.SEASONS.get(state.season_name(), state.season_name()), state.season_day()]
-	if not term_name.is_empty():
+	if visiting:date_text="별채 "+date_text
+	elif not term_name.is_empty():
 		date_text += " · " + term_name
 	hud_clock.text = "%s  ·  %s  ·  %s" % [date_text, FarmBook.WEATHER.get(state.weather_name(), state.weather_name()), state.time_text().right(5)]
 	var sun := SeasonalLight.sun_times(state.day)
@@ -1652,9 +1717,10 @@ func _update_hud() -> void:
 	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F9 시세"
 	if state.frontier and state._season_index()==3 and state.life.active=="":hud_tip.text="F9 시세   F10 삼·장   F11 겨울 운동"
 	if state.frontier and state.day<=GameState.DAYS_PER_YEAR and state.life.active=="":
-		hud_tip.text="F1 진로   F4 살림  F9 시세  F12 개량"
+		hud_tip.text="F1 진로   F4 살림  F9 시세  ] 개량"
 	if state.frontier and state.day>112 and state.life.active=="":
-		hud_tip.text="F1 주특기   F4 살림  F9 시세  F12 개량"
+		hud_tip.text="F1 주특기   F4 살림  F9 시세  ] 개량"
+	if state.frontier and state.minute_of_day%30<8 and state.life.active=="":hud_tip.text=". 꾸미기    [ 사진    / 기록    , 환경 설정"
 	if state.day%5==0: hud_tip.text="오일장 · 마을 좌판 +20%    F9 시세·소문"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:
@@ -1693,8 +1759,10 @@ func _update_hud() -> void:
 		hud_action.text += "  |  Space "+GameState.Housing.NAMES[_ready_member(target).x]+" 숙련 수확"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
+	if state.garden.jars_at(player):hud_action.text="E  장독대 살피기   ·   반짝이는 독은 다음 차례가 됐어요."
+	if state.garden.bench_at(player):hud_action.text="C 평상에서 10분 쉬기   ·   마침표(.) 마당 꾸미기"
 	if field_view.mode>=0:hud_action.text=field_view.hint(self)
-	var contextual := field_view.mode>=0 or target >= 0 or not _near_exit().is_empty()
+	var contextual := state.garden.jars_at(player) or state.garden.bench_at(player) or field_view.mode>=0 or target >= 0 or not _near_exit().is_empty()
 	hud_action.visible = contextual
 	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · F3 배치 · G 지도 · J 수첩"
 	if _measured_message!=hud_message.text:

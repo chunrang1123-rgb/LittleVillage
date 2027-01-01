@@ -79,7 +79,7 @@ func _accept()->void:
 		set_process(true)
 
 func _click(p:Vector2)->int:
-	if CLOSE.has_point(p):return KEY_F12
+	if CLOSE.has_point(p):return KEY_BRACKETRIGHT
 	if ACCEPT.has_point(p):return KEY_ENTER
 	if confirming:
 		if CANCEL.has_point(p):return KEY_ESCAPE
@@ -103,7 +103,8 @@ func handle(event:InputEvent)->void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		k=event.physical_keycode if event.physical_keycode!=0 else event.keycode
 	else:return
-	if k==KEY_F12 or (k==KEY_ESCAPE and not confirming):
+	if k==KEY_F12 and (OS.has_environment("SteamAppId") or OS.has_environment("SteamGameId")):return
+	if k in [KEY_F12,KEY_BRACKETRIGHT] or (k==KEY_ESCAPE and not confirming):
 		_select(selected)
 		hide()
 	elif k==KEY_ESCAPE:_select(selected)
@@ -398,7 +399,7 @@ func _draw()->void:
 	_line(35,42,144,"솔내 개량 수첩",17,LIGHT)
 	_line(176,40,143,"%d년 차   ·   1~9  선택"%((f.day-1)/112+1),12,GOLD)
 	_line(324,40,195,"소지금   "+_won(f.coins),13,GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
-	_button(CLOSE,"F12  닫기",PAPER,INK)
+	_button(CLOSE,"]  닫기",PAPER,INK)
 	var current:={}
 	for i in 9:
 		var row:Dictionary=catalog.row(f,catalog.IDS[i])

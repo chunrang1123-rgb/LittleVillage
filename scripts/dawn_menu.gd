@@ -1,6 +1,7 @@
 extends Control
 ## A dawn above the stream. The menu lives entirely outside the simulation.
 signal preview_requested
+signal visit_requested
 signal start_new
 signal resume_manual
 signal resume_night
@@ -18,6 +19,8 @@ var reduced := false
 var art: Texture2D
 var preview_button: Button
 var _previous: Control
+var visit_button:Button
+var visit_until:=0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -63,6 +66,11 @@ func _ready() -> void:
 	preview_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	preview_button.pressed.connect(_preview)
 	add_child(preview_button)
+	visit_button=preview_button.duplicate(0) as Button
+	visit_button.text="V    솔내 별채 둘러보기"
+	visit_button.position.y=269
+	visit_button.pressed.connect(_visit)
+	add_child(visit_button)
 	notice = _label(Vector2(36,294), Vector2(315,43), "", 11, LIGHT)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label(Vector2(36,338), Vector2(310,18), "개발 체험판  ·  v%s" % ProjectSettings.get_setting("application/config/version"), 10, Color("#c3dad2"))
@@ -74,8 +82,23 @@ func _input(event: InputEvent) -> void:
 	if (event.physical_keycode if event.physical_keycode else event.keycode)==KEY_N:
 		get_viewport().set_input_as_handled()
 		_preview()
+	elif (event.physical_keycode if event.physical_keycode else event.keycode)==KEY_V:
+		get_viewport().set_input_as_handled()
+		_visit()
+
+func _visit()->void:
+	if not visible:return
+	confirm_until=0
+	if Time.get_ticks_msec()>=visit_until:
+		visit_until=Time.get_ticks_msec()+8000
+		notice.text="11년 차 여름부터 즐기는 별도 저장 농장입니다.\n후반 내용이 나와요. 한 번 더 누르면 들어갑니다."
+		visit_button.grab_focus()
+		return
+	visit_until=0
+	visit_requested.emit()
 
 func _preview() -> void:
+	visit_until=0
 	_previous=get_viewport().gui_get_focus_owner()
 	if _previous!=null: _previous.release_focus()
 	preview_requested.emit()
@@ -132,6 +155,7 @@ func present(manual: bool, slot: Dictionary, existing_night: bool, previous := f
 	options[first].grab_focus()
 
 func _select(i: int) -> void:
+	visit_until=0
 	if not visible or options[i].disabled:
 		return
 	match i:
@@ -150,6 +174,9 @@ func _on_visibility() -> void:
 	set_process(visible)
 
 func _process(delta: float) -> void:
+	if visit_until>0 and Time.get_ticks_msec()>=visit_until:
+		visit_until=0
+		notice.text="방향키로 선택하고 Enter로 시작하세요."
 	if confirm_until > 0 and Time.get_ticks_msec() >= confirm_until:
 		confirm_until = 0
 		notice.text = "방향키로 선택하고 Enter로 시작하세요."
