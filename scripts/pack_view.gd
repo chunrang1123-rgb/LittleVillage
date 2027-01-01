@@ -133,7 +133,7 @@ func _category(id: String) -> String:
 	if id in _animal: return "축산물"
 	if id in ["wood","sapling","shiitake"]: return "임산물"
 	if id in State.EQUIPMENT: return "공방 장비"
-	if id in ["copper","iron","quartz","prism"]: return "광물"
+	if id in State.Expedition.DEEP_ITEMS or id in ["copper","iron","quartz","prism"]: return "광물"
 	if id in State.Kitchen.TEA_ART: return "차"
 	if id in State.Kitchen.MARKET_ART: return "장터 음식"
 	return "음식" if id in _foods else "농장 재료"
@@ -275,6 +275,9 @@ func _button(b: Rect2, text: String, on := false, disabled := false) -> void:
 	_text(text,b,12,DUST if disabled else (INK if on or over else CREAM))
 
 func _picture(id: String, b: Rect2) -> void:
+	if id in State.Expedition.DEEP_ITEMS:
+		Book.ore_icon(self,id,b)
+		return
 	var index := -1
 	var sheet := "supplies"
 	if tab!=2 and id in State.FRUIT_PRICES:
@@ -386,6 +389,7 @@ func _details(id: String) -> void:
 			info = "기력 +%d   체력 +%d   마나 +%d" % [food.stamina,food.health,food.mana]
 			label = "지금은 회복할 필요가 없어요"
 		elif id in State.EQUIPMENT: info = State.EQUIPMENT[id].effect
+		elif id in State.Expedition.DEEP_ITEMS: info = Book.ore_source(id)
 		elif _farm.frontier and id=="fruit_sapling":
 			line="과수원을 가꾸는 어린 나무예요."
 			info="마을 마트에서 더 살 수 있어요."

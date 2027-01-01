@@ -12,6 +12,21 @@ const BLUE := Color("#9db8ef")
 const Minhwa = preload("res://scripts/minhwa_art.gd")
 const RuralActor = preload("res://scripts/rural_actor.gd")
 const Arms = preload("res://scripts/combat_arms.gd")
+const DepthArt=preload("res://scripts/depth_art.gd")
+const Walk=preload("res://scripts/cave_walk.gd")
+var cave:=Walk.new()
+var sightseeing:=false
+var guide:=false
+var lift_target:=0
+var lift_sky:=false
+const TwinArt=preload("res://scripts/twin_art.gd")
+var _chart:ImageTexture
+var _chart_key:=Vector3i(-1,-1,-1)
+var _spots:Dictionary={}
+var _veins:=0
+var _ceremony:=0.0
+var _sigil:=""
+var guide_note:=""
 const Mine = preload("res://scripts/expedition.gd")
 const HERO := [
 	".....kkkkkk.....",
@@ -88,7 +103,11 @@ func _sprite(rows: Array, px: int, py: int, scale_px: int, palette: Dictionary) 
 				_box(px + start * scale_px, py + y * scale_px, (x - start) * scale_px, scale_px, palette[c])
 
 func _ore(symbol: String,box: Rect2) -> void:
-	if not Minhwa.sprite(self,"mine_props",int(ORE_INDEX[symbol]),box):
+	if symbol in Mine.RARE:
+		TwinArt.vein(self,symbol,box,_phase)
+	elif not ORE_INDEX.has(symbol):
+		DepthArt.vein(self,symbol,box,_phase)
+	elif not Minhwa.sprite(self,"mine_props",int(ORE_INDEX[symbol]),box):
 		_sprite(GEM,roundi(box.position.x),roundi(box.position.y),maxi(1,floori(box.size.x/8.0)),_gem_palette(ORE[symbol]))
 
 func _gem_palette(color: Color) -> Dictionary:
@@ -111,11 +130,14 @@ const SEAL_YES:=Rect2(131,233,191,38)
 const SEAL_NO:=Rect2(335,233,174,38)
 var _hit_at:=Vector2.ZERO
 const ToolbeltView = preload("res://scripts/toolbelt_view.gd")
-const FLOORS := ["붉은 암반", "푸른 심층", "수정 동굴"]
-const ROCK := [Color("#855849"), Color("#526782"), Color("#675584")]
-const ORE := {"C":Color("#fa9e60"), "I":Color("#a7cae3"), "Q":Color("#b999f7"), "P":MINT}
+const FLOORS := Mine.TITLES
+const ROCK := [Color("#855849"), Color("#526782"), Color("#675584"),Color("976347"),Color("335a82"),Color("387469"),Color("654985"),Color("8d4141"),Color("284667")]
+const ORE := {"C":Color("#fa9e60"), "I":Color("#a7cae3"), "Q":Color("#b999f7"), "P":MINT,"B":Color("d2f2ff"),"H":GOLD,"J":Color("62ffb3"),"X":Color("50dcff"),
+	"a":Color("ffb662"),"b":Color("ffa77d"),"c":Color("ff8792"),"d":Color("ffa7f8"),"e":Color("ffdd70"),
+	"f":Color("bbfcff"),"g":Color("92deff"),"h":Color("93baff"),"i":Color("d6bcff"),"j":Color("d4ffff")}
 const ORE_INDEX := {"C":0,"I":1,"Q":2,"P":3}
-const MATERIALS := {"C":["copper", "구리"], "I":["iron", "철"], "Q":["quartz", "석영"], "P":["prism", "무지개 결정"]}
+const MATERIALS := {"C":["copper", "구리"], "I":["iron", "철"], "Q":["quartz", "석영"], "P":["prism", "무지개 결정"],"B":["silver","은광석"],"H":["gold_ore","금광석"],"J":["jade","비취"],"X":["obsidian","흑요석"],
+	"a": ["fire_agate", "불마노"], "b": ["lava_opal", "용암오팔"], "c": ["ember_ruby", "홍련석"], "d": ["inferno_gem", "연옥정"], "e": ["sun_core", "태양핵"], "f": ["snow_agate", "눈마노"], "g": ["ice_opal", "서리오팔"], "h": ["frost_sapphire", "빙청석"], "i": ["glacier_gem", "빙하정"], "j": ["moon_core", "달의핵"]}
 const ACTIONS := ["attack","guard","heal","flee","skill"]
 const BUTTONS := ["1 공격", "2 방어", "3 회복", "4 후퇴", "5 기술"]
 const DIRECTIONS := {KEY_W:Vector2i.UP, KEY_A:Vector2i.LEFT, KEY_S:Vector2i.DOWN, KEY_D:Vector2i.RIGHT,
@@ -151,7 +173,7 @@ func set_toolbelt(toolbelt, path: String = ToolbeltView.Belt.DEFAULT_PATH) -> vo
 
 func _sync_belt() -> void:
 	if _belt_view != null:
-		_belt_view.visible = visible and _mine != null and not _mine.fighting and not _seal_open
+		_belt_view.visible = visible and _mine != null and not _mine.fighting and not _seal_open and not guide and not sightseeing
 		if _belt_view.visible:
 			_belt_view.refresh()
 		else:
@@ -172,7 +194,7 @@ func _cell_center() -> Vector2:
 func _camera()->Vector2:
 	var actor:=_hero_visual
 	if _visual_floor!=_mine.floor_index or actor.distance_to(_cell_center())>SIZE*1.9: actor=_cell_center()
-	return (actor-Vector2(ORIGIN)-Vector2(WINDOW*SIZE)*0.5).round().clamp(Vector2.ZERO,Vector2((Vector2i(Mine.WIDTH,Mine.HEIGHT)-WINDOW)*SIZE))
+	return (actor-Vector2(ORIGIN)-Vector2(WINDOW*SIZE)*0.5).round().clamp(Vector2.ZERO,Vector2((Vector2i(_mine.size)-WINDOW)*SIZE))
 
 func _reset_fx() -> void:
 	_finish=0.0
@@ -226,6 +248,7 @@ func open_mine(farm) -> bool:
 	if visible:
 		return false
 	_farm = farm
+	_chart=null
 	_mine = farm.mine
 	_mine.begin(farm)
 	if _mine.exited:
@@ -244,6 +267,9 @@ func open_mine(farm) -> bool:
 	return true
 
 func close_mine() -> void:
+	_ceremony=0.0
+	sightseeing=false
+	guide=false
 	_seal_open=false
 	hide()
 	_reset_fx()
@@ -271,6 +297,17 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if sightseeing or guide:
+				var here:Vector2=get_global_transform_with_canvas().affine_inverse()*event.position
+				if here.x>544 and here.y<48:_tour_key(KEY_ESCAPE)
+				elif guide and here.x>=26 and here.x<=614 and here.y>=62 and here.y<206:_tour_key(KEY_1+floori((here.y-62)/48))
+				elif guide and here.y>=207 and here.y<240:
+					_tour_key(KEY_TAB if here.x<200 else (KEY_UP if here.x<445 else KEY_DOWN))
+				elif guide and here.y>=241 and here.y<283 and here.x>=30 and here.x<606:
+					lift_target=_page()+clampi(floori((here.x-30)/64.0),0,8)
+					_tour_key(KEY_ENTER)
+				elif sightseeing:_tour_key(KEY_E)
+				return
 			if _finish>0: _reset_fx()
 			var click: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 			if _seal_open:
@@ -296,10 +333,27 @@ func _input(event: InputEvent) -> void:
 		if key == _held_key:
 			_held_key = 0
 		return
+	if sightseeing or guide:
+		if sightseeing and DIRECTIONS.has(key):
+			_held_key=key
+			_wait=.29
+		else:_held_key=0
+		_tour_key(key)
+		return
 	if _finish>0: _reset_fx()
 	if _seal_open:
 		if key in [KEY_E,KEY_ENTER,KEY_KP_ENTER]: _seal_choice(true)
 		elif key==KEY_ESCAPE: _seal_choice(false)
+	elif key==KEY_V and not _mine.fighting and not _editing():
+		_held_key=0
+		if _mine.tile(_mine.pos)=="S":
+			guide=true
+			lift_sky=_mine.sky
+			lift_target=_mine.limit(lift_sky)
+			guide_note=""
+			_sync_belt()
+		else:_mine.message="각 층의 위쪽 계단에 서서 V를 누르세요. 동굴 세 곳과 승강기를 이용할 수 있어요."
+		queue_redraw()
 	elif key==KEY_K and not _editing():
 		_held_key=0
 		if _mine.cooldown<=0 and _swing<=0:
@@ -374,7 +428,7 @@ func _use_tool() -> void:
 	_held_key = 0
 	var tool: String = _belt.selected_tool()
 	var cell: String = _mine.tile(_mine.pos)
-	if tool == "hand" or (tool == "pickaxe" and cell in ["C", "I", "Q"]):
+	if tool == "hand" or (tool == "pickaxe" and Mine.ORE.has(cell)):
 		_act()
 		return
 	_mine.message = "광맥 위에서 곡괭이를 사용하세요." if tool == "pickaxe" else "채굴은 곡괭이로, 그 외 작업은 빈손이나 E로 할 수 있어요."
@@ -400,9 +454,17 @@ func _act() -> void:
 		_reset_fx()
 		_after_action()
 		return
-	var is_vein := cell in ["C","I","Q"]
+	if cell=="V":
+		_visit(_mine.floor_index-3)
+		return
+	var is_vein := Mine.ORE.has(cell)
 	var before: int = _farm.item_count(MATERIALS[cell][0]) if is_vein else 0
+	var bonus:int=_mine.power_bonus()
+	var reward:String=_mine.rare_symbol()
 	_mine.act(_farm)
+	if _mine.power_bonus()>bonus:
+		_sigil=reward
+		_ceremony=2.65
 	if is_vein:
 		var count: int = _farm.item_count(MATERIALS[cell][0]) - before
 		if count > 0:
@@ -474,10 +536,20 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not visible or _away or _editing():
 		return
+	if sightseeing or guide:
+		_phase+=delta
+		if sightseeing and _held_key!=0:
+			_wait-=delta
+			if _wait<=0:
+				_wait=0.14
+				cave.step(DIRECTIONS[_held_key])
+		queue_redraw()
+		return
 	if _seal_open:
 		_phase=fmod(_phase+delta,30.0)
 		queue_redraw()
 		return
+	_ceremony=maxf(0.0,_ceremony-delta)
 	_finish=maxf(0.0,_finish-delta)
 	_pulse=maxf(0.0,_pulse-delta)
 	var before:int=_mine.hp
@@ -522,6 +594,12 @@ func _draw() -> void:
 	if not visible or _mine == null:
 		return
 	_box(0,0,640,360, INK)
+	if sightseeing:
+		cave.draw(self,_phase)
+		return
+	if guide:
+		_draw_guide()
+		return
 	if not _mine.fighting:
 		_dungeon()
 		# Overscan lets the camera glide in sub-tile steps while keeping
@@ -532,8 +610,8 @@ func _draw() -> void:
 		_box(0,255,640,105,INK)
 	_box(0,0,640,34, PANEL)
 	_box(0,33,640,1, RULE)
-	_ore(["C","I","Q"][_mine.floor_index],Rect2(13,5,23,23))
-	_text("지하 %d층 · %s" % [_mine.floor_index + 1, FLOORS[_mine.floor_index]],40,14,185,12,TEXT)
+	_ore(_mine.drop_code(),Rect2(13,5,23,23))
+	_text("%s %d층 · %s%s" % [_mine.direction(_mine.sky),_mine.floor_index+1,"★ " if _mine.special() else "",_mine.title()],40,14,185,12,GOLD if _mine.special() else TEXT)
 	_text(_farm.time_text(),40,28,185,11,FAINT)
 	_text("기력 %d / %d" % [_farm.vitals.stamina,_farm.vitals.max_stamina],239,14,123,10,GOLD)
 	_bar(239,20,122,8,_farm.vitals.stamina,_farm.vitals.max_stamina,GOLD)
@@ -550,6 +628,21 @@ func _draw() -> void:
 	_text(_mine.message,24,321,596,12,TEXT)
 	_text(_hint(),24,341,596,12,GOLD)
 	if _seal_open: _seal_panel()
+	if _ceremony>0:
+		var col:Color=ORE[_sigil]
+		var d:=2.65-_ceremony
+		var left:=92
+		var top:=45+roundi(11.0*maxf(0,1-d*4))
+		var label:String="해와 달의 주인" if _mine.crowns==3 else Mine.LABEL[_sigil]+" 각인"
+		_box(left,top,260,37,Color("0f1527ef"))
+		draw_rect(Rect2(left,top,260,37),col,false,1)
+		_ore(_sigil,Rect2(left+4,top+3,30,30))
+		_text(label,left+43,top+23,105,14,col)
+		_text("공격 +2   ·   %d / 10"%(_mine.seals(true)+_mine.seals(false)),left+150,top+23,106,12,TEXT)
+		for i in 18:
+			var arc:=TAU*i/18.0
+			var point:=Vector2(left+18,top+18)+Vector2.from_angle(arc)*(8+minf(32,d*32))
+			_spark(roundi(point.x),roundi(point.y),Color(col,clampf(1.0-d,0,1)))
 
 func _bar(x: int, y: int, w: int, h: int, current: int, maximum: int, tint: Color) -> void:
 	_box(x,y,w,h,INK)
@@ -561,13 +654,17 @@ func _hint() -> String:
 	if _mine.fighting:
 		return "%s    ·    1~5 또는 클릭    ·    Esc 후퇴" % _mine.advice(_farm)
 	var tile: String = _mine.tile(_mine.pos)
+	if tile=="V":return "E  "+Walk.NAMES[_mine.floor_index-3]+" 탐방   ·   Esc 농장 귀환"
+	if tile=="S":return "V  승강기 · 동굴 탐방   /   Tab  지상·지하 전환 (승강기)      E  "+("농장 귀환" if _mine.floor_index==0 else "이전 층")+"     Esc 귀환"
+	if tile=="Z":return "E  마지막 각인   ·   Esc  귀환"
+	if tile=="D":return "E  %s %d층으로 이동   ·   Esc 농장 귀환"%[_mine.direction(_mine.sky),_mine.floor_index+2]
+
+	if tile in Mine.RARE:return "E  %s 채굴  ·  Space 공격  ·  Q 기술  ·  H 음식  ·  Esc 귀환"%Mine.LABEL[tile]
 	if _mine.field_zone(_mine.pos):
 		return "Space %s  ·  Q %s (마나 8)  ·  K 무기 교체  ·  이동 회피  ·  E 작업  ·  Esc 귀환"%[Arms.STRIKES[_farm.weapon],Arms.SKILLS[_farm.weapon]]
 	if ORE.has(tile):
 		return "E %s 채굴 · R 도구 사용 · H 음식 · Esc 귀환" % MATERIALS[tile][1]
 	match tile:
-		"S": return "E   농장 귀환" if _mine.floor_index == 0 else "E   위층으로 이동     ·     Esc   농장 귀환"
-		"D": return "E   아래층으로 이동     ·     Esc   농장 귀환"
 		"G": return "E 봉인석 살피기  ·  %s 설화  ·  전투는 선택이에요. 걸어서 지나갈 수 있어요." % _mine.enemy_name()
 		"T": return "함정 발판 · 다시 밟으면 체력 4 감소 · 돌아가는 길이 있습니다."
 	return "WASD   이동   ·   E   작업   ·   R / 지도 클릭   도구 사용   ·   Tab   전환   ·   B   편집"
@@ -592,88 +689,134 @@ func _sidebar() -> void:
 		_text("방어 시 피해 8 감소",454,265,161,11,GOLD)
 		_text("%s  마나 8 · 피해 +4"%Arms.SKILLS[_farm.weapon],454,282,161,11,BLUE)
 
+# A compact texture avoids redrawing thousands of individual rectangles
+# every frame. Moving foes and the camera overlay remain live.
+func _chart_update()->void:
+	var state:=Vector3i(int(_mine.sky),_mine.floor_index,_mine._spent.size())
+	if state==_chart_key and _chart!=null:return
+	_chart_key=state
+	_veins=0
+	_spots.clear()
+	var span:Vector2i=_mine.size
+	var pic:=Image.create(span.x,span.y,false,Image.FORMAT_RGBA8)
+	pic.fill(Color("101d24"))
+	for y in span.y:
+		for x in span.x:
+			var p:=Vector2i(x,y)
+			var t:String=_mine.tile(p)
+			if t=="#":continue
+			var color:Color=ORE.get(t,Color("385969") if _mine.sky else Color("57464a") if _mine.generated() else Color("465955"))
+			if t in Mine.ORE:_veins+=1
+			if t in ["S","V","D","Z","G"] or t in Mine.RARE:
+				color=MINT if t in ["S","V"] else (GOLD if t in ["D","Z"] else (AURA[_mine.floor_index] if t=="G" else Color.WHITE))
+				_spots[p]=color
+			if t=="T":color=Color("cc7448")
+			pic.set_pixel(x,y,color)
+	_chart=ImageTexture.create_from_image(pic)
+
 func _map_panel()->void:
-	const MAP:=Vector2i(457,69)
-	_text("갱도 지도",453,60,79,13,GOLD)
-	_text("탐험 Lv.%d"%_farm.progress.level("explore"),525,60,91,11,FAINT,HORIZONTAL_ALIGNMENT_RIGHT)
-	_box(MAP.x-1,MAP.y-1,Mine.WIDTH*5+2,Mine.HEIGHT*5+2,INK)
-	for y in Mine.HEIGHT:
-		for x in Mine.WIDTH:
-			var point:=Vector2i(x,y)
-			var tile:String=_mine.tile(point)
-			if tile=="#": continue
-			var pixel:=MAP+point*5
-			var tint:Color=ORE.get(tile,Color("#465955"))
-			if tile=="G": tint=AURA[_mine.floor_index]
-			if tile=="S" or tile=="D": tint=MINT
-			if tile=="T": tint=GOLD
-			_box(pixel.x,pixel.y,5,5,tint)
+	_chart_update()
+	var span:Vector2i=_mine.size
+	var scale_px:=minf(162.0/span.x,89.0/span.y)
+	var box:=Rect2(Vector2(535,112)-Vector2(span)*scale_px*0.5,Vector2(span)*scale_px)
+	var tint:Color=Color("8decff") if _mine.sky else GOLD
+	_text(("특별층" if _mine.special() else "탐험 지도")+"  %d×%d"%[span.x,span.y],452,60,112,12,tint)
+	_text("Lv.%d"%_farm.progress.level("explore"),561,60,54,11,FAINT,HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_texture_rect(_chart,box,false)
+	for pt in _spots:
+		var mid:=box.position+(Vector2(pt)+Vector2.ONE*.5)*scale_px
+		draw_rect(Rect2(mid-Vector2.ONE*2,Vector2.ONE*4),_spots[pt])
 	for m in _mine.mobs:
-		if m.hp>0:
-			var pixel:Vector2i=MAP+m.pos*5
-			_box(pixel.x,pixel.y,5,5,Color("#ff776c"))
-	draw_rect(Rect2(Vector2(MAP)+_camera()*5.0/SIZE,Vector2(WINDOW*5)),Color(TEXT,0.52),false,1)
-	var here:Vector2i=MAP+_mine.pos*5
-	_box(here.x-1,here.y-1,7,7,INK)
-	_box(here.x,here.y,5,5,TEXT if _glint%6<3 else GOLD)
-	_text("● 나",453,168,37,10,TEXT)
-	_text("● 계단",496,168,49,10,MINT)
-	_text("● 적",550,168,35,10,PINK)
-	_text("● 덫",583,168,35,10,GOLD)
+		if m.hp<=0:continue
+		var pix:=box.position+(Vector2(m.pos)+Vector2.ONE*.5)*scale_px
+		draw_rect(Rect2(pix-Vector2.ONE*1.7,Vector2.ONE*3.4),Color("ff6d69"))
+	draw_rect(Rect2(box.position+_camera()*scale_px/SIZE,Vector2(WINDOW)*scale_px),Color(TEXT,0.53),false,1)
+	var here:=box.position+(Vector2(_mine.pos)+Vector2.ONE*.5)*scale_px
+	draw_circle(here,3.6,INK)
+	draw_circle(here,2.5,TEXT if _glint%6<3 else GOLD)
+	_text("● 나",453,170,31,10,TEXT)
+	_text("◀ 입구",488,170,38,10,MINT)
+	_text("◆ 목표",531,170,38,10,GOLD)
+	_text("적 %d/%d"%[_mine.mobs.size()-_mine.slain(),_mine.mobs.size()],572,170,48,10,PINK)
+	if _mine.generated():
+		var symbol:String=_mine.drop_code()
+		_ore(symbol,Rect2(451,176,33,33))
+		_text("%s  ×%d"%[Mine.LABEL[symbol],_farm.item_count(Mine.ORE[symbol])],488,189,129,12,ORE[symbol])
+		_text("남은 광맥 %d  ·  공격 +%d"%[_veins,_mine.power_bonus()],487,205,135,10,FAINT)
+		_box(453,213,165,1,RULE)
+		_text("%s  ·  체력 %d"%[_mine.beast_name(),_mine.mobs[0].max],453,228,167,11,TEXT)
+		if _mine.special():
+			var details:String="광맥 %d/2  또는  광맥 1 + 퇴치 1"%_mine.crystals()
+			if _mine.pass_open():details="각인 완료" if _mine.conquered() else "◆ 금빛 표식에서 E  ·  공격 +2"
+			_text(details,453,244,165,11,tint)
+		else:
+			_text("광맥 +%d  ·  기력 %d   H 음식"%[_mine.ore_yield(_farm),_mine.mining_cost(_farm)],453,244,165,11,MINT)
+		_box(453,249,165,3,INK)
+		_box(453,249,roundi(165*(1.0-_mine.cooldown/_mine.strike_delay)),3,tint)
+		return
 	for i in 4:
-		var sym:String=["C","I","Q","P"][i]
+		var sym:String=(["B","H","J","X"] if _mine.floor_index>=3 else ["C","I","Q","P"])[i]
 		var x:=452+i%2*84
 		var y:=174+floori(i/2.0)*21
 		_ore(sym,Rect2(x,y,20,18))
-		_text(str(_farm.item_count(MATERIALS[sym][0])),x+22,y+14,55,12,ORE[sym])
+		_text(MATERIALS[sym][1]+" "+str(_farm.item_count(MATERIALS[sym][0])),x+21,y+14,62,11,ORE[sym])
 	_box(454,219,162,1,RULE)
 	if _mine.field_zone(_mine.pos):
 		_text("%s  ·  K 무기 교체"%Arms.NAMES[_farm.weapon],454,235,161,11,TEXT)
 		_box(454,242,161,5,INK)
 		_box(454,242,roundi(161*(1.0-_mine.cooldown/_mine.strike_delay)),5,MINT if _mine.cooldown<=0 else GOLD)
 	else:
-		_text("%s  ·  K 교체  ·  동남쪽 실시간 전투"%Arms.NAMES[_farm.weapon],453,234,165,10,GOLD)
-		_text("H 음식   B 편집   Esc 귀환",453,248,165,10,MINT)
+		_text("%s  ·  체력 %d"%[_mine.beast_name(),_mine.mobs[0].max],453,234,165,11,GOLD)
+		_text("광맥 +%d  ·  기력 %d   H 음식"%[_mine.ore_yield(_farm),_mine.mining_cost(_farm)],453,248,165,10,MINT)
 
 func _dungeon() -> void:
-	var stone: Color = ROCK[_mine.floor_index]
+	var stone: Color = ROCK[mini(8,_mine.floor_index)]
 	var track := stone.darkened(0.54)
 	var edge := stone.darkened(0.28)
 	var deep := stone.darkened(0.66)
 	var origin:=_camera()
 	var first:=Vector2i((origin/SIZE).floor())
 	draw_set_transform(-origin)
-	for row in range(first.y,mini(Mine.HEIGHT,first.y+WINDOW.y+1)):
-		for col in range(first.x,mini(Mine.WIDTH,first.x+WINDOW.x+1)):
+	for row in range(first.y,mini(_mine.size.y,first.y+WINDOW.y+1)):
+		for col in range(first.x,mini(_mine.size.x,first.x+WINDOW.x+1)):
 			var p := Vector2i(col,row)
 			var left := ORIGIN.x + col * SIZE
 			var top := ORIGIN.y + row * SIZE
 			var seed_value: int = (col * 61 + row * 37 + col * row * 7) % 71
 			var tile: String = _mine.tile(p)
-			if tile == "#":
-				# Uneven stone caps, drop faces and faults knit into a continuous wall.
-				var face := 5 + seed_value % 4
-				var cap := stone.lightened(0.07) if seed_value % 2 else stone
-				_box(left,top,SIZE,SIZE,INK)
-				_box(left+1,top+2,23,20,edge)
-				_box(left+1,top+1,23,22-face,cap)
-				_box(left+2,top+1,20,2,stone.lightened(0.17))
-				_box(left+4+seed_value%8,top+5,4+seed_value%6,2,stone.lightened(0.12))
-				_box(left+seed_value%15+5,top+21-face,2,face+1,deep)
-				_box(left+17,top+10,6,2,edge)
-				_box(left+15,top+12,2,3,edge)
-				Minhwa.tile(self,6,Rect2(left+1,top+1,22,22),stone.lightened(0.24),48.0)
-				continue
-			_box(left,top,SIZE,SIZE,track if seed_value % 3 else track.lightened(0.028))
-			Minhwa.tile(self,6,Rect2(left,top,SIZE,SIZE),track.lightened(0.10),72.0)
-			if _mine.tile(p + Vector2i.UP) == "#":
-				_box(left,top,SIZE,4,deep)
-			if _mine.tile(p + Vector2i.LEFT) == "#":
-				_box(left,top,3,SIZE,deep)
-			_box(left+seed_value%16+2,top+seed_value%15+6,4,2,edge)
-			_box(left+seed_value%13+9,top+seed_value%19+4,2,1,edge)
-			if (p.x in [10,19] and p.y>=9) or (p.y==3 and p.x>=14 and p.x<=19):
-				_track(left,top,p.y==3)
+			if _mine.generated():
+				TwinArt.terrain(self,_mine.floor_index+1,_mine.sky,p,Rect2(left,top,SIZE,SIZE),tile=="#",_phase)
+				if tile=="#":continue
+				var shade:=Color("18355a55") if _mine.sky else Color("160e2890")
+				if _mine.tile(p+Vector2i.UP)=="#":_box(left,top,SIZE,3,shade)
+				if _mine.tile(p+Vector2i.LEFT)=="#":_box(left,top,3,SIZE,shade)
+			else:
+				if tile == "#":
+					# Uneven stone caps, drop faces and faults knit into a continuous wall.
+					var face := 5 + seed_value % 4
+					var cap := stone.lightened(0.07) if seed_value % 2 else stone
+					_box(left,top,SIZE,SIZE,INK)
+					_box(left+1,top+2,23,20,edge)
+					_box(left+1,top+1,23,22-face,cap)
+					_box(left+2,top+1,20,2,stone.lightened(0.17))
+					_box(left+4+seed_value%8,top+5,4+seed_value%6,2,stone.lightened(0.12))
+					_box(left+seed_value%15+5,top+21-face,2,face+1,deep)
+					_box(left+17,top+10,6,2,edge)
+					_box(left+15,top+12,2,3,edge)
+					Minhwa.tile(self,6,Rect2(left+1,top+1,22,22),stone.lightened(0.24),48.0)
+					if _mine.floor_index>=3 and (seed_value%4==1 or seed_value%9==0):
+						DepthArt.formation(self,_mine.floor_index-3,Rect2(left+1,top+1,22,22),_phase+seed_value)
+					continue
+				_box(left,top,SIZE,SIZE,track if seed_value % 3 else track.lightened(0.028))
+				Minhwa.tile(self,6,Rect2(left,top,SIZE,SIZE),track.lightened(0.10),72.0)
+				if _mine.tile(p + Vector2i.UP) == "#":
+					_box(left,top,SIZE,4,deep)
+				if _mine.tile(p + Vector2i.LEFT) == "#":
+					_box(left,top,3,SIZE,deep)
+				_box(left+seed_value%16+2,top+seed_value%15+6,4,2,edge)
+				_box(left+seed_value%13+9,top+seed_value%19+4,2,1,edge)
+				if (p.x in [10,19] and p.y>=9) or (p.y==3 and p.x>=14 and p.x<=19):
+					_track(left,top,p.y==3)
 			if _mine.pos == p:
 				_box(left,top,24,24,Color("#90593426"))
 				draw_rect(Rect2(left+1,top+1,22,22),Color(GOLD,0.85),false,1)
@@ -683,9 +826,13 @@ func _dungeon() -> void:
 				_ore(tile,Rect2(left+1,top+1,22,22))
 				if (_glint + seed_value) % 12 <= 2:
 					_spark(left+20,top+6,TEXT)
+			elif tile=="Z":
+				TwinArt.gate(self,99,_mine.sky,Rect2(left-4,top-9,32,34),_phase)
+			elif tile=="V":
+				DepthArt.gate(self,Rect2(left,top,24,24),_phase)
 			elif tile in ["L","A","R"]:
 				if tile!="R":
-					var warm:Color=GOLD if tile=="L" else ORE[["C","I","Q"][_mine.floor_index]]
+					var warm:Color=GOLD if tile=="L" else ORE[_mine.drop_code()]
 					for radius in [32,23,15]:
 						draw_circle(Vector2(left+12,top+12),radius,Color(warm,0.08+0.02*sin(_phase*5)))
 				Minhwa.sprite(self,"mine_props",{"L":11,"A":15,"R":14}[tile],Rect2(left+2,top,21,23))
@@ -703,16 +850,16 @@ func _dungeon() -> void:
 			elif tile in ["D","S"]:
 				var tint := MINT if tile == "S" else GOLD
 				_box(left+1,top+1,22,22,INK)
-				if not Minhwa.sprite(self,"mine_props",12 if tile=="S" else 13,Rect2(left+2,top+1,20,22)):
+				if not Minhwa.sprite(self,"mine_props",12 if (tile=="S")!=_mine.sky else 13,Rect2(left+2,top+1,20,22)):
 					for line in [3,19]:
 						_box(left+line,top+2,2,20,Color("#9e7c53"))
 				for i in range(3):
-					var y := 8+i*2 if tile == "S" else 14-i*2
+					var y := 8+i*2 if (tile=="S")!=_mine.sky else 14-i*2
 					_box(left+11-i*2,top+y,2+i*4,2,tint)
 				_box(left+11,top+9,2,6,tint)
 
 	for m in _mine.mobs:
-		if m.hp>0: _roamer(m)
+		if m.hp>0 and Rect2(origin-Vector2(50,50),Vector2(WINDOW*SIZE)+Vector2(100,100)).has_point(Vector2(m.pos*SIZE)): _roamer(m)
 	# Keep selected grid cell authoritative, interpolate only the painted sprite on short steps.
 	var pos := _hero_visual
 	if pos.distance_to(_cell_center())>float(SIZE)*1.9 or _visual_floor!=_mine.floor_index: pos=_cell_center()
@@ -727,6 +874,7 @@ func _dungeon() -> void:
 	elif _mine.field_zone(_mine.pos):
 		Arms.draw_idle(self,_farm.weapon,pos,_hero_face,0.7)
 	draw_set_transform(Vector2.ZERO)
+	if _mine.generated():TwinArt.weather(self,_mine.floor_index+1,_mine.sky,_phase)
 
 func _track(x:int,y:int,across:bool)->void:
 	for k in [4,16]:
@@ -743,15 +891,29 @@ func _roamer(m:Dictionary)->void:
 	if hot:
 		var aimed:=Vector2(ORIGIN+m.aim*SIZE)
 		var danger:=Color("#ff533f")
-		draw_rect(Rect2(aimed,Vector2.ONE*SIZE),Color(danger,0.28+0.19*sin(_phase*20)))
-		draw_rect(Rect2(aimed,Vector2.ONE*SIZE),danger,false,2)
-		draw_arc(aimed+Vector2(12,12),14,-PI/2,TAU*(1.0-m.charge/Mine.WARNING_TIME)-PI/2,20,TEXT,2)
+		for pt in _mine.danger_cells(m):
+			var zone:=Rect2(Vector2(ORIGIN+pt*SIZE),Vector2.ONE*SIZE)
+			draw_rect(zone,Color(danger,0.35+0.16*sin(_phase*20)))
+			draw_rect(zone,danger,false,2)
+			if pt!=m.aim:draw_circle(zone.get_center(),2.5,TEXT)
+		draw_arc(aimed+Vector2(12,12),14,-PI/2,TAU*(1.0-m.charge/(Mine.CAST_TIME if m.volley else Mine.WARNING_TIME))-PI/2,20,TEXT,2)
+		if m.volley:
+			var shade:=Color("86fdff") if _mine.sky else Color("ffbd57")
+			var t:float=clampf(1.0-m.charge/Mine.CAST_TIME,0.0,1.0)
+			var orb:=p.lerp(aimed,t)+Vector2(12,12-sin(t*PI)*19)
+			draw_circle(orb,5,Color(shade,0.5))
+			draw_circle(orb,3,shade)
+			draw_circle(orb,1.5,TEXT)
 		_box(int(p.x)+11,int(p.y)-9,3,6,GOLD)
 		_box(int(p.x)+11,int(p.y)-2,3,2,GOLD)
 	draw_circle(p+Vector2(12,18),8,Color(INK,0.55))
 	var hop:=roundi(1.5*sin(_phase*5+m.index)+4*sin(m.travel/0.26*PI))
 	var tint:=PINK if m.flash>0 else Color.WHITE
-	if not Minhwa.sprite(self,"mine_props",(8 if hot else 4)+_mine.floor_index,Rect2(p+Vector2(-1,-2-hop),Vector2(26,25)),tint,true,m.pos.x<_mine.pos.x):
+	if _mine.generated():
+		TwinArt.beast(self,_mine.floor_index+1,_mine.sky,Rect2(p+Vector2(-2,-5-hop),Vector2(28,27)),_phase+m.index,m.flash>0)
+	elif _mine.floor_index>=3:
+		DepthArt.beast(self,_mine.floor_index-3,Rect2(p+Vector2(-1,-4-hop),Vector2(26,25)),_phase+m.index,m.flash>0)
+	elif not Minhwa.sprite(self,"mine_props",(8 if hot else 4)+_mine.floor_index,Rect2(p+Vector2(-1,-2-hop),Vector2(26,25)),tint,true,m.pos.x<_mine.pos.x):
 		_sprite(FOE,roundi(p.x)+4,roundi(p.y)+4-hop,1,_gem_palette(PINK))
 	_box(roundi(p.x)+1,roundi(p.y)+20,22,4,INK)
 	_box(roundi(p.x)+2,roundi(p.y)+21,roundi(20.0*m.hp/m.max),2,PINK)
@@ -764,8 +926,8 @@ func _button_rect(i: int) -> Rect2:
 	return Rect2(20 + 81 * i,251,76,34)
 
 func _arena() -> void:
-	var stone: Color = ROCK[_mine.floor_index]
-	var accent: Color = ORE[["C","I","Q"][_mine.floor_index]]
+	var stone: Color = ROCK[mini(8,_mine.floor_index)]
+	var accent: Color = ORE[_mine.drop_code()]
 	_box(12,42,420,252 if _finish<=0 else 212,PANEL)
 	_box(12,42,420,2,accent)
 	_text("%s  ·  K 교체"%Arms.NAMES[_farm.weapon],24,65,80,12,TEXT)
@@ -935,3 +1097,98 @@ func _seal_panel()->void:
 		draw_rect(r,Color(shade,0.34 if hovered else 0.17))
 		draw_rect(r,shade,false,2 if hovered else 1)
 		_text("E   봉인 풀기 · 턴제 전투" if accept else "Esc   물러서기",int(r.position.x),257,int(r.size.x),14,TEXT,HORIZONTAL_ALIGNMENT_CENTER)
+
+func _visit(i:int)->void:
+	if i<0 or i>2:return
+	guide=false
+	sightseeing=true
+	_held_key=0
+	_phase=0
+	cave.begin(i)
+	cave.seen=_mine.spots(i)
+	cave.complete=cave.seen==7
+	_sync_belt()
+	queue_redraw()
+
+func _page()->int:
+	return lift_target-lift_target%9
+
+func _tour_key(key:int)->void:
+	if key==KEY_ESCAPE or key==KEY_V:
+		guide=false
+		sightseeing=false
+		_held_key=0
+		_mine.message="자연동굴 관찰을 마쳤어요. 심층 채굴에 드는 기력이 1 줄었어요." if _mine.survey==511 else "계단에서 V를 누르면 탐방 기록과 승강기를 볼 수 있어요."
+		_sync_belt()
+	elif sightseeing:
+		if DIRECTIONS.has(key):cave.step(DIRECTIONS[key])
+		elif key in [KEY_E,KEY_SPACE,KEY_ENTER]:
+			cave.act()
+			if _mine.record_spots(cave.index,cave.seen):
+				_farm.progress.record("explore")
+				if _mine.survey==511:cave.message="아홉 곳을 모두 기록했어요! 이제 양쪽 4층부터 광맥마다 기력 1을 아껴요."
+	elif guide:
+		guide_note=""
+		if key in [KEY_1,KEY_2,KEY_3]:_visit(key-KEY_1)
+		elif key==KEY_TAB:
+			lift_sky=not lift_sky
+			lift_target=_mine.limit(lift_sky)
+		elif key in [KEY_UP,KEY_W,KEY_PAGEUP]:lift_target=posmod(lift_target-9,Mine.LEVELS)
+		elif key in [KEY_DOWN,KEY_S,KEY_PAGEDOWN]:lift_target=(lift_target+9)%Mine.LEVELS
+		elif key in [KEY_LEFT,KEY_A]:lift_target=_page()+posmod(lift_target-1,9)
+		elif key in [KEY_RIGHT,KEY_D]:lift_target=_page()+(lift_target+1)%9
+		elif key==KEY_HOME:lift_target=0
+		elif key==KEY_END:lift_target=_mine.limit(lift_sky)
+		elif key in [KEY_E,KEY_ENTER,KEY_KP_ENTER]:
+			if lift_target>_mine.limit(lift_sky):guide_note="계단으로 먼저 도착해야 승강기가 열려요."
+			elif lift_sky==_mine.sky and lift_target==_mine.floor_index:guide_note="지금 서 있는 층이에요."
+			elif _mine.transfer(lift_target,lift_sky):
+				guide=false
+				_reset_fx()
+				_sync_belt()
+	queue_redraw()
+
+func _draw_guide()->void:
+	_box(0,0,640,360,Color("11232a"))
+	_box(0,0,640,47,PANEL)
+	_text("솔내 지질 탐방소",26,30,212,19,TEXT)
+	_text("자연동굴은 채광과 전투가 없는 보호 구역이에요.",213,28,310,11,MINT)
+	_text("Esc  닫기",541,29,70,12,TEXT,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in 3:
+		var y:=62+48*i
+		var accent:Color=[MINT,GOLD,Color("f5a278")][i]
+		_box(26,y,588,44,Color("223942"))
+		_box(26,y,3,44,accent)
+		_box(40,y+10,25,24,Color("16232a"))
+		_text(str(i+1),40,y+27,25,14,accent,HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Walk.NAMES[i],78,y+20,131,15,TEXT)
+		_text(["삼척의 물길","동해의 석회암","제주의 용암길"][i],78,y+35,130,10,accent)
+		for j in 3:
+			var known:bool=(_mine.spots(i)&(1<<j))!=0
+			var xx:=210+j*126
+			draw_circle(Vector2(xx,y+22),4,accent if known else Color("526b73"))
+			_text(Walk.TITLES[i][j],xx+10,y+26,112,11,accent if known else FAINT)
+	var tint:=Color("8eeaff") if lift_sky else Color("ffae68")
+	_box(26,211,173,26,Color(tint,.12))
+	_text("Tab   "+("▲ 지상 설산" if lift_sky else "▼ 지하 광산"),36,229,157,14,tint)
+	_text("도달 %d층  ·  각인 %d/5"%[_mine.limit(lift_sky)+1,_mine.seals(lift_sky)],214,228,166,12,TEXT)
+	_text("▲ 이전    %d / 11    다음 ▼"%[floori(float(_page())/9)+1],384,228,225,12,FAINT,HORIZONTAL_ALIGNMENT_CENTER)
+	for j in 9:
+		var i:=_page()+j
+		var x:=30+j*64
+		var open:bool=i<=_mine.limit(lift_sky)
+		var marker:bool=(i+1)%20==19
+		var here:bool=lift_sky==_mine.sky and i==_mine.floor_index
+		_box(x,241,57,39,Color(tint,0.22) if open else Color("1b3037"))
+		if lift_target==i:draw_rect(Rect2(x,241,57,39),tint,false,2)
+		_text(("★" if marker else "")+str(i+1)+"층",x,258,57,13,GOLD if marker else (TEXT if open else FAINT),HORIZONTAL_ALIGNMENT_CENTER)
+		_text("현재" if here else ("이동" if open else "잠김"),x,273,57,10,MINT if open else Color("8196a1"),HORIZONTAL_ALIGNMENT_CENTER)
+	var note:="★ 19 · 39 · 59 · 79 · 99층   |   전용 광맥 2곳 또는 1곳과 적 1마리   |   각인당 공격 +2"
+	_text(guide_note if guide_note!="" else note,29,302,582,12,GOLD)
+	_text("관찰 %d/9    ·    "%[count_spots()]+("양쪽 4층부터 채굴 기력 −1" if _mine.survey==511 else "아홉 곳을 관찰하면 양쪽 4층부터 채굴 기력 −1"),29,320,582,11,MINT)
+	_text("1·2·3 동굴    Tab 지상·지하    ↑↓ 페이지    ←→ 층 선택    Home 첫 층    End 최근 층    Enter 탑승",30,343,582,12,TEXT)
+
+func count_spots()->int:
+	var total:=0
+	for i in 9:total+=(_mine.survey>>i)&1
+	return total

@@ -91,3 +91,38 @@ func restore(data: Variant, baseline: Dictionary, maximums: Dictionary) -> bool:
 	levels = next_levels
 	extras = next_extras
 	return true
+
+## Only an idle duplicate can move to a neighbor. Baseline animals stay in
+## place so inherited farms and the last representative of each kind are safe.
+func exchange_offer(farm, target: int) -> Dictionary:
+	var house := group_for(target)
+	if farm._housing != self or not farm.frontier or house not in ["coop","grazing"]:
+		return {}
+	if farm.housing_level(house) != 2 or farm.housing_count(house) != farm.housing_capacity(house):
+		return {}
+	if farm.animal_count(target) != 0:
+		return {}
+	for source in SPECS[house].targets:
+		if not farm.animal_owned(source): continue
+		var group: Array = extras.get(str(source),[])
+		for index in range(group.size()-1,-1,-1):
+			if group[index].state == farm.CowState.HUNGRY and group[index].timer == 0:
+				return {"source":source,"extra":index,"target":target,"price":farm.housing_price(target)}
+	return {}
+
+func confirm_exchange(farm, offer: Dictionary) -> String:
+	var target := int(offer.get("target",-1))
+	if offer.is_empty() or exchange_offer(farm,target) != offer:
+		return "가축 상태가 바뀌었어요. 다시 골라 주세요."
+	if farm.coins < offer.price:
+		return "입식비 %d원이 필요해요." % offer.price
+	# Reserve one slot for the regular purchase, returning it on refusal.
+	var key := str(offer.source)
+	var group: Array = extras[key]
+	var animal: Dictionary = group.pop_at(offer.extra)
+	var result: String = farm.housing_buy(target)
+	if not farm.animal_owned(target):
+		group.insert(offer.extra,animal)
+		return result
+	if group.is_empty(): extras.erase(key)
+	return "%s 한 마리를 이웃에게 보내고 %s 한 마리를 데려왔어요.  −%d원" % [NAMES[offer.source],NAMES[target],offer.price]

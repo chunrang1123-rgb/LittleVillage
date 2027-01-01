@@ -30,7 +30,12 @@ const JADE := Color("#326d51")
 const RED_CLAY := Color("#a74438")
 const WATER_BLUE := Color("#356d88")
 const Vitals = preload("res://scripts/player_vitals.gd")
+const UNDER_ORES := ["fire_agate","lava_opal","ember_ruby","inferno_gem","sun_core"]
+const SKY_ORES := ["snow_agate","ice_opal","frost_sapphire","glacier_gem","moon_core"]
 const ITEMS := {
+	"silver":"은광석","gold_ore":"금광석","jade":"비취","obsidian":"흑요석",
+	"fire_agate":"불마노","lava_opal":"용암오팔","ember_ruby":"홍련석","inferno_gem":"연옥정","sun_core":"태양핵",
+	"snow_agate":"눈마노","ice_opal":"서리오팔","frost_sapphire":"빙청석","glacier_gem":"빙하정","moon_core":"달의핵",
 	"copper":"구리", "iron":"철", "quartz":"석영", "prism":"무지개 결정",
 	"fruit_sapling":"과수 묘목","apple":"사과","peach":"복숭아","pear":"배",
 	"carrot_seed": "당근 씨앗", "carrot": "당근", "feed": "사료", "milk": "우유",
@@ -377,7 +382,27 @@ func _thumbnail(sheet: String, index: int, side: float, faded: bool = false) -> 
 		picture.modulate = Color(0.86,0.84,0.76,0.44)
 	return picture
 
+static func ore_source(id: String) -> String:
+	if id in UNDER_ORES: return "지하 %d층 전용 광물" % (19 + 20 * UNDER_ORES.find(id))
+	if id in SKY_ORES: return "지상 %d층 전용 광물" % (19 + 20 * SKY_ORES.find(id))
+	return "심층 광맥에서 캔 광물이에요."
+
+static func ore_icon(canvas: CanvasItem, id: String, box: Rect2) -> void:
+	var symbol: String = GameState.Expedition.DEEP_ITEMS[id]
+	if symbol == symbol.to_lower():
+		preload("res://scripts/twin_art.gd").vein(canvas, symbol, box, 0.0)
+	else:
+		preload("res://scripts/depth_art.gd").vein(canvas, symbol, box, 0.0)
+
 func _item_thumbnail(id: String, side: float, faded: bool = false) -> TextureRect:
+	if id in GameState.Expedition.DEEP_ITEMS:
+		var picture := TextureRect.new()
+		picture.custom_minimum_size = Vector2(side, side)
+		picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		picture.draw.connect(ore_icon.bind(picture, id, Rect2(0, 0, side, side)))
+		if faded: picture.modulate = Color(0.86,0.84,0.76,0.44)
+		return picture
 	if id in GameState.Kitchen.MARKET_ART: return _thumbnail("jangteo",GameState.Kitchen.MARKET_ART[id],side,faded)
 	if id in GameState.Kitchen.TEA_ART: return _thumbnail("cafe", GameState.Kitchen.TEA_ART[id],side,faded)
 	if id in ["shiitake","truffle"]:
@@ -763,6 +788,9 @@ func _inventory() -> void:
 	_inventory_group("그 밖의 축산품", ["milk","wool","goat_milk","angora_wool","alpaca_fiber","truffle"])
 	_inventory_group("특수 수확", ["rainroot","sunfruit","amber_carrot","frost_carrot"])
 	_inventory_group("광물", ["copper","iron","quartz","prism"])
+	_inventory_group("심층 광물", ["silver","gold_ore","jade","obsidian"])
+	_inventory_group("지하 특별층 광물    ·    19 / 39 / 59 / 79 / 99층", UNDER_ORES)
+	_inventory_group("지상 특별층 광물    ·    19 / 39 / 59 / 79 / 99층", SKY_ORES)
 	_inventory_group("산나물과 산의 보물",GameState.TrailFood.ITEMS.keys())
 	_inventory_group("물고기", GameState.StreamFishing.FISH.keys())
 
@@ -1059,7 +1087,7 @@ func _sell_all(button: Button) -> void:
 func _workshop() -> void:
 	_workshop_tasks()
 	_section("대장간 공방  ·  농장 영구 강화")
-	_paragraph("광산에서 광석 위에 서서 E를 누르세요. 광맥과 수호자는 다음 날 돌아옵니다. 수호자 전투는 선택이며, 무지개 결정은 판매하지 않습니다.")
+	_paragraph("지하와 지상 각 99층. 입구에서 V를 열고 Tab으로 방면을 바꿔요. 광맥 위에서 E로 채굴합니다. 특별층은 하루에 전용 광맥 2곳 또는 1곳과 적 1마리를 해결하고 금빛 표식에서 E를 누르세요. 광맥은 다음 날 돌아와요.")
 	for id in GameState.EQUIPMENT:
 		var gear: Dictionary = GameState.EQUIPMENT[id]
 		var parts := PackedStringArray()

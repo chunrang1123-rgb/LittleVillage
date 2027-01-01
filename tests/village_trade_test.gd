@@ -2,6 +2,7 @@ extends SceneTree
 const Map=preload("res://scripts/region_map.gd")
 const Farm=preload("res://scripts/game_state.gd")
 const Book=preload("res://scripts/farm_book.gd")
+const Pack=preload("res://scripts/pack_view.gd")
 var checks:=0
 var failures:=0
 var f=Farm.new()
@@ -127,6 +128,7 @@ func run()->void:
 	check(a.purchase("seeds"),"market seeds")
 	for id in Farm.FRUIT_PRICES:check(f.stall_prices()[id]>f.sale_prices()[id],"fruit sale premiums")
 	a.close_region()
+	await test_ores()
 	a.queue_free()
 	var legacy=Farm.new()
 	legacy.buy_seeds("carrot",2)
@@ -134,3 +136,54 @@ func run()->void:
 	await process_frame
 	print("TRADE ",checks," checks, ",failures," failures")
 	quit(int(failures>0))
+
+func test_ores()->void:
+	var original:=Farm.new()
+	original.start_farm()
+	original.guardians.choose("cheongryong",1)
+	original.companion.adopt("dog")
+	for id in Farm.Expedition.DEEP_ITEMS:original.add_item(id,2)
+	var loaded:=Farm.new()
+	check(loaded.restore(JSON.parse_string(JSON.stringify(original.snapshot()))),"ore save")
+	var ledger:=Book.new()
+	var pack:=Pack.new()
+	root.add_child(ledger)
+	root.add_child(pack)
+	ledger.open_book(loaded,1)
+	await process_frame
+	var captions:=[]
+	for l in ledger.find_children("*","Label",true,false):captions.append(l.text)
+	ledger.close_book()
+	pack.open_pack(loaded,Farm.Belt.new(),ledger)
+	for id in Farm.Expedition.DEEP_ITEMS:
+		var label:String=Farm.Expedition.LABEL[Farm.Expedition.DEEP_ITEMS[id]]
+		check((label+"  ×2") in captions,"book "+id)
+		check(id in pack._ids and pack._category(id)=="광물" and pack._name(id)==label,"pack "+id)
+	pack.close_view()
+	pack.queue_free()
+	ledger.queue_free()
+	a.open_region(loaded,"village")
+	a.avatar=a.SHOPS[0][1]
+	tap(KEY_E)
+	tap(KEY_TAB)
+	var t=a.trade
+	for id in Farm.Expedition.DEEP_ITEMS:
+		var sym:String=Farm.Expedition.DEEP_ITEMS[id]
+		check(t._label(id)==Farm.Expedition.LABEL[sym],"mart name "+id)
+		var i:="abcdefghij".find(sym)
+		if i>=0:
+			var source:="지하" if i<5 else "지상"
+			check(t._info(loaded,id)=="%s %d층 전용 광물"%[source,19+20*(i%5)],"origin "+id)
+		var idx:int=t.stock(a).find(id)
+		check(idx>=0,"on shelf "+id)
+		if idx<0:continue
+		t._choose(a,idx)
+		var before:=loaded.coins
+		tap(KEY_ENTER)
+		check(loaded.coins==before and loaded.item_count(id)==2,"quote "+id)
+		tap(KEY_ENTER)
+		check(loaded.coins==before+Farm.Expedition.VALUES[id] and loaded.item_count(id)==1,"sell one "+id)
+	a.close_region()
+	var replay:=Farm.new()
+	check(replay.restore(JSON.parse_string(JSON.stringify(loaded.snapshot()))) and replay.coins==loaded.coins,"payment saved")
+	for id in Farm.Expedition.DEEP_ITEMS:check(replay.item_count(id)==1,"remaining stock "+id)

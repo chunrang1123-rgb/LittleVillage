@@ -140,6 +140,7 @@ var guide_panel: Control
 var book: Control
 var challenge: Control
 var challenge_target := -1
+var challenge_animal:=Vector2i(-1,-1)
 var ambience_phase := 0.0
 var music: AudioStreamPlayer
 var music_enabled := true
@@ -887,10 +888,10 @@ func _work_message(result: String, before: Dictionary, target: int, tool: String
 		return "보관함의 여유가 부족합니다."
 	if result.contains("You need"):
 		if result.contains("wood"): return "목재가 부족합니다."
+		if result.contains("carrot"): return "사료를 만들려면 당근 1개가 필요해요."
 		if result.contains("feed"): return "사료가 부족합니다."
 		if result.contains("manure"): return "분뇨가 부족합니다."
 		if result.contains("compost"): return "퇴비가 부족합니다."
-		if result.contains("carrot"): return "당근이 부족합니다."
 	if result.contains("growing"): return "아직 성장 중입니다."
 	if result.contains("resting"): return "가축이 쉬고 있습니다."
 	if result.contains("already"): return "이미 작업을 완료했습니다."
@@ -1108,15 +1109,24 @@ func _cancel_cast() -> void:
 	fishing_pending = false
 	_notify("낚시를 거두었습니다. 기력과 횟수는 그대로입니다.")
 
+func _ready_member(entrance:int)->Vector2i:
+	var house:=GameState.Housing.group_for(entrance)
+	if house!="":
+		for species in GameState.Housing.SPECS[house].targets:
+			var ready:=state._housing_member_indexes(species,GameState.CowState.READY)
+			if not ready.is_empty():return Vector2i(species,ready[0])
+	return Vector2i(-1,-1)
+
 func _start_challenge() -> void:
 	if _modal_open() or fishing_pending:
 		return
 	if _target() == 38:
 		_open_angling("산골 연못")
 		return
-	if challenge.visible or challenge_target >= 0 or not state.harvest_ready(_target()):
-		return
+	if challenge.visible or challenge_target >= 0:return
 	var target := _target()
+	var pick:=_ready_member(target)
+	if pick.x<0 and not state.harvest_ready(target):return
 	if state.vitals.mana < 5:
 		_notify("마나가 부족합니다 · 숙련 작업에는 마나 5가 필요합니다.")
 		return
@@ -1130,6 +1140,7 @@ func _start_challenge() -> void:
 	if kind.is_empty():
 		return
 	challenge_target = target
+	challenge_animal=pick
 	walking = false
 	challenge.start_challenge(kind)
 
@@ -1137,13 +1148,16 @@ func _challenge_completed(success: bool) -> void:
 	# Consume the pending target before awarding anything; duplicate callbacks
 	# are harmless, and an interrupted or moved player cannot harvest remotely.
 	var target := challenge_target
+	var pick:=challenge_animal
+	challenge_animal=Vector2i(-1,-1)
 	challenge_target = -1
 	if target < 0:
 		return
-	if target == _target() and state.harvest_ready(target):
-		var tool: String = state.contextual_tool(target)
+	var ready:=state.harvest_ready(target) if pick.x<0 else (GameState.Housing.group_for(target)==GameState.Housing.group_for(pick.x) and pick.y in state._housing_member_indexes(pick.x,GameState.CowState.READY))
+	if target == _target() and ready:
+		var tool: String = "collect" if pick.x>=0 else state.contextual_tool(target)
 		var before: Dictionary = state.snapshot()
-		var result: String = state.skill_harvest(target, success)
+		var result: String = state.challenge_animal(pick.x,pick.y,success) if pick.x>=0 else state.skill_harvest(target, success)
 		_notify(_work_message(result, before, target, tool))
 		if before != state.snapshot():
 			_play_work_effect(target, tool, before)
@@ -1153,6 +1167,7 @@ func _challenge_completed(success: bool) -> void:
 	queue_redraw()
 
 func _challenge_cancelled() -> void:
+	challenge_animal=Vector2i(-1,-1)
 	challenge_target = -1
 	_notify("숙련 작업 취소 · E로 수확하거나 Space로 다시 도전하세요.")
 	_update_hud()
@@ -1613,9 +1628,11 @@ func _update_hud() -> void:
 	var target := _target()
 	hud_action.text = _world_hint(target)
 	if target == 20:
-		hud_action.text = "E: 광산 입장 · 회복 물품: 당근 / 우유 · 전투는 선택"
+		hud_action.text = "E 지하·지상 각 99층 · 입구에서 V 동굴과 승강기"
 	elif target == 5:
 		hud_action.text = "E: 판매소 · 판매할 품목과 수량 선택"
+	elif _ready_member(target).x>=0:
+		hud_action.text += "  |  Space "+GameState.Housing.NAMES[_ready_member(target).x]+" 숙련 수확"
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
 	if field_view.mode>=0:hud_action.text=field_view.hint(self)
@@ -1809,6 +1826,7 @@ func _animal_breath(target: int) -> float:
 	return sin(ambience_phase*2.5+target*2.13)*0.65
 
 func _draw() -> void:
+	if mine_view!=null and mine_view.visible:return
 	seasonal_scenery.sync(state.day, state.minute_of_day, state.weather_name(), ambience_phase, gentle)
 	var half_view := get_viewport_rect().size / camera.zoom * 0.5
 	var visible_world := Rect2(camera.get_screen_center_position() - half_view, half_view * 2.0).grow(32.0)

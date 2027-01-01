@@ -215,7 +215,8 @@ static func fruit(c,id:String,b:Rect2)->void:
 
 func _art(c,id:String,b:Rect2)->void:
 	var key:=id.trim_suffix("_seed")
-	if key in State.FRUIT_PRICES:fruit(c,key,b)
+	if key in State.Expedition.DEEP_ITEMS:Book.ore_icon(c,key,b)
+	elif key in State.FRUIT_PRICES:fruit(c,key,b)
 	elif key in State.CROPS:Art.sprite(c,"crops",Book.CROP_ART.find(key),b)
 	elif key in State.SPECIAL_CROPS:Art.sprite(c,"crops",3,b)
 	elif key in State.TrailFood.ITEMS:Art.sprite(c,"wildfoods",State.TrailFood.frame(key),b)
@@ -232,6 +233,7 @@ func _button(c,b:Rect2,label:String,on:=false)->void:
 	c._t(label,b.position+Vector2(0,b.size.y*0.5+4),b.size.x,12,INK if on else PAPER,HORIZONTAL_ALIGNMENT_CENTER)
 
 func _info(f,id:String)->String:
+	if id in State.Expedition.DEEP_ITEMS:return Book.ore_source(id)
 	if id in State.VILLAGE_GEAR:return "판매 시 자동 수확 해제" if id=="irrigator" and selling else State.EQUIPMENT[id].effect
 	if id=="fruit_sapling":return "열매가 열리는 과수를 심어요."
 	if id=="sapling":return "장작용 나무를 키워요."

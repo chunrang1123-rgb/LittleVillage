@@ -811,26 +811,35 @@ func _housing_feed_members(target: int, hungry: Array[int], individual: bool = f
 func housing_collect(target: int) -> String:
 	return _housing_collect_members(target,_housing_member_indexes(target,CowState.READY))
 
-func _housing_collect_members(target: int, ready: Array[int], individual: bool = false) -> String:
+func challenge_animal(target:int,slot:int,success:bool)->String:
+	var ready:=_housing_member_indexes(target,CowState.READY)
+	if slot not in ready:return "이 가축은 지금 수확할 수 없어요."
+	var chosen:Array[int]=[slot]
+	return _housing_collect_members(target,chosen,true,success)
+
+func _housing_collect_members(target: int, ready: Array[int], individual: bool = false, skilled:bool=false) -> String:
 	if ready.is_empty():
 		return "수집할 생산품이 없습니다."
 	var spec := _housing_production_spec(target)
 	var count := ready.size()
 	var cost := _housing_stamina("collect",count)
+	var mana:=SKILL_MANA_COST if skilled else 0
+	if vitals.mana<mana:return "마나가 부족합니다."
 	if not vitals.can_spend(cost):
 		return "기력 %d가 필요합니다." % cost
-	var product_count := count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch") + career.bonus("ranch")+guardians.ranch_yield())
+	var product_count := int(skilled)+count*(int(spec["yield"])+int(barn_upgraded)+progress.yield_bonus("ranch") + career.bonus("ranch")+guardians.ranch_yield())
 	var manure_count := count*int(spec.manure)
 	var product: String = spec.product
 	if not _exchange({},{product:product_count,MANURE_ID:manure_count}):
 		return "보관함의 여유 공간이 부족합니다."
 	for index in ready:
 		_housing_set_member(target,index,CowState.HUNGRY,0.0)
-	vitals.spend(cost)
+	vitals.spend(cost,mana)
 	progress.record("ranch",count)
 	life.record("ranch",count)
 	train_class("ranch",count)
 	var note := guardians.record("jujak",day)
+	if skilled:note="숙련 보상 +1  "+note
 	if individual:
 		return _guardian_note("%s %d개 · 분뇨 %d개 수집" % [HOUSING_PRODUCTS[target],product_count,manure_count],note)
 	return _guardian_note("%s %d마리 생산품 %d개 · 분뇨 %d개 수집" % [Housing.NAMES[target],count,product_count,manure_count],note)
@@ -1060,6 +1069,7 @@ func fertilize_plot(index: int) -> String:
 # A detached catalog shared by selective and legacy sell-all transactions.
 func sale_prices() -> Dictionary:
 	var prices := {"shiitake":420, CROP_ID: CROP_PRICE, MILK_ID: MILK_PRICE, WOOD_ID: WOOD_PRICE, "copper":180, "iron":240, "quartz":320}
+	prices.merge(Expedition.VALUES)
 	if frontier:prices.merge(FRUIT_PRICES)
 	for id in CROPS:
 		prices[id] = CROPS[id].price
@@ -1908,6 +1918,9 @@ func restore(data: Dictionary) -> bool:
 	if data.has("coop"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_coop.restore(data.coop,int(data.day),CROPS):
 			return false
+	if not data.has("farm_buildings"):
+		for id in next_coop.shop.basket:
+			if id in FRUIT_PRICES:return false
 	var next_life := LifeSkills.new()
 	if data.has("life"):
 		if not _whole_in_range(data.get("schema_version"),SCHEMA_VERSION,SCHEMA_VERSION) or not next_life.restore(data.life,next_progress):

@@ -6,6 +6,7 @@ signal closed
 const Art=preload("res://scripts/minhwa_art.gd")
 const Book=preload("res://scripts/farm_book.gd")
 const Stall=preload("res://scripts/market_stall.gd")
+const Trade=preload("res://scripts/village_trade.gd")
 const INK:=Color("#203e34")
 const GREEN:=Color("#276148")
 const RUST:=Color("#99552e")
@@ -25,7 +26,7 @@ const CLEAR:=Rect2(263,277,98,25)
 const SEND:=Rect2(386,265,209,29)
 const PAGE:=5
 const SHOWCASE:=[["market_life",3],["market_life",2],["supplies",4]]
-const DESKS:=["당근 · 감자 · 오이","냉이 · 표고 · 황금 당근","우유 · 달걀 · 양털"]
+const DESKS:=["당근 · 감자 · 사과","냉이 · 표고 · 황금 당근","우유 · 달걀 · 양털"]
 const CARROTS:={"rainroot":"#8dd7fc","sunfruit":"#ffd764","amber_carrot":"#ffbd3c","frost_carrot":"#c0e6f7"}
 
 var listed:=false
@@ -293,7 +294,8 @@ func _draw_staff()->void:
 		_button(_hire_button(i),"근무 해제" if hired else ("채용하기" if _staff.size()<_stage else "정원 마감"),RUST if hired else GREEN,hired or _staff.size()<_stage)
 
 static func goods_icon(c,id:String,bounds:Rect2)->void:
-	if id in ["shiitake","truffle"]: Art.sprite(c,"market_life",2,bounds)
+	if id in Trade.State.FRUIT_PRICES: Trade.fruit(c,id,bounds)
+	elif id in ["shiitake","truffle"]: Art.sprite(c,"market_life",2,bounds)
 	elif Book.CROP_ART.has(id): Art.sprite(c,"crops",Book.CROP_ART.find(id),bounds)
 	elif CARROTS.has(id): Art.sprite(c,"crops",3,bounds,Color(CARROTS[id]))
 	else: Art.sprite(c,"supplies",Stall.GOODS.get(id,10),bounds)

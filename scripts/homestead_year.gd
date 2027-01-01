@@ -202,8 +202,17 @@ static func _animals(state) -> String:
 		return "사료 작업대에서 E. 당근 하나로 사료 %d개를 만들자." % (2 + state.item_count("separator"))
 	return meal
 
+static func _plot_count(state) -> int:
+	return Farm.LEGACY_PLOT_COUNT + state.fields.beds.size() if state.frontier else Farm.PLOT_COUNT
+
+static func _first_plot(state, status: int) -> int:
+	for i in range(_plot_count(state)):
+		if state.crop_states[i] == status:
+			return i
+	return -1
+
 static func _sow(state) -> String:
-	var plot: int = state.crop_states.find(Farm.CropState.EMPTY)
+	var plot := _first_plot(state, Farm.CropState.EMPTY)
 	if plot < 0:
 		return ""
 	var id: String = state.selected_crop
@@ -213,7 +222,7 @@ static func _sow(state) -> String:
 				return "씨앗 탭에서 갖고 있는 %s 씨앗을 골라 심자." % Farm.CROPS[crop].label
 		return ""
 	if not state.tilled[plot]:
-		return "서쪽 밭 %d번을 E로 갈고 %s 씨앗을 심어 보자." % [plot + 1, Farm.CROPS[id].label]
+		return "%d번 밭을 E로 갈고 %s 씨앗을 심어 보자." % [plot + 1, Farm.CROPS[id].label]
 	var first := "%d번 밭에 E로 %s 씨앗을 심자." % [plot + 1, Farm.CROPS[id].label]
 	if state.weather_name() == "Rain":
 		return first + " 물은 비가 준다."
@@ -229,12 +238,14 @@ static func chore(state) -> String:
 	var letter: Dictionary = state.letter.details(state)
 	if not letter.is_empty() and not letter.claimed:
 		return "할머니가 보내신 %s. 오늘 안에 T로 전화하자." % letter.label
-	var ripe: int = state.crop_states.find(Farm.CropState.RIPE)
+	var ripe := _first_plot(state, Farm.CropState.RIPE)
 	if ripe >= 0:
 		var crop: String = Farm.CROPS[state.crop_ids[ripe]].label
 		return "%d번 밭의 %s, E로 수확할 때다." % [ripe + 1, crop]
-	for i in range(Farm.PLOT_COUNT):
+	for i in range(_plot_count(state)):
 		if state.crop_states[i] == Farm.CropState.PLANTED or state.crop_needs_care(i):
+			if state.frontier and state.fields.water == 0:
+				return "우물이나 연못에서 E로 물을 떠서 %d번 밭에 주자." % (i + 1)
 			return "%d번 밭 %s에 E로 물을 주고 나가자." % [i + 1, Farm.CROPS[state.crop_ids[i]].label]
 	var ranch := _animals(state)
 	if not ranch.is_empty():
@@ -254,7 +265,7 @@ static func chore(state) -> String:
 		return "북쪽 잣나무 숲에서 E로 산더덕 씨앗을 찾아보자."
 	if state.forage_available(0) or state.forage_available(1):
 		return "서쪽 산나물터에 가서 E로 냉이 씨앗을 모으자."
-	if state.crop_states.has(Farm.CropState.EMPTY) and (state.weather_name() == "Clear" or state.season_name() == "Winter"):
+	if _first_plot(state, Farm.CropState.EMPTY) >= 0 and (state.weather_name() == "Clear" or state.season_name() == "Winter"):
 		var seasonal: String = ["potato", "corn", "ember_pumpkin", "frostleaf"][Farm.SEASONS.find(state.season_name())]
 		if state.coins >= Farm.CROPS[seasonal].seed_price:
 			return "씨앗 상점에 들러 %s 씨앗을 한 봉지 사 올까." % Farm.CROPS[seasonal].label

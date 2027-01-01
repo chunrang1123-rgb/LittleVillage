@@ -40,6 +40,9 @@ var _capacity_note: Label
 var _implements: Array[String] = []
 var _notice: Label
 var _build: Button
+var _offer := {}
+var _approve: Button
+var _cancel: Button
 var _visit_button: Button
 var _close_button: Button
 var _rows: Array[Dictionary] = []
@@ -70,6 +73,10 @@ func _ready() -> void:
 	_occupancy = _label(Rect2(36,90,218,23), 15, INK)
 	_capacity_note = _label(Rect2(36,111,374,17), 10, MUTED)
 	_build = _button(Rect2(446,95,156,29), "축사 건설", _build_or_upgrade)
+	_cancel = _button(Rect2(446,95,70,29), "취소", _cancel_exchange)
+	_approve = _button(Rect2(520,95,82,29), "교체 확정", _approve_exchange)
+	_approve.hide()
+	_cancel.hide()
 	for i in range(ROWS):
 		var y := 136.0 + i*42.0
 		var row := {
@@ -135,6 +142,7 @@ func _button(bounds: Rect2, caption: String, callback: Callable) -> Button:
 
 func open_house(state, id: String) -> void:
 	if state == null or not state.Housing.SPECS.has(id): return
+	_offer = {}
 	farm = state
 	house_id = id
 	_targets = state.Housing.SPECS[id].targets.duplicate()
@@ -143,7 +151,7 @@ func open_house(state, id: String) -> void:
 	elif WALKABLE.has(id):
 		_notice.text = "여기서는 종류별로, 축사 안에서는 한 마리씩 돌볼 수 있어요."
 	else:
-		_notice.text = "먹이와 수확은 준비된 가축을 한꺼번에 처리합니다."
+		_notice.text = "먹이와 수확은 함께 해요. 사료가 모자라면 한 마리씩 줄 수 있어요."
 	_notice.tooltip_text = ""
 	show()
 	_refresh(false)
@@ -153,7 +161,7 @@ func close_view() -> void:
 	_close()
 
 func _request_visit() -> void:
-	if not is_visible_in_tree() or farm == null or not WALKABLE.has(house_id): return
+	if not _offer.is_empty() or not is_visible_in_tree() or farm == null or not WALKABLE.has(house_id): return
 	if not farm.housing_built(house_id): return
 	visit_requested.emit(house_id)
 
@@ -161,6 +169,7 @@ func _close() -> void:
 	if not visible: return
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused != null and is_ancestor_of(focused): focused.release_focus()
+	_offer = {}
 	hide()
 	closed.emit()
 
@@ -247,6 +256,13 @@ func _refresh(keep_focus := true) -> void:
 			_build.disabled=safe or (not farm.vitals.can_spend(4) if danger else wood<2)
 			_capacity_note.text="밤에도 안심하세요." if safe else ("철망을 고쳐야 먹이를 줄 수 있어요." if danger else "너구리가 철망을 뜯을 수 있어요. 개가 막거나 철망을 보강할 수 있어요.")
 			_build.tooltip_text=_capacity_note.text
+	var confirming := not _offer.is_empty()
+	_build.visible = not confirming
+	_cancel.visible = confirming
+	_approve.visible = confirming
+	if confirming:
+		_visit_button.disabled = true
+		_capacity_note.text = "%s %d번을 이웃에게 보내고 %s 한 마리 입식 · %d원" % [farm.Housing.NAMES[_offer.source],_offer.extra+2,farm.Housing.NAMES[_offer.target],_offer.price]
 	_implements.clear()
 	for i in range(ROWS):
 		var row: Dictionary = _rows[i]
@@ -277,14 +293,19 @@ func _refresh(keep_focus := true) -> void:
 			row.timer.text = "다음 생산 %d초 후" % ceili(GameState.production_real_seconds(c.timer))
 		else:
 			row.timer.text = "빈자리에서 사육 가능"
-		row.buy.text = "입식 %d원" % price
-		row.buy.disabled = not built or count >= capacity or farm.coins < price
+		var full_exchange: bool = farm.frontier and level == 2 and count == capacity and n == 0 and house_id in ["coop","grazing"]
+		var room: bool = count < capacity or (full_exchange and not farm._housing.exchange_offer(farm,target).is_empty())
+		row.buy.text = ("교체 %d원" if full_exchange else "입식 %d원") % price
+		row.buy.disabled = confirming or not built or not room or farm.coins < price
 		row.buy.tooltip_text = "%s 한 마리를 입식합니다. 가격 %d원." % [name,price]
-		row.feed.text = "먹이 %d개" % feed_need if c.hungry > 0 else "먹이"
-		row.feed.disabled = not built or c.hungry == 0 or feed < feed_need or (house_id=="coop" and farm.buildings.torn)
-		row.feed.tooltip_text = "%s %d마리에게 사료 바가지로 사료 %d개를 나눠 줍니다." % [name,c.hungry,feed_need]
+		if full_exchange:
+			row.buy.tooltip_text = "두 마리 이상 있는 품종 중 배고픈 한 마리를 이웃에게 보낼 수 있어요. 먼저 교체 내용을 확인하세요." if room else "추가 입식한 가축의 생산품을 먼저 수확해 주세요."
+		var partial: bool = feed < feed_need and feed >= int(animal.feed)
+		row.feed.text = "한 마리" if partial else ("먹이 %d개" % feed_need if c.hungry > 0 else "먹이")
+		row.feed.disabled = confirming or not built or c.hungry == 0 or feed < int(animal.feed) or (house_id=="coop" and farm.buildings.torn)
+		row.feed.tooltip_text = "%s %d마리에게 사료 바가지로 사료 %d개를 나눠 줍니다." % [name,1 if partial else c.hungry,animal.feed if partial else feed_need]
 		row.collect.text = "수확 %d" % c.ready if c.ready > 0 else "수확"
-		row.collect.disabled = not built or c.ready == 0
+		row.collect.disabled = confirming or not built or c.ready == 0
 		row.collect.tooltip_text = "자동 도구 · %s  /  %s %d마리의 생산품과 분뇨를 수집합니다." % [Belt.name_for(Tools.collect_tool(target)),name,c.ready]
 	queue_redraw()
 	if keep_focus:
@@ -298,7 +319,33 @@ func _show_result(result: String) -> void:
 	_refresh()
 	changed.emit(result)
 
+func _cancel_exchange() -> void:
+	if _offer.is_empty(): return
+	_offer = {}
+	_notice.text = "교체를 취소했어요."
+	_notice.tooltip_text = ""
+	_refresh()
+	_initial_focus()
+
+func _approve_exchange() -> void:
+	if _offer.is_empty() or not visible: return
+	var quote := _offer
+	_offer = {}
+	_show_result(farm._housing.confirm_exchange(farm,quote))
+	_initial_focus()
+
+func _feed(target: int) -> String:
+	var need: int = _animal_spec(target).feed
+	var hungry: int = _counts(target).hungry
+	if farm.item_count("feed") < need*hungry:
+		var members: Array = farm.animal_members(target)
+		for index in members.size():
+			if members[index].state == GameState.CowState.HUNGRY:
+				return farm.housing_care(target,index)
+	return farm.housing_feed(target)
+
 func _build_or_upgrade() -> void:
+	if not _offer.is_empty(): return
 	if not visible or farm == null or _build.disabled: return
 	if farm.frontier and house_id=="coop" and farm.housing_level("coop")==2:
 		_show_result(farm.buildings.secure(farm))
@@ -320,8 +367,16 @@ func _action(i: int, action: String) -> void:
 	var target: int = int(_targets[i])
 	var result: String
 	match action:
-		"buy": result = farm.housing_buy(target)
-		"feed": result = farm.housing_feed(target)
+		"buy":
+			_offer = farm._housing.exchange_offer(farm,target)
+			if not _offer.is_empty():
+				_notice.text = "이웃에게 보낸 가축은 돌아오지 않아요. 위 내용을 확인한 뒤 교체해 주세요."
+				_notice.tooltip_text = _notice.text
+				_refresh(false)
+				_cancel.grab_focus()
+				return
+			result = farm.housing_buy(target)
+		"feed": result = _feed(target)
 		"collect": result = farm.housing_collect(target)
 		_: return
 	_show_result(result)
@@ -338,7 +393,8 @@ func _input(event: InputEvent) -> void:
 			_request_visit()
 			return
 		if key == KEY_ESCAPE:
-			_close()
+			if _offer.is_empty(): _close()
+			else: _cancel_exchange()
 			get_viewport().set_input_as_handled()
 
 func _unhandled_input(_event: InputEvent) -> void:
