@@ -59,7 +59,7 @@ static func frontage(c,d,view:Rect2)->void:
 	for i in d.STOPS.size():
 		var p:Vector2=d.STOPS[i]
 		if not v.has_point(p):continue
-		var s:=p+Vector2(34,-9 if i in [3,2] else 23)
+		var s:=p+Vector2(34,-9 if i==3 else 23)
 		c._ellipse_shadow(s,66,9)
 		Art.sprite(c,"pumps",1,Rect2(s-Vector2(33,44),Vector2(66,44)))
 		var pole:=s+Vector2(-38,0)

@@ -8,7 +8,7 @@ const PAPER:=Color("fff4da")
 const GOLD:=Color("ffdc73")
 
 static func foot(d,i:int)->Vector2:
-	return d.STOPS[i]+Vector2(84,-9 if i in [2,3] else 23)
+	return d.STOPS[i]+Vector2(84,-9 if i==3 else 23)
 
 static func _bar(c,p:Vector2,x:int,y:int,w:int,h:int,color:Color)->void:
 	c.draw_rect(Rect2(p.x+x,p.y+y,w,h),color)

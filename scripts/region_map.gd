@@ -43,7 +43,13 @@ var kitchen_day:=preload("res://scripts/market_day.gd").new()
 var voyage:=preload("res://scripts/sea_voyage.gd").new()
 var wild:=preload("res://scripts/wild_encounter.gd").new()
 var _away:=false
+var stroll_stop:=-1
 var scenery:=District.new()
+const Precinct=preload("res://scripts/precinct.gd")
+var streets:=preload("res://scripts/solnae_roads.gd").new()
+func precinct_ground()->void:
+	Precinct.ground(self,view)
+
 var view:=Rect2(24,53,592,246)
 var _extended:=false
 var _upland:=false
@@ -197,7 +203,7 @@ const BLOCKERS := {
 	"plain":[Rect2(49,73,262,74),Rect2(354,76,230,68),Rect2(84,223,454,57)],
 	"meadow":[Rect2(124,193,150,42),Rect2(274,211,168,44),Rect2(441,236,175,42)]}
 const NPC := {
-	"village":["마을 이장님",Vector2(462,188),"이웃과 인사하고 오일장에도 가 보렴. 장은 다섯 날 간격으로 열리지."],
+	"village":["마을 이장님",Vector2(462,215),"이웃과 인사하고 오일장에도 가 보렴. 장은 다섯 날 간격으로 열리지."],
 	"coast":["해변지기",Vector2(366,182),"동쪽 잔교에선 찌를 흘리거나, 저 멀리 원투로 던져 보렴."],
 	"creek":["계곡 안내인",Vector2(107,103),"물살이 빠른 곳보다 잔잔한 곳에서 물고기를 기다려 보렴."],
 	"reservoir":["댐 관리인",Vector2(359,269),"이곳은 산에서 흘러온 물이 모이는 곳이란다. 물가에서는 항상 조심하렴."],
@@ -476,6 +482,7 @@ func _change(destination: String, origin: String) -> void:
 	wild.reset(id,_farm.day)
 	guide.reset()
 	_extended=id in ["village","westfield"]
+	if id=="village":streets.bake(District.TOWN_ROADS)
 	_upland=id in ["range","backmountain"]
 	texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED if _extended or _upland else CanvasItem.TEXTURE_REPEAT_DISABLED
 	_arrived_at=_clock
@@ -520,6 +527,7 @@ func blocked(p: Vector2) -> bool:
 	if not District.limits(id).grow(-6.0).has_point(p) or District.blocked(id,p):
 		return true
 	if id=="village":
+		if Rect2(1952,1210,79,60).has_point(p) or Precinct.blocked(p):return true
 		for prop in VILLAGE_PROPS:
 			if prop.grow(5.0).has_point(p): return true
 	for obstacle in BLOCKERS.get(id, []):
@@ -788,6 +796,10 @@ func _input(event: InputEvent) -> void:
 			if pause_seat.sitting:
 				pause_seat.get_up(self)
 				if key==KEY_ESCAPE:return
+		if key==KEY_Y and _shop.is_empty():
+			message=_farm.wildgrass.cut(self)
+			queue_redraw()
+			return
 		if key==KEY_F8 and _shop.is_empty():
 			suspended=true
 			fish_album.open_view(_farm)
@@ -848,6 +860,9 @@ func _input(event: InputEvent) -> void:
 			KEY_K:
 				if id in ["backmountain","range"] and wild.cooldown<=0: message=_farm.cycle_weapon()
 			KEY_J:
+				if id=="village":
+					stroll_stop=(stroll_stop+1)%District.Ridge.POINTS.size()
+					guide.scenic(self,stroll_stop)
 				if id in ["backmountain","range"]:
 					suspended=true
 					tales.open_view(_farm,2 if id=="range" else (3 if _near(GOBLIN) else 0))
@@ -1901,6 +1916,9 @@ func _draw() -> void:
 	var jobs:Array=_farm.coop.rows(_farm) if id=="westfield" else []
 	if _extended:
 		scenery.landscape(self,view,jobs)
+		if id=="village":
+			Precinct.front(self,view)
+			District.Ridge.mark(self,view)
 	else:
 		if _upland:
 			_tile(GROUND_ART[id],view,146)
@@ -1909,6 +1927,7 @@ func _draw() -> void:
 			_ground(palette)
 			_scatter_foliage()
 		if _upland: _farm.trail.paint(self,view)
+		if id in ["backmountain","range","plain","meadow"]:_farm.wildgrass.draw(self,view)
 	# Draw the connected meadow river banks in a separate pass; a sand
 	# border must not cross over the water of the adjacent section.
 	if id=="meadow":
@@ -2089,7 +2108,7 @@ func _draw() -> void:
 		if id=="village":
 			if avatar.x>=District.RIVER_X: note="개울다리 동쪽   ·   돌담찌개와 산골반점 사이로 난 길은 바닷가로 이어져요."
 			elif avatar.x>1260: note="먹자골목   ·   가게 입구에서 E로 메뉴를 보고, T로 이웃에게 말을 걸어 보세요."
-			else: note="M 지도에서 Tab  ·  공공시설에서 F로 들어가 일손을 보탤 수 있어요."
+			else: note="M 지도  ·  J 들녘 산책  ·  공공시설 앞 F로 일손 돕기"
 		else: note="관심 있는 곳에서 여덟 번 일해 보세요. 첫 인수는 2년 차 봄부터 가능해요."
 	if id=="village" and _speech_left<=0 and guide.goal=="" and _shop.is_empty():
 		if _farm.civic.sick or _farm.vitals.health<_farm.vitals.max_health:
@@ -2104,19 +2123,22 @@ func _draw() -> void:
 	if id=="village" and guide.goal=="" and _speech_left<=0 and transport.service(self)!="" and (_job_site()>=0 or _porch_site()>=0) and (message=="" or message.ends_with("에 도착했습니다.")):
 		note="L 꾸러미 주문  ·  주먹밥, 씨앗, 사료를 집으로 배달해 드려요."
 	if id=="village" and _speech_left<=0 and not pause_seat.sitting:
-		if guide.strolling:note="함께 걷는 길  ·  "+guide.goal+"    Shift 달리기    방향키 / X 산책 중지"
+		if guide.strolling:note="산책  ·  "+guide.goal+"   J 다음 풍경   Shift 달리기   방향키 / X 중지"
 		elif guide.goal=="" and (avatar.y < -654 or avatar.x<200) and not park.playing:
 			var local:Dictionary=_nearest()
 			if not local.is_empty() and str(local.id).begins_with("hill_"):
 				note=local.name+"   ·   "+local.label+"     T 이야기    ·   M → H 마실길"
 			else:
-				note="M → H 마실길   ·   ↑↓ 목적지 선택   ·   Space 산책 출발   ·   도착하면 E"
+				note="M → H 마실길   ·   J 들녘 산책   ·   Shift 달리기"
 	if not guide.strolling and _speech_left<=0 and bank()!="" and (message=="" or message.ends_with("에 도착했습니다.")):
 		note="F5 무료 낚시   ·   F8 길이 기록"+("   ·   F9 유료 낚시터" if id=="reservoir" else "")+("    V 잠수" if id in ["creek","coast","village","reservoir"] else "")+("   ·   R 그물·통발" if id in FISHING and _near(FISHING[id]) else "")
 		if id=="coast" and _near(voyage.ROCKS):note+="   ·   E 갯바위 620원"
 		if id=="coast" and _near(voyage.PORT):note+="   ·   E 승선 안내"
 	if _speech_left<=0 and _farm.rumors.nearby(_farm,id,avatar)>=0:
 		note="E   반짝이는 흔적 살펴보기    ·    F7  이웃에게 들은 이야기"
+	if _speech_left<=0 and not guide.strolling and (message=="" or message.ends_with("에 도착했습니다.")):
+		var weed_note:String=_farm.wildgrass.prompt(self)
+		if weed_note!="":note=weed_note
 	if pause_seat.sitting:note=message
 	if clue_line!="" and _speech_left>0 and _conversing!="":
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")

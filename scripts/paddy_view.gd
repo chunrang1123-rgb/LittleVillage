@@ -12,12 +12,15 @@ const SEASONS:=["봄","여름","가을","겨울"]
 const WEATHER:={"Clear":"맑음","Wind":"바람","Rain":"비","Snow":"눈"}
 const ZONE:=Rect2(434,42,195,190)
 const BUTTON:=Rect2(430,256,195,53)
-const ACTIVITIES:=["못자리 만들기","모내기","벼 베기","볏짚 갈아 넣기","월동 중"]
+const Jobs=preload("res://scripts/rice_jobs.gd")
+var jobs:=Jobs.new()
+var marsh:=preload("res://scripts/marsh_view.gd").new()
 const HINTS:=[
-	"봄 1~24일   볍씨 고르기    ·    1 새벽쌀    2 달빛찰",
+	"봄 1~24일   논갈이 후 볍씨 뿌리고 논에 물 대어 써레질",
 	"봄 9~28일   못자리 만든 지 나흘이 지나면 모내기",
-	"여름   새끼치기 뒤 중간물떼기, 이삭이 팰 때 깊은 물",
-	"가을   물을 빼고 새벽쌀은 4일, 달빛찰은 10일부터 수확",
+	"모내기 나흘 뒤 피 뽑기  ·  이삭이 패면 이틀 뒤 먹노린재 찾기",
+	"여름   중간물떼기 → 이삭이 팰 때 깊은 물 → 얕은 물",
+	"가을   수확 닷새 전 물 빼기  ·  벼 베기 → 탈곡",
 	"겨울   볏짚을 갈아 넣으면 내년 논에 거름이 돼요."
 ]
 var _art:=Art.new()
@@ -45,8 +48,10 @@ func _ready()->void:
 	_font.font_names=PackedStringArray(["Malgun Gothic","Noto Sans CJK KR","Apple SD Gothic Neo","Arial"])
 	_voice.volume_db=-14
 	add_child(_voice)
+	add_child(marsh)
 
 func open_view(farm,sound_on:=true)->void:
+	jobs.stop()
 	_f=farm
 	_p=farm.paddy
 	_audio=sound_on and DisplayServer.get_name()!="headless"
@@ -70,13 +75,17 @@ func close_view()->void:
 	if not visible:return
 	hide()
 	set_process(false)
+	jobs.stop()
+	if marsh.visible:marsh.close_view()
 	_voice.stop()
 	work=false
 	_confirm=""
 	closed.emit()
 
 func _process(dt:float)->void:
+	if marsh.visible:return
 	_clock+=dt
+	if jobs.busy():jobs.tick(self,dt)
 	_pulse=maxf(0,_pulse-dt)
 	_hint_left=maxf(0,_hint_left-dt)
 	if _hint_left<=0:note=""
@@ -93,7 +102,8 @@ func _say(line:String)->void:
 	_hint_left=4.2
 
 func _cancel()->void:
-	if _help:_help=false
+	if jobs.busy():jobs.stop()
+	elif _help:_help=false
 	elif work or _confirm!="":
 		work=false
 		rows=0
@@ -109,6 +119,9 @@ func _act()->void:
 	var why:String=_p.why(_f,choice)
 	if why!="":
 		_say(why)
+		return
+	if _p.job() in [Logic.TILL,Logic.LEVEL,Logic.SEED,Logic.THRESH]:
+		jobs.start(self,_p.job())
 		return
 	if _p.stage in [Logic.TRAY,Logic.PLANTED] and not work:
 		work=true
@@ -137,7 +150,7 @@ func _ask(kind:String)->void:
 	_hide_notes()
 	if _confirm==kind:_act()
 	elif kind=="expand":
-		if _p.tier==3 or _p.cuts<_p.tier or _p.yr(_f)<=_p.tier or _p.stage in [Logic.TRAY,Logic.PLANTED] or _f.coins<Logic.EXPAND[_p.tier]:
+		if (_p.stage==Logic.FALLOW and _p.tilled) or _p.tier==3 or _p.cuts<_p.tier or _p.yr(_f)<=_p.tier or _p.stage in [Logic.TRAY,Logic.PLANTED] or _f.coins<Logic.EXPAND[_p.tier]:
 			_say(_p.expand(_f))
 			return
 		_confirm=kind
@@ -156,10 +169,16 @@ func _select(i:int)->void:
 func _press(k:int)->void:
 	if k==KEY_ESCAPE:_cancel()
 	elif k==KEY_F6:close_view()
+	elif jobs.busy():jobs.press(self,k)
 	elif k==KEY_H:_help=not _help
 	elif _help:_help=false
 	elif work:
 		if k in [KEY_RIGHT,KEY_D,KEY_LEFT,KEY_A]:_stroke(1 if k in [KEY_RIGHT,KEY_D] else -1)
+	elif _confirm=="" and k==KEY_M:marsh.open_view(_f,_audio)
+	elif _confirm=="" and (k==KEY_C or (_p.depth_option(_f) and k in [KEY_E,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER])):
+		if _p.problem(_f)>0 and (_p.care&_p.problem(_f))==0:jobs.start(self,Jobs.MENU)
+		elif _p.depth_option(_f):_say(_p.alert(_f)+"   ·   수문만 확인해 주세요.")
+		else:_say("모가 뿌리내린 뒤에 풀과 벌레를 살펴봐요.")
 	elif k in [KEY_E,KEY_SPACE,KEY_ENTER,KEY_KP_ENTER]:_act()
 	elif k==KEY_X:_ask("expand")
 	elif k==KEY_B:_ask("bowl")
@@ -172,25 +191,30 @@ func _press(k:int)->void:
 
 func _hit(pos:Vector2)->void:
 	if pos.y<34 and pos.x>=528:_cancel()
+	elif jobs.busy():jobs.click(self,pos)
 	elif _help:_help=false
 	elif pos.y>320:
 		if pos.x<138:_help=true
 		elif pos.x<300:_ask("bowl")
-		else:_ask("expand")
+		elif pos.x<471:_ask("expand")
+		else:_press(KEY_M)
 	elif work and pos.y>=248:
 		if pos.x<428:_stroke(-1 if pos.x<215 else 1)
-	elif BUTTON.has_point(pos):_act()
+	elif BUTTON.has_point(pos):_press(KEY_SPACE)
 	elif _confirm=="" and pos.y>247 and pos.x<427:
 		_select(clampi(floori((pos.x-12)/(136 if _p.depth_option(_f) else 202)),0,2))
 
 func _input(event:InputEvent)->void:
-	if not is_visible_in_tree():return
+	if not is_visible_in_tree() or marsh.visible:return
 	if event is InputEventKey:
 		get_viewport().set_input_as_handled()
-		if event.pressed and not event.echo:_press(event.physical_keycode if event.physical_keycode else event.keycode)
-	elif event is InputEventMouseButton and event.pressed:
+		var k:int=event.physical_keycode if event.physical_keycode else event.keycode
+		if event.pressed and not event.echo:_press(k)
+		elif not event.pressed and k in [KEY_SPACE,KEY_ENTER,KEY_E]:jobs.held=false
+	elif event is InputEventMouseButton:
 		get_viewport().set_input_as_handled()
-		if event.button_index==MOUSE_BUTTON_RIGHT:_cancel()
+		if not event.pressed:jobs.held=false
+		elif event.button_index==MOUSE_BUTTON_RIGHT:_cancel()
 		elif event.button_index==MOUSE_BUTTON_LEFT:_hit(get_global_transform_with_canvas().affine_inverse()*event.position)
 	queue_redraw()
 
@@ -208,6 +232,7 @@ func _panel()->void:
 	draw_rect(ZONE,INK)
 	draw_rect(ZONE.grow(-4),Color("818458"),false,1)
 	var title:String=Logic.PLAN[_p.phase(_f)]
+	if _p.stage in [Logic.FALLOW,Logic.TRAY] or _p.bundled:title=Logic.JOBS[_p.job()]
 	if _p.stage==Logic.FALLOW and _p.date(_f)>24:title="쉬는 논"
 	if _p.stage==Logic.STUBBLE:title="벼를 벤 논"
 	if _p.stage==Logic.MULCHED:title="월동 중"
@@ -226,7 +251,7 @@ func _panel()->void:
 			right="벼가 뿌리내릴 때까지 기다려요."
 		Logic.PLANTED:
 			left="수위  "+Logic.GATES[_p.actual(_f.weather_name()=="Rain")]+"    목표  "+_p.gates_for(_f)
-			right="물 관리   %d%%   ·   72%%부터 특등"%_p.quality() if _p.total else "내일 아침부터 물 관리 기록"
+			right="물 관리 %d%%  ·  종합 %d점"%[_p.quality(),_p.score_today(_f)] if _p.total else "내일 아침부터 물 관리 기록"
 		_:
 			left=("이웃이 거둔 쌀" if _p.recovered else "이번 수확")+"   %d포"%_p.previous
 			right="역대 최고   %d포"%_p.best
@@ -234,11 +259,15 @@ func _panel()->void:
 	line(right,448,133,169,11,PAPER)
 	if _p.stage==Logic.PLANTED:
 		box(449,141,164,4,Color("5b695c"))
-		box(449,141,int(1.64*_p.quality()),4,WHEAT)
+		box(449,141,int(1.64*_p.score_today(_f)),4,WHEAT)
 		box(567,139,2,8,PAPER)
 	else:box(447,145,169,1,Color("6e8263"))
 	line("곳간     쌀 %d  ·  특등미 %d포"%[_p.rice,_p.premium],448,166,169,12,WHEAT)
 	line("마트 납품  %d원"%_p.proceeds(),448,185,169,12,PAPER)
+	if _p.depth_option(_f):
+		line(_p.alert(_f),448,205,169,12,JADE)
+		line("종합 72점부터 특등미",448,221,169,10,PAPER)
+		return
 	line("동쪽 마을 마트에서 P",448,205,169,11,JADE)
 	line("내년 거름 +2포 / 단" if _p.stage==Logic.MULCHED else "겨울 거름 사용 중" if _p.fertile else "쌀 225원   ·   특등미 310원",448,221,169,10,PAPER)
 
@@ -264,14 +293,18 @@ func _options()->void:
 			items=["1  물 빼기","2  얕게","3  깊게"]
 			idx=_p.gate
 		else:items=["모가 자라는 중" if _p.stage==1 else "이삭이 고개를 숙였어요." if _p.stage==2 else "볏짚이 내년의 거름이 됩니다."]
-		caption="Space  "+ACTIVITIES[_p.stage]
+		caption="Space  "+Logic.JOBS[_p.job()]
 		charge=_p.why(_f,choice)
-		if charge=="":charge="기력 %d 소모"%_p.cost(_f,Logic.WORK[_p.stage])
+		if charge=="":charge="기력 %d 소모"%_p.cost(_f,Logic.EFFORT[_p.job()])
+		if _p.depth_option(_f):
+			caption="C  논 돌보기"
+			charge=_p.alert(_f)
 	var w:int=406/items.size()
 	for i in items.size():
 		box(13+w*i,250,w-6,27,PINE if i==idx else Color("ead6ad"))
 		mid(items[i],13+w*i,268,w-6,13,PAPER if i==idx else INK)
-	draw_rect(BUTTON,PINE if _p.why(_f,choice)=="" or _confirm!="" else Color("4e635e"))
+	var pressure:bool=_p.problem(_f)>0 and not (_p.problem(_f)&_p.care)
+	draw_rect(BUTTON,Color("9c452f") if pressure and _confirm=="" else PINE if _p.why(_f,choice)=="" or _confirm!="" else Color("4e635e"))
 	mid(caption,432,278,191,14,WHEAT)
 	mid(charge,432,297,191,11,PAPER)
 	var info:String=_p.explain(_f,choice)
@@ -282,7 +315,7 @@ func _options()->void:
 	mid("H   농사 달력",0,344,138,13,WHEAT)
 	mid("B   솥밥 짓기",138,344,162,13,PAPER)
 	mid(exp,303,344,168,13,PAPER)
-	mid("최고   %d포"%_p.best,477,344,152,12,JADE)
+	mid("M   논둑 탐험",477,344,152,13,JADE)
 
 func _draw()->void:
 	box(0,0,640,360,INK)
@@ -293,6 +326,9 @@ func _draw()->void:
 	mid("%d년  %s %d일   ·   %s"%[_p.yr(_f),season,_f.season_day(),WEATHER[_f.weather_name()]],119,22,191,13,PAPER)
 	mid("기력 %d    ·    %d원"%[_f.vitals.stamina,_f.coins],303,22,219,13,JADE)
 	mid("Esc  나가기",531,22,102,12,PAPER)
+	if jobs.busy():
+		jobs.draw(self)
+		return
 	box(0,240,640,79,PAPER)
 	_panel()
 	_options()
@@ -305,6 +341,10 @@ func _draw()->void:
 		box(68,44,504,270,INK)
 		draw_rect(Rect2(73,49,494,260),WHEAT,false,1.0)
 		mid("논 한 해 달력",75,80,490,19,WHEAT)
-		for i in HINTS.size():line(HINTS[i],101,111+26*i,447,13,JADE if _p.phase(_f)==i else PAPER)
+		for i in HINTS.size():line(HINTS[i],91,103+23*i,467,12,PAPER)
 		line("1 물 빼기   ·   2 얕게   ·   3 깊게   /   비가 오면 열린 물길은 한 칸 더",100,250,445,12,WHEAT)
-		mid("H   달력 접기",75,292,490,12,PAPER)
+		mid("C  논 돌보기    ·    M  논둑 산책    ·    H  달력 접기",75,289,490,12,JADE)
+
+
+func _notification(what:int)->void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and jobs:jobs.held=false

@@ -124,8 +124,8 @@ func field(section:int,rows:int)->void:
 	var x:=92-section*29
 	var w:=302+section*30
 	var live:bool=section>=3-p.tier
-	var planted:bool=live and p.stage==2
-	var wet:bool=planted and p.actual(rain)>0
+	var planted:bool=live and p.stage==2 and not p.bundled
+	var wet:bool=(planted and p.actual(rain)>0) or (live and p.stage==1 and p.leveled)
 	var soil:Color=Color("98613e") if live else LIP[s].darkened(.25)
 	var top:Color=Color("75aeac") if wet else soil
 	if s==3:top=Color("d8e7ed")
@@ -166,6 +166,25 @@ func field(section:int,rows:int)->void:
 			box(sx+1,y+13,6,2,Color("b2ad97") if s<3 else Color("f7f4ed"))
 			box(sx+2,y+19,7,2,Color("756950"))
 		return
+	if p.tilled and p.stage==0:
+		for i in 22:
+			for j in 7:
+				var bx:=x+i*16-j*2
+				if bx<x+w-j*2:
+					box(bx,y+j*4,8,5,SOIL)
+					box(bx+6,y+j*4,3,5,Color("c08451"))
+	if p.bundled:
+		for i in 6:sheaf(x+34+i*46,y+18+(i%2)*6,1)
+	if p.stage==2 and not p.bundled and p.problem(f)>0 and (p.care&p.problem(f))==0:
+		for i in 5:
+			var bx:=x+i*55+42
+			var by:=y+19+i*7%12
+			if p.problem(f)==1:
+				box(bx,by-19,2,18,Color("42622d"))
+				box(bx-1,by-23,4,5,Color("ba557b"))
+			else:
+				box(bx,by-26+sin(t+i),6,5,INK)
+				box(bx+1,by-26+sin(t+i),2,2,Color("dac680"))
 	for j in 3:
 		var n:=int(w/16)
 		for i in n:
@@ -190,7 +209,7 @@ func field(section:int,rows:int)->void:
 					box(bx+2+d,by-11-growth,5,3,Color("ffdf67"))
 					box(bx+5+d,by-9-growth,3,4,Color("ffed9e"))
 					box(bx+6+d,by-6-growth,1,3,Color("e99b28"))
-			elif p.stage==3 or planted:
+			elif p.stage==3 or p.bundled or planted:
 				box(bx,by-2,5,3,Color("dcb976"))
 				box(bx+2,by-3,2,3,Color("fff1a0"))
 			elif p.stage==1 and j==1:
@@ -211,6 +230,9 @@ func draw(canvas,farm,clock:float,rows:int,active:bool)->void:
 	landscape()
 	for i in 3:field(i,rows)
 	runnel()
+	if p.ducks:
+		for i in 4:
+			duck(roundi(190+90*sin(t*.5)+i*26),210+i%2*11,1,1 if cos(t*.5)>0 else -1,t+i)
 	var x:=63.0+rows*74.0 if active else 55.0
 	var y:=231+roundf(sin(t*6)) if active else 231.0
 	Actor.draw_actor(c,Vector2(x,y),Vector2.RIGHT,active,t*8)
@@ -229,3 +251,28 @@ func draw(canvas,farm,clock:float,rows:int,active:bool)->void:
 			var dx:=fposmod(i*73+t*15,445)
 			var dy:=fposmod(i*37+t*(135 if rain else 25),205)+32
 			box(dx,dy,1 if rain else 3,6 if rain else 3,Color(1,1,.99,.65))
+
+
+func duck(x:int,y:int,k:int,dir:int,clock:float)->void:
+	var parts:=[
+		[-13,2,24,2,"446966"],[-10,0,21,2,"87b9b1"],
+		[-9,-7,3,4,"ffe8af"],[-7,-6,15,6,"edc07b"],[-6,-7,13,5,"fff1bd"],
+		[-5,-5,8,4,"ffc764"],[-4,-5,6,2,"ffdf83"],
+		[4,-12,7,8,"f6bd5e"],[3,-11,9,5,"ffd875"],[5,-13,5,3,"ffe6a8"],
+		[8,-10,2,2,"231f26"],[10,-8,5,2,"df6d33"],[11,-7,3,2,"b44f31"],
+		[-16,2,4,1,"d6f4de"],[-15,0,4,1,"d6f4de"]]
+	for j in parts.size():
+		var a:Array=parts[j]
+		var v:int=y+a[1]*k
+		if j>1 and j<13:v+=roundi(sin(clock*3))*k
+		if j>6 and j<13:v+=maxi(0,roundi(sin(clock*1.8)*6)-3)*k
+		box(x+(a[0] if dir>0 else -a[0]-a[2])*k,v,a[2]*k,a[3]*k,Color(a[4]))
+
+func sheaf(x:int,y:int,k:int)->void:
+	for i in range(-4,5):
+		var a:Color=[Color("bd7632"),Color("f2b443"),Color("e7c965")][(i+4)%3]
+		for j in range(-4,3):
+			box(x+k*i*absf(j)*.65,y+j*k*3,2*k,4*k,a)
+		box(x+k*i*2,y-(11+absi(i)%2*2)*k,2*k,5*k,Color("ffe48a"))
+	box(x-5*k,y-k,11*k,3*k,Color("613c34"))
+	box(x-4*k,y-k,9*k,k,Color("bc8444"))

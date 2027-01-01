@@ -79,6 +79,10 @@ const Council=preload("res://scripts/council.gd")
 var council:=Council.new()
 const Hills=preload("res://scripts/hill_stamps.gd")
 var hills:=Hills.new()
+const Grasses=preload("res://scripts/wildgrass.gd")
+var wildgrass:=Grasses.new()
+const Heirloom=preload("res://scripts/heirloom.gd")
+var heirloom:=Heirloom.new()
 const Rumors=preload("res://scripts/rumors.gd")
 var rumors:=Rumors.new()
 const Dives=preload("res://scripts/dive_log.gd")
@@ -1685,6 +1689,10 @@ func snapshot() -> Dictionary:
 	if not data_sports.is_empty():data["sports"]=data_sports
 	var data_dives:=dives.snapshot()
 	if not data_dives.is_empty():data["dives"]=data_dives
+	var data_wildgrass:=wildgrass.snapshot()
+	if not data_wildgrass.is_empty():data["wildgrass"]=data_wildgrass
+	var data_heirloom:=heirloom.snapshot()
+	if not data_heirloom.is_empty():data["heirloom"]=data_heirloom
 	var data_rumors:=rumors.snapshot()
 	if not data_rumors.is_empty():data["rumors"]=data_rumors
 	if hills.last.max()>0:data["hill_walk"]=hills.snapshot()
@@ -1822,6 +1830,10 @@ func restore(data: Dictionary) -> bool:
 	if data.has("sports") and (not current_schema or not next_sports.restore(data.sports,int(data.day))):return false
 	var next_dives:=Dives.new()
 	if data.has("dives") and (not current_schema or not next_dives.restore(data.dives,int(data.day))):return false
+	var next_wildgrass:=Grasses.new()
+	if data.has("wildgrass") and (not current_schema or not next_wildgrass.restore(data.wildgrass,int(data.day))):return false
+	var next_heirloom:=Heirloom.new()
+	if data.has("heirloom") and (not current_schema or not next_heirloom.restore(data.heirloom,int(data.day))):return false
 	var next_rumors:=Rumors.new()
 	if data.has("rumors") and (not current_schema or not next_rumors.restore(data.rumors,int(data.day))):return false
 	var next_hills:=Hills.new()
@@ -2180,6 +2192,8 @@ func restore(data: Dictionary) -> bool:
 	family=next_family
 	jobs=next_jobs
 	hills=next_hills
+	wildgrass=next_wildgrass
+	heirloom=next_heirloom
 	rumors=next_rumors
 	dives=next_dives
 	sports=next_sports

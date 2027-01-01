@@ -30,6 +30,7 @@ const FamilyYard=preload("res://scripts/family_yard.gd")
 var hearts:=preload("res://scripts/heart_book.gd").new()
 var fish_album:=preload("res://scripts/fish_album.gd").new()
 var rumor_view:=preload("res://scripts/rumor_view.gd").new()
+var heirloom_view:=preload("res://scripts/heirloom_view.gd").new()
 var paddy_view:=preload("res://scripts/paddy_view.gd").new()
 var angling: Control
 const RanchHousingView = preload("res://scripts/ranch_housing_view.gd")
@@ -217,7 +218,7 @@ func _physics_process(delta: float) -> void:
 		option_delay = maxf(0.0, option_delay-delta)
 		if option_delay == 0.0:
 			_save_preferences()
-	if fish_album.visible or rumor_view.visible or paddy_view.visible or hearts.visible or pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
+	if fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible or hearts.visible or pack.visible or stall.visible or skills_view.visible or regions.browsing(): return
 	if outing.visible:
 		if not outing.preview: _advance_clock(delta)
 		if outing.visible: outing.advance(delta)
@@ -329,10 +330,10 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return fish_album.visible or rumor_view.visible or paddy_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
 
 func _input(event: InputEvent) -> void:
-	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible: return
+	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
 	if title_screen.visible or stream_challenge.visible or atlas.visible or phone.visible or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible:
@@ -344,6 +345,12 @@ func _input(event: InputEvent) -> void:
 	if not (guide_panel.visible or book.visible or challenge.visible):
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+			if not toolbelt_view.editor_open and hotkey==KEY_F10 and state.frontier:
+				get_viewport().set_input_as_handled()
+				move_velocity=Vector2.ZERO
+				walking=false
+				heirloom_view.open_view(state,music_enabled and not unfocused)
+				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F8:
 				get_viewport().set_input_as_handled()
 				fish_album.open_view(state)
@@ -512,7 +519,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible: return
+	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or heirloom_view.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
@@ -1349,6 +1356,7 @@ func _make_hud() -> void:
 	angling = CreekAngling.new()
 	root.add_child(angling)
 	root.add_child(paddy_view)
+	root.add_child(heirloom_view)
 	root.add_child(rumor_view)
 	root.add_child(fish_album)
 	angling.resolved.connect(_resolve_angling)
@@ -1552,7 +1560,7 @@ func _update_hud() -> void:
 	var crop: Dictionary = GameState.CROPS[state.selected_crop]
 	hud_stats.text = "%s원    ·    %s 씨앗 × %s" % [_quantity(state.coins), crop.label, _stock(crop.seed)]
 	if state.frontier:hud_stats.text="%s원   %s ×%s   물 %d/%d"%[_quantity(state.coins),crop.label,_stock(crop.seed),state.fields.water,state.can_capacity()]
-	if state.frontier and state.life.active=="":hud_tip.text="F5 물가 낚시   F6 논   F7 설화   F8 어탁"
+	if state.frontier and state.life.active=="":hud_tip.text="F5 낚시  F6 논  F7 설화  F8 어탁  F10 삼·장"
 	if state.day%5==0: hud_tip.text="오일장 · 동쪽 마을 좌판 +20%     G 지도"
 	hud_route.text = ""
 	if GameState.SeasonalLetter.CALLS.has(SeasonalLight.year_day(state.day)) and state.letter.last_claim != state.day:

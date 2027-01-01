@@ -36,8 +36,11 @@ func decade(mode:int)->void:
 			check(p.fertile,"compost")
 		var v:=y%2
 		p.perform(f,v)
+		p.perform(f,v)
 		rounds(f)
 		check(p.stage==1 and p.variety==v,"sowing")
+		p.perform(f,v)
+		rounds(f)
 		p.perform(f,v)
 		check(p.stage==1,"early")
 		for d in 8:f.sleep_until_morning()
@@ -45,8 +48,10 @@ func decade(mode:int)->void:
 		check(p.stage==2 and p.gate==1,"transplant")
 		for d in range(9,p.READY[v]):
 			if mode==2:p.change(f,p.target(d))
+			if mode==2 and p.problem(f)>0 and not (p.care&p.problem(f)):p.tend(f,1 if p.problem(f)==1 else 0)
 			if d%10==0:rounds(f)
 			f.sleep_until_morning()
+		if mode!=0:p.perform(f,v)
 		if mode!=0:p.perform(f,v)
 		else:
 			while p.date(f)<85:f.sleep_until_morning()
@@ -78,6 +83,7 @@ func run()->void:
 	p.perform(f,1)
 	check(not p.stage,"no stamina")
 	f.sleep_until_morning()
+	p.perform(f,1)
 	p.perform(f,1)
 	for k in ["variety","sow","fit","worked","tier","premium","cuts","gate"]:
 		var d:Dictionary=p.snapshot()

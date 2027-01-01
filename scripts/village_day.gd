@@ -22,15 +22,15 @@ const NEW_FRAMES := ["mail","farmer","cook","child"]
 # apron below the market has its own approach around the awning.
 const P := {
 	"home_w":Vector2(96,-143),"home_e":Vector2(1136,-141),"hall":Vector2(301,321),
-	"side":Vector2(377,320),"chief":Vector2(462,188),"west":Vector2(58,181),
-	"east":Vector2(1150,180),"post":Vector2(434,105),"seed":Vector2(251,55),
+	"side":Vector2(377,320),"chief":Vector2(462,215),"west":Vector2(58,146),
+	"east":Vector2(1150,146),"post":Vector2(434,105),"seed":Vector2(251,55),
 	"rack":Vector2(318,91),"iron":Vector2(620,84),"anvil":Vector2(589,111),
 	"store":Vector2(948,47),"parcel":Vector2(993,88),"sacks":Vector2(666,92),
 	"garden":Vector2(155,286),"sprouts":Vector2(94,262),"eastbed":Vector2(1080,300),
 	"tea_l":Vector2(598,337),"tea_r":Vector2(644,337),"tree":Vector2(504,298),
-	"gate":Vector2(192,162),"corner":Vector2(1050,183),"soup":Vector2(731,355),
+	"gate":Vector2(192,145),"corner":Vector2(1050,145),"soup":Vector2(731,382),
 	"cart":Vector2(786,319),"stall":Vector2(931,303),"awning":Vector2(974,313),
-	"square":Vector2(674,193),"road":Vector2(406,168),"brook":Vector2(1006,359),
+	"square":Vector2(674,214),"road":Vector2(446,145),"brook":Vector2(1006,386),
 	"patio":Vector2(223,109),"meet":Vector2(461,125),"mailbox":Vector2(906,92),
 	"porch":Vector2(337,308),"path":Vector2(720,149),"shade":Vector2(570,275)
 }

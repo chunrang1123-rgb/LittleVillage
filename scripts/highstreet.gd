@@ -275,7 +275,7 @@ static func draw(c,d,view:Rect2)->void:
 		_lamp(c,_board(at,i),i,live,snow)
 		if live and not snow: _motion(c,at-Vector2(0,26+14*LAMPS[i][1].length()),i,wind)
 		if i==0:
-			var mascot:=at+Vector2(-146,40)
+			var mascot:=at+Vector2(-108,63)
 			if minute>=420 and minute<1200 and weather not in ["Rain","Snow"]:
 				_dancer(c,mascot,wind)
 			else:
@@ -330,7 +330,7 @@ const POSTS:=[
 ]
 const SORTING:=[Vector2(469,47),Vector2(811,242),Vector2(1190,51),Vector2(1903,75),Vector2(1759,349),Vector2(2546,63)]
 const RACKS:=[Vector2(837,104),Vector2(1120,417),Vector2(1485,318),Vector2(1882,336),Vector2(2488,7)]
-const PLANTERS:=[Vector2(218,55),Vector2(704,72),Vector2(914,27),Vector2(1041,116),Vector2(1286,125),Vector2(1521,124),Vector2(1659,7),Vector2(1786,483),Vector2(1973,466),Vector2(2221,119),Vector2(2439,117),Vector2(2653,53),Vector2(2780,106)]
+const PLANTERS:=[Vector2(310,52),Vector2(704,72),Vector2(914,27),Vector2(1041,116),Vector2(1286,125),Vector2(1521,124),Vector2(1659,7),Vector2(1786,454),Vector2(1973,466),Vector2(2221,119),Vector2(2439,117),Vector2(2653,53),Vector2(2780,106)]
 
 static func _post(c,p:Vector2,snow:bool)->void:
 	var iron:=Color("334440")

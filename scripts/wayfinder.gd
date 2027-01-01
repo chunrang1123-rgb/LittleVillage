@@ -174,6 +174,7 @@ func _prepare()->void:
 			var tight:bool=grid_id=="village" and (absf(p.x-D.RIVER_X)<102 or p.y < -654)
 			if _area.blocked(p) or (tight and (_area.blocked(p-Vector2(0,3)) or _area.blocked(p+Vector2(0,3)))):
 				grid.set_point_solid(pt)
+			elif grid_id=="village":grid.set_point_weight_scale(pt,_area.streets.path_cost(p))
 
 func _walkable(p:Vector2)->Vector2i:
 	var at:=Vector2i(((p-grid.offset)/CELL).round())
@@ -228,7 +229,21 @@ func step_walk(speed:float,dt:float)->void:
 	_stuck=_stuck+dt if before.distance_squared_to(_area.avatar)<0.01 else 0.0
 	if _area.avatar.distance_to(target)<14 or route.is_empty() or _stuck>0.45:
 		_area.message=goal+(" 도착  ·  E로 둘러보기" if _area._near(target) else " 근처예요. 방향키로 이동하세요.")
+		if goal in D.Ridge.LABELS and _area._near(target):
+			_area.message=goal+"에 다다랐어요. J로 다음 풍경을 찾아가세요."
 		cancel_pin()
+
+func scenic(area,index:int)->void:
+	var n:String=D.Ridge.LABELS[index]
+	var p:Vector2=D.Ridge.POINTS[index]
+	if not track(area,-1,n,p) or route.is_empty():
+		area.message=n+" 근처예요. J로 다른 풍경을 고르세요."
+		return
+	area._keys.clear()
+	area.transport.kind="walk"
+	area._farm.rider.dismount()
+	_stuck=0
+	strolling=true
 
 func cancel_pin()->void:
 	strolling=false
@@ -372,7 +387,8 @@ func _draw()->void:
 		var line:=PackedVector2Array()
 		for j in range(1,road.size(),2):
 			line.append(_project(Vector2(road[j],road[j+1])))
-		draw_polyline(line,Color("#f8e7b6"),float(road[0])*0.19,true)
+		var paved:bool=town and D.TOWN_ROADS.find(road) in _area.streets.WIDTH
+		draw_polyline(line,Color("#666e6b") if paved else Color("#f8e7b6"),float(road[0])*(.115 if paved else .15),true)
 	if town:
 		var line:=PackedVector2Array()
 		for j in range(int(D.TOWN.position.y),int(D.TOWN.end.y)+1,10): line.append(_project(Vector2(D.river(j),j)))

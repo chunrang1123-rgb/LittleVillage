@@ -19,7 +19,7 @@ func reset()->void:
 
 func nearest(c)->Vector2:
 	if c.id!="village":return Vector2.INF
-	for bank in [SEATS,PARK,FLOWERS]:
+	for bank in [SEATS,PARK,FLOWERS,c.Precinct.benches()]:
 		for s in bank:
 			if c.avatar.distance_squared_to(s)<1444:return s
 	return Vector2.INF
@@ -46,7 +46,7 @@ func sit(c)->bool:
 			if foot==Vector2.INF:return false
 		else:
 			var j:int=c.transport.nearest(c.avatar)
-			foot=c.District.STOPS[j]+Vector2(34,-9 if j in [2,3] else 23)
+			foot=c.District.STOPS[j]+Vector2(34,-9 if j==3 else 23)
 		if c._farm._active_offset()+Rest.MINUTES>=c._farm.ACTIVE_MINUTES:
 			c.message=Rest.take(c._farm,"outside")
 			return true

@@ -167,14 +167,14 @@ func walk_map() -> void:
 		check(town._job_site()==15+i,"school workplace "+D.SCHOOLS[i])
 
 func walk_bridges() -> void:
-	check(D.BRIDGES.size()==4,"four footbridges")
+	check(D.BRIDGES.size()==5,"three road bridges and two footbridges")
 	for y in D.BRIDGES:
 		var p := Vector2(D.river(y),y)
 		for side in [-1,1]:
 			town.avatar = p-Vector2(55*side,0)
 			town.move(Vector2(110*side,0))
 			check(town.avatar.distance_to(p+Vector2(55*side,0))<0.1,"cross bridge at %d"%y)
-			var off: int = y+side*35
+			var off: int = y+side*(44 if y==180 else 35)
 			check(town.blocked(Vector2(D.river(off),off)),"water remains solid near %d"%y)
 	# A player holding one horizontal direction should be able to stay on
 	# the main road in both directions, not just find a detour on the map.
