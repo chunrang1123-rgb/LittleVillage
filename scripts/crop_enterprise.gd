@@ -126,6 +126,7 @@ func _care_grade(f,harvest:int)->int:
 	var points:=touch+harvest
 	if points==0:return 0
 	if "wardrobe" in f:points+=f.wardrobe.quality()
+	if "dure" in f and f.dure.built(0):points+=2
 	# Cover gives the same protection as a good rainy start, in any
 	# weather. Each session replaced by irrigation earns its full 18 points.
 	var care:=_support(f,start)

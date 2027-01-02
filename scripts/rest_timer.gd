@@ -14,6 +14,7 @@ static func take(farm,place:String)->String:
 	if place=="flowers":gain.x+=2
 	if place=="home" and farm.frontier:gain.x+=farm.interior.comfort()
 	if place!="home":
+		if "dure" in farm and farm.dure.built(1):gain.x+=1
 		var lv:int=farm.improvements.level("canteen")
 		gain.x+=2*lv
 		gain.z+=maxi(0,lv-1)

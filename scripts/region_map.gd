@@ -9,6 +9,8 @@ var enterprise_view:=preload("res://scripts/crop_enterprise_view.gd").new()
 var street_room:=preload("res://scripts/side_room.gd").new()
 ## Small, walkable rural districts. Each edge's trail marker is a deliberate
 ## transition point. Farm resources and the simulation clock remain with the host.
+signal dure_requested
+const DureArt=preload("res://scripts/dure_art.gd")
 signal wardrobe_requested
 signal sam_requested
 signal winter_requested(snow:bool)
@@ -848,6 +850,9 @@ func _outings(key:int)->bool:
 	queue_redraw()
 	return true
 
+func at_dure()->bool:
+	return _active and not _away and _farm!=null and _farm.frontier and id=="village" and _shop.is_empty() and avatar.distance_to(Square.CENTER)<=145.0
+
 func _input(event: InputEvent) -> void:
 	if not visible or not _active or suspended or _away:
 		return
@@ -894,6 +899,12 @@ func _input(event: InputEvent) -> void:
 					close_region()
 					returned.emit(source)
 			queue_redraw()
+			return
+		if key==KEY_END and id=="village" and _farm.frontier and _shop.is_empty():
+			if at_dure():dure_requested.emit()
+			else:
+				message="두레는 샘물마당에 있어요. M으로 지도를 열고 J를 눌러 걸어가세요."
+				queue_redraw()
 			return
 		if key==KEY_SEMICOLON and id=="village" and _shop.is_empty() and _farm.frontier:
 			wardrobe_requested.emit()
@@ -2141,6 +2152,7 @@ func _draw() -> void:
 		if id=="village":
 			Precinct.front(self,canvas)
 			Square.front(self,canvas)
+			if _farm.frontier:DureArt.square(self,canvas)
 			Alley.Gardens.front(self,canvas)
 			CourtyardLife.draw(self,canvas)
 			Shopping.draw(self,canvas)
@@ -2403,6 +2415,8 @@ func _draw() -> void:
 		_box(Rect2(34,59,572,51),"#253837","#ffcd77")
 		_t("옛이야기를 들었어요   ·   F7 구전 수첩",Vector2(48,78),534,12,GOLD)
 		_t(clue_line,Vector2(48,99),540,13,CREAM)
+	if at_dure() and not guide.strolling and chat.name_tag=="":
+		interaction="End  샘물마당 두레" if interaction.begins_with("M 지도") or interaction=="" else "End 두레  ·  "+interaction
 	if _extended:Vista.prompts(self,interaction,note)
 	else:_t(note,Vector2(22,341),596,11,CREAM)
 	if not _shop.is_empty():

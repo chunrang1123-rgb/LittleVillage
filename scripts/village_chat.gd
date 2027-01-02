@@ -135,6 +135,16 @@ func open(c,who:Dictionary,text:String)->void:
 		var scene:Array=VILLAGE_TRADE[industry]
 		var part:=4 if who.id=="village" else (3 if who.id in ["market","cook","seeds"] else 2)
 		replies[0]=[scene[0],scene[1],scene[part]]
+	elif c._farm.frontier and "dure" in c._farm:
+		# Recent contributions replace only small talk. Keep forecasts, house
+		# leads and the elected industry above intact.
+		var share=c._farm.dure
+		var place:=["farmer","grandma","child","smith"].find(who.id)
+		if place>=0 and share.level(place)>0 and c._farm.day-share.last(place)<3:
+			var answer:String=share.memory(c._farm,place)
+			if who.id=="child":
+				answer="%s 그림을 그렸어요. 지느러미 그리기가 제일 어렵더라고요!"%share.info(c._farm,place,true).memory
+			replies[0]=["두레 소식","제가 보탠 건 어디에 쓰였어요?",answer]
 	if lead>=0:replies[1]=["이웃 소식",NEWS[lead][1],NEWS[lead][2]]
 	if who.id=="village" and c.avatar.distance_to(c.Square.CENTER)<135:replies[1]=daily
 	if c._farm.frontier and who.id=="village":

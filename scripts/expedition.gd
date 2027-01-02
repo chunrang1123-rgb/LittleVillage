@@ -245,6 +245,7 @@ func mining_cost(farm)->int:
 	var base:=MINING_STAMINA+mini(3,floori(float(floor_index)/3.0))+band()+int(special())
 	if survey==511 and floor_index>=3:base-=1
 	var trained:int=farm.pathways.effort("mine",maxi(1,farm.life.cost("explore",base,farm.progress)))
+	if "dure" in farm and farm.dure.built(3):trained-=1
 	return maxi(1,trained-Tuning.PICK_SAVING[Tuning.tier(farm,"pick")])
 
 func homes()->Array:

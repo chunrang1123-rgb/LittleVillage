@@ -92,6 +92,8 @@ const Yard=preload("res://scripts/farmyard.gd")
 const Wardrobe=preload("res://scripts/wardrobe.gd")
 var yard:=Yard.new()
 var wardrobe:=Wardrobe.new()
+const Dure=preload("res://scripts/dure.gd")
+var dure:=Dure.new()
 var improvements:=Improvements.new()
 const FamilyParty=preload("res://scripts/family_party.gd")
 var party:=FamilyParty.new()
@@ -1484,7 +1486,7 @@ func _apply_action(target: int, bonus: int, hired:bool=false, hand:=0) -> String
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
 			var effort:=int(crop_care.plots[plot].get("hand",0))+hand
-			var grade:=CropEnterprise.quality(effort+wardrobe.quality()+mini(2,crop_care.plots[plot].count)*4) if effort>0 else 0
+			var grade:=CropEnterprise.quality(effort+wardrobe.quality()+2*int(dure.built(0))+mini(2,crop_care.plots[plot].count)*4) if effort>0 else 0
 			var yield_count := int(grade>=2)+int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
 			var visit:=field_visit(plot) if yield_count>1 else FieldVisit.NONE
@@ -1829,6 +1831,8 @@ func snapshot() -> Dictionary:
 	if frontier:
 		var ground:=yard.snapshot()
 		if not ground.tiles.is_empty() or not ground.spares.is_empty():data["yard"]=ground
+		var share:=dure.snapshot()
+		if not share.is_empty():data["dure"]=share
 		var clothes:=wardrobe.snapshot()
 		if not clothes.is_empty():data["wardrobe"]=clothes
 	if frontier and not interior.snapshot().is_empty():data["interior"]=interior.snapshot()
@@ -2366,6 +2370,8 @@ func restore(data: Dictionary) -> bool:
 		if not new_ranch or not next_yard.restore(data.yard):return false
 		for p in next_yard.cells():
 			if not next_yard.allowed_site(staged,p,next_yard.at(p)):return false
+	var next_dure:=Dure.new()
+	if data.has("dure") and (not new_ranch or not next_dure.restore(data.dure,int(data.day))):return false
 	var next_clothes:=Wardrobe.new()
 	if data.has("wardrobe") and (not new_ranch or not next_clothes.restore(data.wardrobe)):return false
 	if not next_clothes.valid_rewards(next_letter,next_enterprise,next_paddy,next_kitchen,next_squirrel,next_goblin,next_winter):return false
@@ -2398,6 +2404,7 @@ func restore(data: Dictionary) -> bool:
 	household=next_household
 	bills=next_bills
 	yard=next_yard
+	dure=next_dure
 	wardrobe=next_clothes
 	site_plan=next_site
 	interior=next_interior

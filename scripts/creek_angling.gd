@@ -188,6 +188,7 @@ func open_cast(farm,location:String="산골 계곡",site:String="creek",official
 	_rod.coated=farm.fishing.use_bait and farm.fishing.bait>0
 	_base_hook=1.25+support*0.027+0.1*float(farm.career.bonus("water"))
 	_base_hook+=0.15*float(farm.pathways.rank_for("water"))
+	if "dure" in farm and farm.dure.built(2):_base_hook+=0.1
 	if farm.frontier and farm.council.direction(farm.day)=="water":_base_hook+=0.2
 	_base_hook+=0.12*(_rod.grade-1)+(0.08 if _rod.coated else 0.0)
 	stage=Stage.READY

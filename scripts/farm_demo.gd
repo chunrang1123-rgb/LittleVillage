@@ -146,6 +146,7 @@ var farm_camera=preload("res://scripts/farm_camera.gd").new()
 var pc_options=preload("res://scripts/pc_options.gd").new()
 const YardArt=preload("res://scripts/farmyard_art.gd")
 var yard_view=preload("res://scripts/yard_view.gd").new()
+var dure_view=preload("res://scripts/dure_view.gd").new()
 var wardrobe_view=preload("res://scripts/wardrobe_view.gd").new()
 var garden_view=preload("res://scripts/garden_view.gd").new()
 var improvement_view: Control
@@ -233,7 +234,7 @@ func _notification(what: int) -> void:
 		if outing != null and outing.visible: outing.set_listening(music_enabled)
 
 func _physics_process(delta: float) -> void:
-	if unfocused or farm_camera.active or site_editor.active or yard_view.visible or wardrobe_view.visible:
+	if unfocused or farm_camera.active or site_editor.active or dure_view.visible or yard_view.visible or wardrobe_view.visible:
 		return
 	if option_delay > 0.0:
 		option_delay = maxf(0.0, option_delay-delta)
@@ -370,7 +371,18 @@ func _take_rest() -> void:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return yard_view.visible or wardrobe_view.visible or garden_task.visible or bills_view.visible or site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return dure_view.visible or yard_view.visible or wardrobe_view.visible or garden_task.visible or bills_view.visible or site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+
+func dure_at_square()->bool:
+	return regions.visible and regions.id=="village" and regions._farm==state and regions.at_dure()
+
+func _dure_changed()->void:
+	if dure_view.visible:return
+	if regions.visible:
+		regions.suspended=false
+		regions.queue_redraw()
+	_update_hud()
+	queue_redraw()
 
 func _wardrobe_changed()->void:
 	if wardrobe_view.visible:return
@@ -381,6 +393,10 @@ func _wardrobe_changed()->void:
 	queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if dure_view.visible:
+		get_viewport().set_input_as_handled()
+		dure_view.handle(event)
+		return
 	if wardrobe_view.visible:
 		get_viewport().set_input_as_handled()
 		wardrobe_view.handle(event)
@@ -431,7 +447,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 			if hotkey==KEY_F12 and (OS.has_environment("SteamAppId") or OS.has_environment("SteamGameId")):return
-			if hotkey in [KEY_HOME,KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD,KEY_APOSTROPHE,KEY_SEMICOLON] and state.frontier and not _modal_open():
+			if hotkey in [KEY_HOME,KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD,KEY_APOSTROPHE,KEY_SEMICOLON,KEY_END] and state.frontier and not _modal_open():
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
 				walking=false
@@ -441,6 +457,7 @@ func _input(event: InputEvent) -> void:
 				elif hotkey==KEY_PERIOD:garden_view.open_board()
 				elif hotkey==KEY_APOSTROPHE:yard_view.open_board()
 				elif hotkey==KEY_SEMICOLON:wardrobe_view.open_board()
+				elif hotkey==KEY_END:dure_view.open_board()
 				else:price_board.open_board()
 				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
@@ -626,7 +643,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if garden_task.visible or bills_view.visible or yard_view.visible or wardrobe_view.visible:return
+	if garden_task.visible or bills_view.visible or dure_view.visible or yard_view.visible or wardrobe_view.visible:return
 	if site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible:return
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -1663,6 +1680,13 @@ func _make_hud() -> void:
 	garden_view.setup(self)
 	add_child(yard_view)
 	yard_view.setup(self)
+	root.add_child(dure_view)
+	dure_view.setup(self)
+	dure_view.visibility_changed.connect(_dure_changed)
+	regions.dure_requested.connect(func():
+		if not dure_at_square():return
+		regions.suspended=true
+		dure_view.open_board(true))
 	root.add_child(wardrobe_view)
 	wardrobe_view.setup(self)
 	wardrobe_view.visibility_changed.connect(_wardrobe_changed)
@@ -1926,6 +1950,11 @@ func _update_hud() -> void:
 	var contextual := _by_jars() or _by_bench() or field_view.mode>=0 or target >= 0 or not _near_exit().is_empty()
 	hud_action.visible = contextual
 	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · F3 개간 · . 마당 · G 지도 · J 수첩"
+	if state.frontier and message_time<=0.0:
+		if state.dure.ready(state.day) and (target==19 or 360<=state.minute_of_day and state.minute_of_day<450):
+			hud_message.text=state.dure.Names[state.dure.pending()]+"의 답례가 도착했어요   ·   End  두레 소식"
+		elif state.dure.latest()<0 and target==19:
+			hud_message.text="End  샘물마당 두레 소식   ·   솔내마을에서 M → J로 찾아가요."
 	if _measured_message!=hud_message.text:
 		_measured_message = hud_message.text
 		var pixels := 12

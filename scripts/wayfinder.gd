@@ -525,7 +525,7 @@ func _draw()->void:
 	var help_line:="↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기"
 	if civic: help_line="1~6 선택    Enter 길 안내    X 안내 끄기    도착 후 F 입장·알바"
 	elif outing: help_line="1~9 또는 ↑↓ 선택    Enter 또는 클릭  길 안내    X 안내 끄기    P 골목 지도"
-	elif town: help_line="J 샘물마당 걷기   0 중앙시장    ↑↓ 선택    Enter 길 안내    X 안내 끄기"
+	elif town: help_line="J 샘물마당 도착 후 End 두레   0 중앙시장   ↑↓ 선택   Enter 안내   X 끄기"
 	if walk_map:
 		var f=_area._farm
 		var season:int=f._season_index()
