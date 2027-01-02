@@ -40,7 +40,7 @@ func start(old:bool)->void:
 	wild.clear()
 	spawn(1,6)
 
-func spawn(day:int,count:=1)->void:
+func spawn(day:int,count:=1,yard=null)->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=seed*4000001+day
 	if count==1 and rng.randf()<0.27:return
@@ -48,6 +48,7 @@ func spawn(day:int,count:=1)->void:
 	while wild.size()<7 and count>0 and not choices.is_empty():
 		var p:Vector2=choices.pop_at(rng.randi_range(0,choices.size()-1))
 		if safe(p) or wild.has(p) or occupied(p,45):continue
+		if yard!=null and yard.overlaps(Rect2(p-Vector2(16,16),Vector2(32,32))):continue
 		wild.append(p)
 		count-=1
 
@@ -137,6 +138,7 @@ func plant(farm,p:Vector2,kind:int)->String:
 	var reason:=error(p,kind,farm,changes)
 	if reason!="":return reason
 	var cost:=maxi(1,6-int(farm.tool_grade))
+	if "wardrobe" in farm:cost=farm._equipped_cost("hoe" if kind==0 else "sapling",cost)
 	if not farm.vitals.can_spend(cost):return "기력이 부족해요. C로 잠시 쉬세요."
 	if kind!=0 and not farm.remove_item("fruit_sapling",1):return "과수 묘목이 필요해요. 마을 마트에서 사세요."
 	_apply_slots(changes)
@@ -201,6 +203,7 @@ func harvest(farm,i:int)->String:
 func chop(farm,p:Vector2)->String:
 	if not wild.has(p):return "베어 낼 나무가 없어요."
 	var cost:int=farm.pathways.effort("forest",maxi(2,7-int(farm.tool_grade)))
+	if "wardrobe" in farm:cost=farm._equipped_cost("axe",cost)
 	if not farm.vitals.can_spend(cost):return "기력을 채우고 다시 와요."
 	var qty:int=2+int(farm.item_count("saw")>0)+farm.progress.yield_bonus("forest")+farm.pathways.produce("forest")
 	if not farm.add_item("wood",qty):return "가방에 자리가 부족해요."

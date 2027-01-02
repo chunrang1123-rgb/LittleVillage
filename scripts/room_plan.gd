@@ -250,7 +250,7 @@ func _staff(c,tone:Color)->void:
 
 func _person(c,p:Vector2,d:Vector2,m:bool,f:float)->void:
 	c.draw_set_transform(p.round(),0,Vector2(1.45,1.45))
-	Actor.draw_actor(c,Vector2.ZERO,d,m,f)
+	Actor.draw_actor(c,Vector2.ZERO,d,m,f,false,false,c._farm.wardrobe.look() if c._farm!=null and "wardrobe" in c._farm else {})
 	c.draw_set_transform(Vector2.ZERO)
 
 func draw(c,p:Vector2,d:Vector2,m:bool,f:float,labels:bool,tone:Color)->void:

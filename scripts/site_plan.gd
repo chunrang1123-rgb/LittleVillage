@@ -148,6 +148,7 @@ func check(f,id:String,p:Vector2)->String:
 
 func _reason(f,id:String,p:Vector2,sites:Dictionary)->String:
 	var footprint:=rect(f,id,p)
+	if "yard" in f and f.yard.overlaps(footprint):return "먼저 그 자리의 포장이나 설치물을 거둬 주세요."
 	var original:=p==default_at(f,id)
 	if not original:
 		var yard:=YARD.encloses(footprint)
@@ -195,6 +196,7 @@ func blocked_for_field(f,p:Vector2,ignore:="",kind:=-1)->bool:
 	var sites:=_sites(f,ignore)
 	var plot:=rect(f,"plot",p)
 	var tree:=rect(f,"tree",p)
+	if "yard" in f and ((kind!=0 and f.yard.overlaps(tree)) or (kind<=0 and f.yard.overlaps(plot))):return true
 	for id in sites:
 		if not BASE.has(id) and id!="east" and not placed.has(id):continue
 		# The western bed beside the starter coop already fits its short fence.

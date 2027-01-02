@@ -216,7 +216,7 @@ func _animal(i: int,selected: int) -> void:
 func _farmer() -> void:
 	var scale_factor := clampf(0.82+(avatar.y-151.0)*0.009,0.8,2.18) if house_id=="cow" else 1.18+(avatar.y-145)*0.0036
 	draw_set_transform(avatar.round(),0,Vector2.ONE*scale_factor)
-	Actor.draw_actor(self,Vector2.ZERO,facing,walking,phase,false,running)
+	Actor.draw_actor(self,Vector2.ZERO,facing,walking,phase,false,running,farm.wardrobe.look() if farm!=null and "wardrobe" in farm else {})
 	draw_set_transform(Vector2.ZERO)
 
 func _line(t: String,x: float,y: float,w: float,pixels: int,col: Color) -> void:

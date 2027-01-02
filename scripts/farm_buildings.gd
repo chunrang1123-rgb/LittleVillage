@@ -5,7 +5,7 @@ const COURT := Vector2(-85,286)
 const FEES := {"coop":[800,1200],"cow":[2400,3600],"grazing":[1900,2700],"rabbit":[950,1450],"pig":[1800,2600]}
 const GUARD_WOOD:=2
 const REPAIR_COST:=4
-const VISITS:=["","너구리가 철망을 뜯었어요. 닭장 앞 E로 수리해 주세요.","개가 짖자 너구리가 달아났어요!","튼튼한 철망이 너구리를 막았어요."]
+const VISITS:=["","너구리가 철망을 뜯었어요. 닭장 앞 E로 수리해 주세요.","개가 짖자 너구리가 달아났어요!","튼튼한 철망이 너구리를 막았어요.","둘러친 울타리가 너구리를 막았어요."]
 var legacy:=false
 var has_cow:=false
 var reinforced:=false
@@ -45,6 +45,8 @@ func night(farm)->void:
 	if reinforced:visit=3
 	elif "companion" in farm and farm.companion.kind=="dog" and rng.randi_range(0,3)>0:
 		visit=2
+	elif "yard" in farm and rng.randi_range(0,99)<farm.yard.defense(farm.site_plan.at(farm,"coop")):
+		visit=4
 	else:
 		visit=1
 		torn=true
@@ -70,11 +72,11 @@ func restore(value:Variant)->bool:
 	for key in ["legacy","cow","torn","reinforced"]:
 		if not value.get(key) is bool:return false
 	var housing=preload("res://scripts/ranch_housing.gd")
-	if not housing._whole(value.get("seed"),1,9999999) or not housing._whole(value.get("visit"),0,3):return false
+	if not housing._whole(value.get("seed"),1,9999999) or not housing._whole(value.get("visit"),0,4):return false
 	if value.torn and value.reinforced:return false
 	if value.visit==1 and not value.torn:return false
 	if value.visit==3 and not value.reinforced:return false
-	if value.visit==2 and value.torn:return false
+	if value.visit in [2,4] and value.torn:return false
 	roll_seed=int(value.seed)
 	legacy=value.legacy
 	has_cow=value.cow

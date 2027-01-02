@@ -90,7 +90,7 @@ func _bed()->void:
 
 func _avatar(x:float,y:float,walk:bool,face:float)->void:
 	c.draw_set_transform(Vector2(roundf(x),roundf(y)),0,Vector2(2.2,2.2))
-	Actor.draw_actor(c,Vector2.ZERO,Vector2(face,0),walk,t*10.)
+	Actor.draw_actor(c,Vector2.ZERO,Vector2(face,0),walk,t*10.,false,false,outfit)
 	c.draw_set_transform(Vector2.ZERO)
 
 func _reach(x:float,y:float,dx:int,dy:int)->void:

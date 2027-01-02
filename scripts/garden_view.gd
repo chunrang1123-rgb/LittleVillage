@@ -10,6 +10,8 @@ const PAPER:=Color("f2e4c6")
 const CLAY:=Color("a94125")
 const RIM:=Color("d1b88c")
 const MUTE:=Color("705a42")
+const PATHS:=Rect2(156,22,94,25)
+const DRESS:=Rect2(257,22,74,25)
 const CLOSE:=Rect2(531,22,73,25)
 const STYLE:=Rect2(30,295,141,32)
 const DISPLAY:=Rect2(179,295,142,32)
@@ -68,6 +70,8 @@ func _accept()->void:
 
 func _click(p:Vector2)->int:
 	if CLOSE.has_point(p):return KEY_PERIOD
+	if PATHS.has_point(p):return KEY_APOSTROPHE
+	if DRESS.has_point(p):return KEY_SEMICOLON
 	if ORDER.has_point(p):return KEY_ENTER
 	if STYLE.has_point(p):return KEY_ESCAPE if confirming else KEY_TAB
 	if confirming:return 0
@@ -81,7 +85,7 @@ func handle(event:InputEvent)->void:
 	var k:=0
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_LEFT:k=_click(get_local_mouse_position())
+			MOUSE_BUTTON_LEFT:k=_click(get_global_transform_with_canvas().affine_inverse()*event.position)
 			MOUSE_BUTTON_RIGHT:k=KEY_ESCAPE
 			MOUSE_BUTTON_WHEEL_UP:k=KEY_LEFT
 			MOUSE_BUTTON_WHEEL_DOWN:k=KEY_RIGHT
@@ -94,6 +98,11 @@ func handle(event:InputEvent)->void:
 	elif k==KEY_ESCAPE:_select(selected)
 	elif k in [KEY_ENTER,KEY_KP_ENTER]:_accept()
 	elif confirming:return
+	elif k in [KEY_APOSTROPHE,KEY_SEMICOLON]:
+		hide()
+		if k==KEY_APOSTROPHE:host.yard_view.open_board()
+		else:host.wardrobe_view.open_board()
+		return
 	elif k in [KEY_LEFT,KEY_UP,KEY_A,KEY_W]:_select(selected-1)
 	elif k in [KEY_RIGHT,KEY_DOWN,KEY_D,KEY_S]:_select(selected+1)
 	elif k>=KEY_1 and k<=KEY_3:_select(k-KEY_1)
@@ -169,7 +178,8 @@ func _draw()->void:
 	_box(Rect2(16,10,608,334),PAPER,RIM,10)
 	_box(Rect2(21,15,598,39),INK,INK,9)
 	_line(34,41,148,"마당 꾸미기",17,LIGHT)
-	_line(186,40,162,"1~3  ·  방향키로 선택",12,GOLD)
+	_button(PATHS,"'  길과 울타리",GOLD,INK)
+	_button(DRESS,";  옷장",PAPER,INK)
 	_line(337,40,182,"목재 %d     %s"%[f.item_count("wood"),_won(f.coins)],13,LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
 	_button(CLOSE,"Esc  닫기",PAPER,INK)
 	for i in 3:_draw_card(f,i,f._season_index())

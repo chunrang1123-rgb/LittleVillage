@@ -3,6 +3,7 @@ extends RefCounted
 ## A canvas item (or a QA recorder with the same draw_rect API) receives the
 ## draw commands. Keeping geometry pure allows tests without a display.
 const Art = preload("res://scripts/minhwa_art.gd")
+const Wear = preload("res://scripts/wear_art.gd")
 const INKS := {
 	"k":"#302c30","h":"#593a30","a":"#85583e","s":"#e9b688","n":"#c78461",
 	"u":"#f3dbb2","b":"#967043","t":"#c89c50","l":"#f0d483",
@@ -44,12 +45,16 @@ static func sprite_frame(facing:Vector2,walking:bool,phase:float)->int:
 		frame = [0,1,0,2][clampi(floori(fposmod(phase,TAU)*4.0/TAU),0,3)]
 	return orientation(facing)*4+frame
 
-static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mounted:=false,running:=false)->void:
+static func draw_actor(c,p:Vector2,facing:Vector2,walking:bool,phase:float,mounted:=false,running:=false,outfit:Dictionary={})->void:
 	if not c is CanvasItem: p=p.round()
 	var d:=orientation(facing)
 	var cycle:=sin(phase) if walking else 0.0
 	var step:=roundi(cycle*(5 if running else 3))
 	var bob:=roundi(absf(cycle)*(2 if running else 1))
+	if not outfit.is_empty():
+		_shadow(c,p,(63 if d in [1,3] else 37) if mounted else 22)
+		Wear.draw(c,p,d,cycle,running,mounted,outfit)
+		return
 	if mounted:
 		# Mounted sprites have their own matching saddle pose, reins, full-body
 		# orientation and walking silhouette. Their anchor is still the hoof.

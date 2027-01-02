@@ -193,4 +193,4 @@ static func paint(c)->void:
 		c.draw_colored_polygon(PackedVector2Array([center+Vector2(-5,-5),center+Vector2(5,-5),center]),Color("ffda77"))
 
 static func _character(c)->void:
-	Player.draw_actor(c,c.feet.round(),c.facing,c.walking,c.stride)
+	Player.draw_actor(c,c.feet.round(),c.facing,c.walking,c.stride,false,false,c.farm.wardrobe.look() if c.farm!=null and "wardrobe" in c.farm else {})

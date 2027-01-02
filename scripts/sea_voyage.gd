@@ -237,7 +237,7 @@ func draw(c)->void:
 		c._box(Rect2(-2,233+lift,644,12),"#e2ece9","#305972")
 		for x in [12,80,160,476,560,628]: c._box(Rect2(x,191+lift,6,45),"#d1e9f2","#346576")
 		c.draw_line(Vector2(0,192+lift),Vector2(640,192+lift),Color("#f0f4ec"),3)
-		Actor.draw_actor(c,Vector2(319,252+lift),Vector2.UP,false,0,false,false)
+		Actor.draw_actor(c,Vector2(319,252+lift),Vector2.UP,false,0,false,false,farm.wardrobe.look() if farm!=null and "wardrobe" in farm else {})
 		Art.sprite(c,"wildlife",3,Rect2(99,212+lift,78,53))
 		prompt="E  배낚시    ·    720원 · 36초    고패질, 릴찌, 루어    ·    Esc 포구로"
 		if line=="": line="선장 영수  ·  고기가 배 밑에 붙었어. 미끼를 내려서 천천히 들어 봐."
@@ -247,7 +247,7 @@ func draw(c)->void:
 		for i in 18:
 			var a:=i*2.4+elapsed*0.35
 			c.draw_circle(COVE+Vector2(cos(a)*20,sin(a)*6),1.3,Color("#ffeca8"))
-		Actor.draw_actor(c,feet,facing,moving,elapsed*9,false,false)
+		Actor.draw_actor(c,feet,facing,moving,elapsed*9,false,false,farm.wardrobe.look() if farm!=null and "wardrobe" in farm else {})
 		prompt="E  포구로 돌아가기" if feet.distance_to(MOOR)<36 else "E  달빛 낚시" if feet.distance_to(COVE)<40 else "동쪽의 금빛 물결까지 걸어가세요."
 		prompt+="     ·     WASD 이동    ·    Esc 귀항"
 		if line=="": line="별꽃비단어는 탄소 이상의 낚싯대에 고급 미끼를 달아야 모습을 드러냅니다."

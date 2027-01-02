@@ -144,6 +144,9 @@ var country_album=preload("res://scripts/country_album.gd").new()
 var site_editor=preload("res://scripts/site_editor.gd").new()
 var farm_camera=preload("res://scripts/farm_camera.gd").new()
 var pc_options=preload("res://scripts/pc_options.gd").new()
+const YardArt=preload("res://scripts/farmyard_art.gd")
+var yard_view=preload("res://scripts/yard_view.gd").new()
+var wardrobe_view=preload("res://scripts/wardrobe_view.gd").new()
 var garden_view=preload("res://scripts/garden_view.gd").new()
 var improvement_view: Control
 var household_view: Control
@@ -230,7 +233,7 @@ func _notification(what: int) -> void:
 		if outing != null and outing.visible: outing.set_listening(music_enabled)
 
 func _physics_process(delta: float) -> void:
-	if unfocused or farm_camera.active or site_editor.active:
+	if unfocused or farm_camera.active or site_editor.active or yard_view.visible or wardrobe_view.visible:
 		return
 	if option_delay > 0.0:
 		option_delay = maxf(0.0, option_delay-delta)
@@ -283,6 +286,8 @@ func _physics_process(delta: float) -> void:
 		direction = direction.normalized()
 		facing = direction
 	var speed: float = state.rider.speed(Input.is_physical_key_pressed(KEY_SHIFT))
+	speed*=state.yard.speed(player)
+	if not state.rider.mounted:speed*=state.wardrobe.speed(state.weather_name())
 	move_velocity = move_velocity.move_toward(direction * speed, delta * 1150.0)
 	var next := _move_with_collision(player, move_velocity * delta)
 	walking = next.distance_squared_to(player) > 0.001
@@ -356,16 +361,34 @@ func _return_home_after_sleep() -> void:
 
 func _take_rest() -> void:
 	var serial: int = state.auto_sleep_serial
-	var result: String = RestTimer.take(state,"bench" if _by_bench() else ("home" if _target() == 19 else "outside"))
+	var place:="bench" if _by_bench() else ("home" if _target()==19 else "outside")
+	if place=="bench" and state.yard.flower_seat(player):place="flowers"
+	var result:String=RestTimer.take(state,place)
 	if state.auto_sleep_serial != serial:
 		_return_home_after_sleep()
 	else:
 		_notify(result)
 
 func _modal_open() -> bool:
-	return garden_task.visible or bills_view.visible or site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+	return yard_view.visible or wardrobe_view.visible or garden_task.visible or bills_view.visible or site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible or improvement_view.visible or household_view.visible or price_board.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible or hearts.visible or guide_panel.visible or book.visible or challenge.visible or mine_view.visible or title_screen.visible or atlas.visible or stream_challenge.visible or phone.visible or toolbelt_view.editor_open or guardians_view.visible or regions.visible or angling.visible or ranch_view.visible or ranch_visit.visible or home_view.visible or porch.visible or outing.visible or pack.visible or stall.visible or skills_view.visible
+
+func _wardrobe_changed()->void:
+	if wardrobe_view.visible:return
+	if regions.visible:
+		regions.suspended=false
+		regions.queue_redraw()
+	_update_hud()
+	queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if wardrobe_view.visible:
+		get_viewport().set_input_as_handled()
+		wardrobe_view.handle(event)
+		return
+	if yard_view.visible:
+		get_viewport().set_input_as_handled()
+		yard_view.handle(event)
+		return
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if toolbelt_view == null or title_screen == null or mine_view == null or mine_view.visible:
 		return
@@ -408,7 +431,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			var hotkey: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 			if hotkey==KEY_F12 and (OS.has_environment("SteamAppId") or OS.has_environment("SteamGameId")):return
-			if hotkey in [KEY_HOME,KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD] and state.frontier and not _modal_open():
+			if hotkey in [KEY_HOME,KEY_F4,KEY_F9,KEY_F12,KEY_BRACKETRIGHT,KEY_PERIOD,KEY_APOSTROPHE,KEY_SEMICOLON] and state.frontier and not _modal_open():
 				get_viewport().set_input_as_handled()
 				move_velocity=Vector2.ZERO
 				walking=false
@@ -416,6 +439,8 @@ func _input(event: InputEvent) -> void:
 				elif hotkey==KEY_F4:household_view.open_board()
 				elif hotkey in [KEY_F12,KEY_BRACKETRIGHT]:improvement_view.open_board()
 				elif hotkey==KEY_PERIOD:garden_view.open_board()
+				elif hotkey==KEY_APOSTROPHE:yard_view.open_board()
+				elif hotkey==KEY_SEMICOLON:wardrobe_view.open_board()
 				else:price_board.open_board()
 				return
 			if not toolbelt_view.editor_open and hotkey==KEY_F11 and state.frontier:
@@ -601,7 +626,7 @@ func _book_load(path: String = "") -> void:
 	book.set_notice("불러오기를 완료했습니다." if ok else message)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if garden_task.visible or bills_view.visible:return
+	if garden_task.visible or bills_view.visible or yard_view.visible or wardrobe_view.visible:return
 	if site_editor.active or farm_camera.active or country_album.visible or pc_options.visible or garden_view.visible:return
 	if hearts.visible or fish_album.visible or rumor_view.visible or paddy_view.visible or winter.visible or heirloom_view.visible: return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -809,7 +834,7 @@ func _site(id:String)->Vector2:
 	return state.site_plan.at(state,id)
 
 func _by_bench()->bool:
-	return state.frontier and state.garden.bench_at(player-_site("bench")+state.garden.BENCH)
+	return state.frontier and (state.yard.near(player,"bench") or state.garden.bench_at(player-_site("bench")+state.garden.BENCH))
 
 func _by_jars()->bool:
 	return state.frontier and state.garden.jars_at(player-_site("jars")+state.garden.JARS)
@@ -1636,6 +1661,14 @@ func _make_hud() -> void:
 	hearts.closed.connect(_close_hearts)
 	root.add_child(garden_view)
 	garden_view.setup(self)
+	add_child(yard_view)
+	yard_view.setup(self)
+	root.add_child(wardrobe_view)
+	wardrobe_view.setup(self)
+	wardrobe_view.visibility_changed.connect(_wardrobe_changed)
+	regions.wardrobe_requested.connect(func():
+		regions.suspended=true
+		wardrobe_view.open_board(true))
 	root.add_child(country_album)
 	country_album.setup(self)
 	root.add_child(pc_options)
@@ -1888,11 +1921,11 @@ func _update_hud() -> void:
 	elif state.harvest_ready(target):
 		hud_action.text += "  |  Space: 숙련 수확 (+1 · 마나 5)"
 	if _by_jars():hud_action.text="E  장독대 살피기   ·   반짝이는 독은 다음 차례가 됐어요."
-	if _by_bench():hud_action.text="C 평상에서 10분 쉬기   ·   마침표(.) 마당 꾸미기"
+	if _by_bench():hud_action.text="C 꽃쉼터에서 10분 쉬기 · 기력 보너스" if state.yard.flower_seat(player) else "C 평상에서 10분 쉬기   ·   마침표(.) 마당 꾸미기"
 	if field_view.mode>=0:hud_action.text=field_view.hint(self)
 	var contextual := _by_jars() or _by_bench() or field_view.mode>=0 or target >= 0 or not _near_exit().is_empty()
 	hud_action.visible = contextual
-	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · F3 배치 · G 지도 · J 수첩"
+	hud_message.text = message if message_time > 0.0 else "WASD 이동 · E 작업 · R 도구 · I 가방 · F3 개간 · . 마당 · G 지도 · J 수첩"
 	if _measured_message!=hud_message.text:
 		_measured_message = hud_message.text
 		var pixels := 12
@@ -2090,6 +2123,8 @@ func _draw() -> void:
 	_draw_land()
 	if visible_world.intersects(Courtyard.bounds(state.frontier).grow(100)): Courtyard.ground(self)
 	seasonal_scenery.draw_ground(self, visible_world)
+	var night:=SeasonalLight.darkness(state.day,state.minute_of_day)>0.22
+	YardArt.draw(self,state.yard,visible_world,ambience_phase,night,0)
 	if state.season_name()=="Winter": snow_trail.draw_underfoot(self)
 	seasonal_scenery.draw_air(self, visible_world)
 	# The front walk includes the doorstep.
@@ -2121,6 +2156,7 @@ func _draw() -> void:
 			_draw_guardian_stone(GUARDIAN_POINTS[i], i)
 	_draw_jangseung(Vector2(569, 390), false)
 	_draw_jangseung(Vector2(601, 390), true)
+	YardArt.draw(self,state.yard,visible_world,ambience_phase,night,1)
 	# Feet and building foundations use the same depth ordering. The collision
 	# map remains unchanged; an actor south of a roof appears in front of it.
 	var entities: Array[Dictionary] = [
@@ -3464,7 +3500,7 @@ func _draw_tree(p: Vector2) -> void:
 		_at(p, 5, -37, 17, 4, "#e8f0e8")
 
 func _draw_player(p: Vector2) -> void:
-	RuralActor.draw_actor(self,p,facing,walking,walk_phase,state.rider.mounted,state.rider.running or Input.is_physical_key_pressed(KEY_SHIFT))
+	RuralActor.draw_actor(self,p,facing,walking,walk_phase,state.rider.mounted,state.rider.running or Input.is_physical_key_pressed(KEY_SHIFT),state.wardrobe.look())
 	if impact != null and impact.remaining > 0.0:
 		var phase := 1.0 - impact.remaining / ImpactFX.DURATION
 		var aim := facing.angle()

@@ -88,6 +88,10 @@ const Interior=preload("res://scripts/interior.gd")
 var site_plan:=SitePlan.new()
 var interior:=Interior.new()
 var garden:=Garden.new()
+const Yard=preload("res://scripts/farmyard.gd")
+const Wardrobe=preload("res://scripts/wardrobe.gd")
+var yard:=Yard.new()
+var wardrobe:=Wardrobe.new()
 var improvements:=Improvements.new()
 const FamilyParty=preload("res://scripts/family_party.gd")
 var party:=FamilyParty.new()
@@ -736,7 +740,8 @@ func housing_build(id: String) -> String:
 	if housing_built(id):
 		return "이미 건설된 축사입니다."
 	var spec: Dictionary = Housing.SPECS[id]
-	if not vitals.can_spend(int(WORK_COST.build)):
+	var effort:=_equipped_cost("build",int(WORK_COST.build))
+	if not vitals.can_spend(effort):
 		return "기력이 부족합니다."
 	var fee:=buildings.charge(id,false) if frontier else 0
 	if coins<fee:return "건축비 %d원이 필요합니다."%fee
@@ -744,7 +749,7 @@ func housing_build(id: String) -> String:
 		return "목재 %d개가 필요합니다." % int(spec.wood)
 	coins-=fee
 	_housing.levels[id] = 1
-	vitals.spend(int(WORK_COST.build))
+	vitals.spend(effort)
 	return "%s 건설 완료 · %d마리 사육 가능" % [spec.label,housing_capacity(id)]
 
 func housing_upgrade(id: String) -> String:
@@ -753,7 +758,8 @@ func housing_upgrade(id: String) -> String:
 	if housing_level(id) >= 2:
 		return "이미 최대 수용량입니다."
 	var spec: Dictionary = Housing.SPECS[id]
-	if not vitals.can_spend(int(WORK_COST.build)):
+	var effort:=_equipped_cost("build",int(WORK_COST.build))
+	if not vitals.can_spend(effort):
 		return "기력이 부족합니다."
 	if frontier and id=="coop" and not buildings.legacy and housing_count(id)<2:
 		return "먼저 두 마리를 입식하세요. 확장하면 동쪽 목장으로 옮겨요."
@@ -764,7 +770,7 @@ func housing_upgrade(id: String) -> String:
 	coins-=fee
 	if id=="coop" and buildings.in_yard(self):site_plan.clear("coop")
 	_housing.levels[id] = 2
-	vitals.spend(int(WORK_COST.build))
+	vitals.spend(effort)
 	if frontier and id=="coop" and not buildings.legacy:return "동쪽 목장으로 닭장을 옮겼어요. 야생동물에 대비해 철망을 보강하세요."
 	return "%s 확장 완료 · %d마리 사육 가능" % [spec.label,housing_capacity(id)]
 
@@ -815,8 +821,12 @@ func _housing_member_indexes(target: int, status: int) -> Array[int]:
 			result.append(i)
 	return result
 
+func _equipped_cost(tool:String,cost:int)->int:
+	if cost<=1:return cost
+	return maxi(1,cost-wardrobe.discount(tool,weather_name()))
+
 func _housing_stamina(tool: String, count: int) -> int:
-	return pathways.effort("ranch",life.cost("ranch",int(WORK_COST[tool])-guardians.work_discount(tool,false,true),progress))*count
+	return _equipped_cost(tool,pathways.effort("ranch",life.cost("ranch",int(WORK_COST[tool])-guardians.work_discount(tool,false,true),progress)))*count
 
 ## Indexes follow animal_members(), including the original animal at zero.
 func housing_care(target: int, member_index: int) -> String:
@@ -1111,6 +1121,7 @@ func fertilize_plot(index: int) -> String:
 	if fertilized[index]:
 		return "This crop is already fertilized."
 	var cost := life.cost("farm",int(WORK_COST.fertilizer) - guardians.work_discount("fertilizer",true,false),progress)
+	cost=_equipped_cost("fertilizer",cost)
 	if not vitals.can_spend(cost):
 		return "스태미너가 부족합니다."
 	if not remove_item(COMPOST_ID, 1):
@@ -1316,10 +1327,25 @@ func work_cost(target: int) -> int:
 	if tool=="seed" and improvements.level("tools")>0:discount+=1
 	var base := int(WORK_COST.get(tool,0)) - discount - guardians.work_discount(tool,plot_index(target)>=0,target==7 or LIVESTOCK.has(target))
 	var practice:=_practice_for(tool)
-	return pathways.effort(practice,life.cost(practice,base,progress))
+	return _equipped_cost(tool,pathways.effort(practice,life.cost(practice,base,progress)))
 
 func _guardian_note(message: String, note: String) -> String:
 	return message if note.is_empty() else message+" · "+note
+
+# One fixed wildlife roll per plot and day, shared by manual and hired harvests.
+# The starter yard is safe. A loss can never take the last item or a rare drop.
+enum FieldVisit { NONE, FENCE, SCARECROW, DEER }
+const FIELD_MESSAGES:=["","울타리가 고라니를 막았어요","허수아비가 고라니를 쫓았어요","고라니가 한 개 먹었어요"]
+func field_visit(plot:int)->int:
+	if not frontier or plot<0 or plot>=4+fields.beds.size():return FieldVisit.NONE
+	var p:=site_plan.at(self,"plot"+str(plot))
+	if FieldPlan.safe(p):return FieldVisit.NONE
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=fields.seed*4000001+day*31+plot
+	if rng.randi_range(0,99)>=18:return FieldVisit.NONE
+	if rng.randi_range(0,99)<yard.defense(p):return FieldVisit.FENCE
+	if yard.near(p,"scarecrow",96) and rng.randi_range(0,99)<50:return FieldVisit.SCARECROW
+	return FieldVisit.DEER
 
 func _perform_action(target: int, bonus: int, mana_cost: int = 0, hand:=0) -> String:
 	var field_id:=plot_index(target)
@@ -1458,9 +1484,11 @@ func _apply_action(target: int, bonus: int, hired:bool=false, hand:=0) -> String
 			var spec: Dictionary = CROPS[id]
 			var care_bonus := crop_bonus(plot)
 			var effort:=int(crop_care.plots[plot].get("hand",0))+hand
-			var grade:=CropEnterprise.quality(effort+mini(2,crop_care.plots[plot].count)*4) if effort>0 else 0
+			var grade:=CropEnterprise.quality(effort+wardrobe.quality()+mini(2,crop_care.plots[plot].count)*4) if effort>0 else 0
 			var yield_count := int(grade>=2)+int(spec.yield) + int(fertilized[plot]) + bonus + progress.yield_bonus("farm") + career.bonus("farm") + pathways.produce("farm") + maxi(0,improvements.level("tools")-1) + care_bonus + guardians.farming_yield()
 			var special := _special_crop_id() if id == CROP_ID else ""
+			var visit:=field_visit(plot) if yield_count>1 else FieldVisit.NONE
+			if visit==FieldVisit.DEER:yield_count-=1
 			var harvest := {id: yield_count}
 			if not special.is_empty():
 				harvest[special] = 1
@@ -1472,6 +1500,7 @@ func _apply_action(target: int, bonus: int, hired:bool=false, hand:=0) -> String
 			if first_crop:fields.expanded=true
 			var message := "%s %d개 수확 완료%s%s" % [spec.label, yield_count, " · 특수 작물 1개" if not special.is_empty() else "", " · 풍작 관리 보상 +1" if care_bonus > 0 else ""]
 			if grade>0:message=CropEnterprise.GRADES[grade]+" "+message
+			if visit!=FieldVisit.NONE:message+=" · "+FIELD_MESSAGES[visit]
 			if first_crop:message+=" · F3 개간과 과수 심기 열림"
 			if not hired:message = _guardian_note(message,guardians.record("hyeonmu",day))
 			if can_regrow(plot):
@@ -1540,7 +1569,7 @@ func _complete_sleep(forced: bool) -> bool:
 		auction.settle(self)
 		bills.night(self,previous_day)
 		buildings.night(self)
-		fields.spawn(day)
+		fields.spawn(day,1,yard)
 	snowman_stage = 0
 	jobs.cancel()
 	travel.charge=Travel.BATTERY
@@ -1797,6 +1826,11 @@ func snapshot() -> Dictionary:
 	if not goblin.empty(): data["goblin"]=goblin.snapshot()
 	if not family.empty(): data["family"]=family.snapshot()
 	if frontier and not site_plan.placed.is_empty():data["site_plan"]=site_plan.snapshot()
+	if frontier:
+		var ground:=yard.snapshot()
+		if not ground.tiles.is_empty() or not ground.spares.is_empty():data["yard"]=ground
+		var clothes:=wardrobe.snapshot()
+		if not clothes.is_empty():data["wardrobe"]=clothes
 	if frontier and not interior.snapshot().is_empty():data["interior"]=interior.snapshot()
 	if frontier and not garden.snapshot().is_empty():data["garden"]=garden.snapshot()
 	if frontier and not improvements.snapshot().is_empty():data["improvements"]=improvements.snapshot()
@@ -2325,8 +2359,16 @@ func restore(data: Dictionary) -> bool:
 	var next_site:=SitePlan.new()
 	if data.has("site_plan"):
 		if not new_ranch or not next_site.restore(data.site_plan):return false
-		var staged:={"frontier":new_ranch,"fields":next_fields,"buildings":next_buildings,"_housing":next_housing,"garden":next_garden,"mushroom_day":int(data.get("mushroom_day",0))}
-		if not next_site.valid(staged):return false
+	var staged:={"site_plan":next_site,"frontier":new_ranch,"fields":next_fields,"buildings":next_buildings,"_housing":next_housing,"garden":next_garden,"mushroom_day":int(data.get("mushroom_day",0))}
+	if data.has("site_plan") and not next_site.valid(staged):return false
+	var next_yard:=Yard.new()
+	if data.has("yard"):
+		if not new_ranch or not next_yard.restore(data.yard):return false
+		for p in next_yard.cells():
+			if not next_yard.allowed_site(staged,p,next_yard.at(p)):return false
+	var next_clothes:=Wardrobe.new()
+	if data.has("wardrobe") and (not new_ranch or not next_clothes.restore(data.wardrobe)):return false
+	if not next_clothes.valid_rewards(next_letter,next_enterprise,next_paddy,next_kitchen,next_squirrel,next_goblin,next_winter):return false
 	var next_interior:=Interior.new()
 	if next_neighborhood.feast:
 		var has_master:=false
@@ -2355,6 +2397,8 @@ func restore(data: Dictionary) -> bool:
 	party=next_party
 	household=next_household
 	bills=next_bills
+	yard=next_yard
+	wardrobe=next_clothes
 	site_plan=next_site
 	interior=next_interior
 	garden=next_garden

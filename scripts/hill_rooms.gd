@@ -382,7 +382,7 @@ func _desk()->void:
 
 func _actor()->void:
 	draw_set_transform(player.round(),0,Vector2(1.45,1.45))
-	Actor.draw_actor(self,Vector2.ZERO,_facing,_moving,_clock*12)
+	Actor.draw_actor(self,Vector2.ZERO,_facing,_moving,_clock*12,false,false,_farm.wardrobe.look() if _farm!=null and "wardrobe" in _farm else {})
 	draw_set_transform(Vector2.ZERO)
 
 func _draw()->void:

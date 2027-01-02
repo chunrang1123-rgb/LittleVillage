@@ -42,6 +42,7 @@ func start(farm,crop_id:String,mode:String,listen:bool,practice:=false,stage:=0)
 	_trial=practice
 	_tier=stage
 	_bed.tier=stage
+	_bed.outfit=farm.wardrobe.look() if "wardrobe" in farm else {}
 	_fx.set_listening(listen)
 	_bed.produce=Color(farm.CROPS[crop_id].color)
 	hands.begin(mode,farm.day+posmod(crop_id.hash(),4))

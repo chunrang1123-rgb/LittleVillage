@@ -9,6 +9,7 @@ var enterprise_view:=preload("res://scripts/crop_enterprise_view.gd").new()
 var street_room:=preload("res://scripts/side_room.gd").new()
 ## Small, walkable rural districts. Each edge's trail marker is a deliberate
 ## transition point. Farm resources and the simulation clock remain with the host.
+signal wardrobe_requested
 signal sam_requested
 signal winter_requested(snow:bool)
 const SnowLog=preload("res://scripts/winter_log.gd")
@@ -680,6 +681,7 @@ func _process(delta: float) -> void:
 			clue_line=""
 	_clear_shore_line()
 	var speed:float=_farm.travel.SPEED.get(transport.kind,_farm.rider.speed(_held([KEY_SHIFT])))
+	if transport.kind=="walk" and not _farm.rider.mounted:speed*=_farm.wardrobe.speed(_farm.weather_name())
 	var direction := Vector2(
 		int(_held([KEY_D,KEY_RIGHT]))-int(_held([KEY_A,KEY_LEFT])),
 		int(_held([KEY_S,KEY_DOWN]))-int(_held([KEY_W,KEY_UP])))
@@ -892,6 +894,9 @@ func _input(event: InputEvent) -> void:
 					close_region()
 					returned.emit(source)
 			queue_redraw()
+			return
+		if key==KEY_SEMICOLON and id=="village" and _shop.is_empty() and _farm.frontier:
+			wardrobe_requested.emit()
 			return
 		if _upland and key==KEY_B:
 			wildlife.open(self)
@@ -2414,7 +2419,7 @@ func _draw_avatar() -> void:
 	if transport.kind!="walk" and id=="village":
 		Motors.paint(self,transport.kind,(avatar-view.position+PLAY.position).round(),facing,walking,true)
 		return
-	Actor.draw_actor(self,(avatar-view.position+PLAY.position).round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]))
+	Actor.draw_actor(self,(avatar-view.position+PLAY.position).round(),facing,walking,step_phase,_farm.rider.mounted,_farm.rider.running or _held([KEY_SHIFT]),_farm.wardrobe.look() if _farm!=null and "wardrobe" in _farm else {})
 
 func _town_props() -> void:
 	for spec in TOWN_PROPS:

@@ -398,7 +398,7 @@ func draw(c,phase:float)->void:
 	_boardwalk(c)
 	var player:=_location()
 	if index!=1 or not (seen&2):_glow(c,player-Vector2(0,18),33,GOLD)
-	Actor.draw_actor(c,player+Vector2(0,4),_face,_time-_move_at<.18,_time*17)
+	Actor.draw_actor(c,player+Vector2(0,4),_face,_time-_move_at<.18,_time*17,false,false,c._farm.wardrobe.look() if c._farm!=null and "wardrobe" in c._farm else {})
 	var current:int=SPOTS[index].find(pos)
 	if current>=0 and not (seen&(1<<current)):
 		c._box(int(player.x)-10,int(player.y)-53,20,16,DARK)

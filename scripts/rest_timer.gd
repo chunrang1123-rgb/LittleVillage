@@ -10,7 +10,8 @@ static func take(farm,place:String)->String:
 		return "새벽 2시가 되어 집으로 돌아왔어요."
 	var gain:=Vector3i(4,1,2)
 	if place=="home":gain=Vector3i(home_stamina(farm.home_offer().rest_bonus),2,3)
-	elif place in ["bench","shelter"]:gain=Vector3i(6+2*farm.council.levels[2],1,2)
+	elif place in ["bench","shelter","flowers"]:gain=Vector3i(6+2*farm.council.levels[2],1,2)
+	if place=="flowers":gain.x+=2
 	if place=="home" and farm.frontier:gain.x+=farm.interior.comfort()
 	if place!="home":
 		var lv:int=farm.improvements.level("canteen")
@@ -22,5 +23,5 @@ static func take(farm,place:String)->String:
 	v.recover(gain.x,gain.y,gain.z)
 	var diff:=Vector3i(v.stamina,v.health,v.mana)-before
 	var amount:="기력 +%d   체력 +%d   마나 +%d"%[diff.x,diff.y,diff.z] if diff!=Vector3i.ZERO else "기력·체력·마나가 가득 찼어요."
-	var where:String={"home":"집","outside":"야외","shelter":"정류장","bench":"벤치"}.get(place,"마을")
+	var where:String={"home":"집","outside":"야외","shelter":"정류장","bench":"벤치","flowers":"꽃쉼터"}.get(place,"마을")
 	return "%s  ·  게임 시간 %d분 휴식  ·  "%[where,MINUTES]+amount

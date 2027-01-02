@@ -235,7 +235,7 @@ func draw(canvas,farm,clock:float,rows:int,active:bool)->void:
 			duck(roundi(190+90*sin(t*.5)+i*26),210+i%2*11,1,1 if cos(t*.5)>0 else -1,t+i)
 	var x:=63.0+rows*74.0 if active else 55.0
 	var y:=231+roundf(sin(t*6)) if active else 231.0
-	Actor.draw_actor(c,Vector2(x,y),Vector2.RIGHT,active,t*8)
+	Actor.draw_actor(c,Vector2(x,y),Vector2.RIGHT,active,t*8,false,false,farm.wardrobe.look() if farm!=null and "wardrobe" in farm else {})
 	if not active:
 		var ix:=380
 		box(ix,190,5,44,SOIL)

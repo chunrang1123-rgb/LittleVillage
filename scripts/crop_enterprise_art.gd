@@ -10,6 +10,7 @@ const DARK:="253e39"
 const LIME:="c4e45e"
 const WHITE:="fff3ce"
 const LEAF:="387343"
+var outfit:Dictionary={}
 var room=preload("res://scripts/greenhouse_interior.gd").new()
 var c
 var t:=0.0
@@ -32,6 +33,7 @@ func disk(x:float,y:float,a:float,col)->void:
 
 func paint(canvas,farm,origin:Vector2,stage:int,id:String,progress:float,clock:float,work:float,automatic:bool,scene_scale:=1.0,in_row:=false)->void:
 	c=canvas
+	outfit=farm.wardrobe.look() if "wardrobe" in farm else {}
 	t=clock
 	tier=stage
 	season=farm._season_index()
@@ -335,7 +337,7 @@ func _drone(active:bool)->void:
 func _farmer(work:float)->void:
 	var phase:=fposmod(t*.11,2)
 	var x:=int(55+242*(1-absf(phase-1)))
-	Actor.draw_actor(c,Vector2(x,160),Vector2.UP if work>0 else Vector2.RIGHT if phase<1 else Vector2.LEFT,work<=0,t*8.0)
+	Actor.draw_actor(c,Vector2(x,160),Vector2.UP if work>0 else Vector2.RIGHT if phase<1 else Vector2.LEFT,work<=0,t*8.0,false,false,outfit)
 	if work<=0:return
 	match activity:
 		"water":
