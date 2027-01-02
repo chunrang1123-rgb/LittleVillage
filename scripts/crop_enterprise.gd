@@ -7,6 +7,7 @@ const NAMES:=["내 텃밭","산자락 노지","비닐하우스","법인 유리�
 const FIELD_DAYS:=[0,0,112,336,448,672,896]
 const LEGACY_YEARS:=[1,2,3,5,6,8,10]
 const GRADES:=["보통","양호","상급","특품"]
+const GRADE_CHANCE:=[0,0,10,18,26,35,45]
 const MARKUP:=[0,8,16,25]
 const PACK_EXTRA:=[0,4,8,12]
 const PRICE:=[0,32000,65000,210000,330000,950000,2400000]
@@ -121,11 +122,22 @@ func _days_for(f,stage:int)->int:
 static func quality(points:int)->int:
 	return 3 if points>=84 else 2 if points>=55 else 1 if points>=30 else 0
 
+func _care_grade(f,harvest:int)->int:
+	var points:=touch+harvest
+	if points==0:return 0
+	# Cover gives the same protection as a good rainy start, in any
+	# weather. Each session replaced by irrigation earns its full 18 points.
+	var care:=_support(f,start)
+	return quality(points+(14+care*18 if tier>=2 else care*14))
+
 func _grade(f,harvest:int)->int:
-	# Rain and irrigation replace a task the player cannot perform. They
-	# cannot earn a grade without some hand work.
-	if touch+harvest==0:return 0
-	return quality(touch+harvest+_support(f,start)*14)
+	var base:=_care_grade(f,harvest)
+	if tier<2 or crop.is_empty() or base==3:return base
+	# One hidden draw per planting. The key uses only data already saved
+	# at sowing. Waiting, rerouting, loading or a full bag cannot reroll it.
+	var roll:=posmod(hash(["greenhouse",int(f.fields.seed),start,crop]),100)
+	if roll>=GRADE_CHANCE[tier]:return base
+	return 3 if base==2 else 2
 
 func _packed(amount:int,grade:int)->int:
 	return amount+ceili(amount*PACK_EXTRA[grade]*.01)
@@ -224,6 +236,7 @@ func act(f,pick:="",ship:=false,points:=0)->String:
 			var amount:=_packed(r["yield"],grade)
 			if not f.add_item(crop,amount):return "가방을 비우거나 바로 납품하세요."
 			note="%s %d개 수확 · 가방에 담았어요."%[label,amount]
+		if grade>_care_grade(f,points):note="시설 효과 · "+note
 		_finish(f)
 	else:
 		visits+=1

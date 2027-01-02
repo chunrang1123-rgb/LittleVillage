@@ -290,16 +290,17 @@ func _draw()->void:
 	var s:=_row
 	var growth:=1.0 if s.tier==0 else 0. if not s.planted else clampf(.12+.88*(1.0-float(s.remaining)/maxi(1,s.days)),.12,1)
 	_art.paint(self,_farm,Vector2.ZERO,s.tier,s.crop,growth,_clock,_work,s.auto,640./352.)
-	# Continue the earth path underneath the control so plants stay unobscured.
-	draw_rect(Rect2(0,298,640,62),Color("dbb374") if _farm._season_index()!=3 else Color("dae1d8"))
-	for i in 120:
-		var x:=(i*117)%638
-		draw_rect(Rect2(x,299+i*31%60,3+i%6,2),Color("8656394d") if i%2 else Color("f7e4b179"))
-	for x in [5,25,51,579,605,630]:
-		for j in 5:
-			var y:=339+j*3
-			draw_line(Vector2(x,y),Vector2(x+j*4-9,y-8+x%5),Color("657b3b") if j%2 else Color("9aab45"),3)
-		draw_circle(Vector2(x+2,338),3,Color("fff2be"))
+	if s.tier<2:
+		# Continue the earth path underneath the control so plants stay unobscured.
+		draw_rect(Rect2(0,298,640,62),Color("dbb374") if _farm._season_index()!=3 else Color("dae1d8"))
+		for i in 120:
+			var x:=(i*117)%638
+			draw_rect(Rect2(x,299+i*31%60,3+i%6,2),Color("8656394d") if i%2 else Color("f7e4b179"))
+		for x in [5,25,51,579,605,630]:
+			for j in 5:
+				var y:=339+j*3
+				draw_line(Vector2(x,y),Vector2(x+j*4-9,y-8+x%5),Color("657b3b") if j%2 else Color("9aab45"),3)
+			draw_circle(Vector2(x+2,338),3,Color("fff2be"))
 	var name_label:String=s.name if s.tier>0 else "산자락 분양지"
 	_box(Rect2(11,9,151,26),INK,INK,6)
 	_text(name_label+"   ·   "+["봄","여름","가을","겨울"][_farm._season_index()]+" "+str(_farm.season_day())+"일",13,26,147,12,PAPER,HORIZONTAL_ALIGNMENT_CENTER)
@@ -341,6 +342,7 @@ func _dialog()->void:
 	if _confirm=="upgrade":
 		title=s.next_name+"  "+("매입" if s.tier==0 else "증설")
 		desc=Tech.FEATURES[s.tier+1]
+		if s.tier+1>=2:desc+="  ·  품질 상승 확률 %d%%"%Tech.GRADE_CHANCE[s.tier+1]
 		price=_num(s.next_price)+"원"
 	elif _confirm=="ship":
 		title=s.label+"  산지 출하"
@@ -348,6 +350,7 @@ func _dialog()->void:
 		price="오늘 시세  한 개 "+_num(s.unit)+"원   ·   납품률 "+str(Tech.SHIP_PERCENT[s.tier])+"%"
 	else:
 		title="%s %d포기 심기"%[s.label,s.size]
+		if s.tier>=2:title+="   ·   품질 상승 확률 %d%%"%Tech.GRADE_CHANCE[s.tier]
 		desc="씨앗 %s원   ·   운영비 %s원"%[_num(s.seed_cost),_num(s.running_cost)]
 		if s.heating>0:desc+="  (난방 포함)"
 		price=_num(s.cost)+"원"

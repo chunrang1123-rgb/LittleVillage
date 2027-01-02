@@ -10,6 +10,7 @@ const DARK:="253e39"
 const LIME:="c4e45e"
 const WHITE:="fff3ce"
 const LEAF:="387343"
+var room=preload("res://scripts/greenhouse_interior.gd").new()
 var c
 var t:=0.0
 var season:=0
@@ -38,19 +39,23 @@ func paint(canvas,farm,origin:Vector2,stage:int,id:String,progress:float,clock:f
 	weather=farm.weather_name()
 	night=farm.minute_of_day>=1100 or farm.minute_of_day<370
 	c.draw_set_transform(origin,0,Vector2.ONE*scene_scale)
-	_sky()
-	_hamlet()
-	_land()
-	if tier==2:_tunnel()
-	if tier>=3:_glasshouse()
-	if tier>=5:_sensors(automatic)
-	_field(progress)
-	if tier==0:_fence()
-	if tier==1:_tractor()
-	if tier>=4:_irrigation(automatic,work if activity=="water" else 0.0)
-	if tier==6:_drone(automatic)
+	if tier<2:
+		_sky()
+		_hamlet()
+		_land()
+		_field(progress)
+		if tier==0:_fence()
+		if tier==1:_tractor()
+	else:
+		# The house surrounds the beds, including during hand work.
+		room.draw(canvas,tier,t,night,weather,progress>0 and progress<1)
+		if not in_row:
+			_field(progress)
+			if tier>=4:_irrigation(automatic,work if activity=="water" else 0.0)
+			if tier==6:_drone(automatic)
 	if not in_row:_farmer(work)
-	_air()
+	if tier<2:_air()
+	elif night:r(0,0,352,198,Color("10244620") if room.lit else Color("10244640"))
 	c.draw_set_transform(Vector2.ZERO)
 	c=null
 
@@ -113,13 +118,6 @@ func _hamlet()->void:
 		for j in 10:
 			var dx:float=(pair[1]-pair[0])*.1
 			line(pair[0]+dx*j,43+sin(j*PI*.1)*6,pair[0]+dx*(j+1),43+sin((j+1)*PI*.1)*6,"504440")
-	if tier>=5:
-		for j in 3:
-			var x:=227+j*18
-			r(x,47,14,28,"5c828e")
-			r(x+3,48,8,26,"84a5a7")
-			r(x-1,48,16,2,"d0e1d9")
-			for k in 5:r(x-1+k,47-k,16-k*2,1,"3f6b78")
 
 func _land()->void:
 	r(0,84,352,67,"859c43" if season!=3 else "e1eaf6")
@@ -131,7 +129,7 @@ func _land()->void:
 		Garden.tree(c,Vector2(24,118),49,6,season)
 		Garden.tree(c,Vector2(314,111),51,4,season)
 		for k in 4:Garden.flowers(c,Vector2(289+k*16,135),k,season)
-	if tier<=2:
+	if tier<2:
 		for j in 34:
 			var gx:=int((j*43+4)%339)+5
 			var gy:=int((j*13+7)%60)+85
@@ -147,87 +145,35 @@ func _land()->void:
 				r(ax-4,ay-9,3,7,"965837")
 				r(ax-6,ay-11,13,2,"4e392b")
 				r(ax-5,ay-13,11,2,"ba744c")
-	if tier>=3:
-		r(11,83,330,64,"648177")
-		for x in range(15,340,9):r(x,86,1,61,"86a395")
-
-func _tunnel()->void:
-	for j in 2:
-		var x:=10+j*167
-		for u in 161:
-			var a:float=(u-80)/80.0
-			var y:=roundi(39+43*(1-sqrt(maxf(0,1-a*a))))
-			r(x+u,y,1,99-y,Color("d3f3eaab"))
-			r(x+u,y,1,3,"eafbf1")
-			r(x+u,y+3,1,1,"5f9d9d")
-		for u in range(0,161,20):
-			var y:=int(40+43*(1-sqrt(maxf(0,1-pow((u-80)/80.,2)))))
-			r(x+u,y,2,101-y,"678b8d")
-		r(x+2,79,156,3,"517477")
-		r(x+61,63,40,33,"386664")
-		r(x+63,65,36,31,"8abba8")
-		r(x+79,65,2,30,"436f6b")
-		r(x+1,89,157,2,"e7f6e8")
-
-func _glasshouse()->void:
-	var bays:=4 if tier>=5 else 3
-	var width:=int(324/bays)
-	for j in bays:
-		var x:=14+j*width
-		var half:=int(width/2)
-		for u in width:
-			var slope:=int(25*absf((u-half)/float(half)))
-			var y:=27+slope
-			r(x+u,y,1,95-y,Color("4a8999ea" if tier>=5 else "85cacae0"))
-			r(x+u,y,1,3,"e9f2d9")
-			if u%16==0:r(x+u,y+3,1,45-y+4,"d4eee7")
-			if u%24<4:r(x+u,y+5,1,49-y,Color("ddfffe48"))
-		for u in range(0,width,18):
-			r(x+u,51,2,40,"e2ede5")
-			line(x+u+2,72,x+u+12,55,Color("e0f6fc6b"),3)
-		r(x,50,width,4,"325469")
-		r(x,53,width,1,"ffefd6")
-		r(x,71,width,2,"3d626d")
-		r(x-1,50,4,45,"385564")
-		r(x+half,28,2,23,"b2dbdb")
-		if tier>=4:
-			var shade:="a7ffee" if tier>=5 else "ffdd75"
-			r(x+10,63,width-20,5,Color("ffde8466"))
-			r(x+10,64,width-20,2,shade)
-			disk(x+half,42,6,"234556")
-			for k in 3:
-				var angle:=t*3+k*TAU/3
-				line(x+half,42,x+half+cos(angle)*4,42+sin(angle)*4,"a1d9db",2)
-	r(336,50,3,47,DARK)
-	if tier==4:
-		for y in [81,85,89]:
-			r(19,y,312,3,"87584b")
-			r(19,y,312,1,"ffd66b")
-
-func _sensors(active:bool)->void:
-	for x in [30,157,288]:
-		r(x,67,4,36,DARK)
-		r(x-9,65,22,16,"172e3a")
-		r(x-7,67,18,12,"326170")
-		for j in 5:
-			var h:=int(5+3*sin(j+t*1.6+x))
-			r(x-6+j*3,78-h,2,h,"65efb5" if active else "ffe28a")
-		r(x+8,63,2,3,"5affe4" if active else "ffba41")
 
 func _field(progress:float)->void:
 	var count:int=[2,4,8,11,11,12,13][tier]
 	var rows:=2 if tier==0 else 3
 	for row in rows:
 		var y:=104+row*19
-		var left:=int((352-count*(42 if tier<=1 else 23))/2)-row*3
-		var w:=352-2*left
-		r(left-3,y-12,w+6,18,"5a4931")
+		var left:int=int((352-count*42)/2)-row*3 if tier<=1 else [0,0,67,51,47,43,39][tier]-row*3
+		var w:int=352-2*left
+		var rail:=Color("935936") if tier==2 else Color("314651")
+		r(left-3,y-12,w+6,18,"5a4931" if tier<2 else rail)
 		r(left-2,y-12,w+4,15,"a1673e")
 		r(left-2,y-12,w+4,2,"d29054")
 		for k in range(0,w-3,8):
 			r(left+k,y-5+(k%5),3,1,"78462c")
 			r(left+k+3,y-9+(k%4),2,2,"c0804a")
-		if tier>=4:r(left,y+2,w,2,"334e52")
+		if tier>=2:
+			r(left-3,y-13,w+6,2,room.trim)
+			r(left-2,y+2,w+4,3,room.trim if tier>2 else "bc8654")
+			r(left-2,y+5,w+4,1,room.edge)
+			for u in range(left+4,left+w-2,24):
+				r(u,y+3,2,1,room.edge)
+			if tier>=3:
+				r(left-4,y-7,w+8,2,"243f43")
+				for j in count:
+					var stem:=roundi(left+(j+.5)*w/count)
+					r(stem+2,y-7,2,3,"6cbce0")
+					if row==0 and crop in ["pepper","tomato","cucumber"] and progress>.03:
+						line(stem,62,stem-1,y-4,Color("fdfbdf7c"))
+						r(stem-2,61,4,2,room.edge)
 		for j in count:
 			var x:=roundi(left+(j+.5)*w/count)
 			_plant(x,y,progress,j+row*5)
@@ -242,7 +188,11 @@ func badge(canvas,id:String)->void:
 	c=null
 
 func _plant(x:int,y:int,g:float,phase:int)->void:
-	var sway:=roundi(sin(t*1.7+phase*.8))
+	# Keep the even planting grid but vary the way each vine branches.
+	# Derive shapes from the plant, never from the gameplay RNG.
+	var shape:=posmod(17*phase+phase*phase*3,31) if tier>=2 else 0
+	var sway:=roundi(sin(t*(1.1 if tier>=2 else 1.7)+phase*.8))
+	if tier>=2:sway+=shape%3-1
 	r(x-7,y,14,2,Color("492c267f"))
 	if g<.03:
 		r(x-4,y-2,8,2,"65442d")
@@ -250,6 +200,7 @@ func _plant(x:int,y:int,g:float,phase:int)->void:
 		return
 	var tall:=crop in ["corn","pepper","tomato","cucumber"]
 	var h:=roundi(4+g*(20 if tall else 9))+phase%3
+	if tier>=2:h+=roundi(g*(shape%5-2))
 	if crop in ["onion","carrot","moonroot"]:
 		for j in 5:
 			var top:=y-h-4+j%2*3
@@ -272,10 +223,11 @@ func _plant(x:int,y:int,g:float,phase:int)->void:
 	if tall and g>.42 and crop!="corn":r(x-3,y-h-2,2,h+3,"836044")
 	line(x,y,x+sway,y-h,"2e5c38",2)
 	for j in (5 if g>.35 else 2):
-		var dx:=-1 if j%2==0 else 1
+		var dx:=-1 if (j+shape)%2==0 else 1
 		var u:=x+(sway if j>1 else 0)
 		var v:=y-3-int(j*(h-2)/5)
 		var length:=int(3+5*g-j*.5)
+		if tier>=2:length+=posmod(shape+2*j,3)-1
 		if crop in ["potato","tomato","ember_pumpkin","frostleaf"]:
 			disk(u+dx*(length-2),v-2,2.5,"285b35")
 			disk(u+dx*(length-2),v-3,2.3,"70a840")
@@ -289,8 +241,15 @@ func _plant(x:int,y:int,g:float,phase:int)->void:
 			r(x-5,y-16,3,8,"ffe35c")
 		"tomato":
 			for j in 3:
-				disk(x-4+j*4,y-8-j%2*5,3,"c2382e")
-				r(x-6+j*4,y-10-j%2*5,2,2,"ff9961")
+				var fx:=x-4+j*4
+				var fy:=y-8-j%2*5
+				if tier>=2:
+					fx+=sway if j==1 else 0
+					fy+=posmod(shape*(j+1)+j,5)-2
+					r(fx-1,fy-4,3,2,"476428")
+				disk(fx,fy,3,"d83f2c" if tier>=2 and (shape+j)%3==0 else "c2382e")
+				r(fx-2,fy-2,2,2,"ff9961")
+			if tier>=2 and shape%4==0:disk(x+4,y-h+5,1.25,"ffde63")
 		"pepper","cucumber":
 			for dx in [-4,4]:
 				r(x+dx,y-14,4,8,"154e34")
@@ -362,8 +321,8 @@ func _irrigation(active:bool,work:float)->void:
 				r(x+cos(j*9)*10*u,93+u*29,1,3,"b2fff9")
 
 func _drone(active:bool)->void:
-	var x:=int(170+119*sin(t*.6)) if active else 286
-	var y:=int(26+sin(t*2)*3) if active else 92
+	var x:=int(170+119*sin(t*.6)) if active else 322
+	var y:=int(54+sin(t*2)*3) if active else 147
 	r(x-17,y-2,34,2,DARK)
 	r(x-8,y-2,16,7,"253e49")
 	r(x-7,y-3,14,4,"e1f6e8")
@@ -407,5 +366,4 @@ func _air()->void:
 		for j in 42:
 			var y:=fposmod(j*37+t*(27 if weather=="Snow" else 98),157)
 			var x:=fposmod(25*j-y*.26,348)
-			if tier>=2 and y>39 and x>18 and x<335:continue
 			r(x,y,2,2 if weather=="Snow" else 5,Color("f2faff9a"))

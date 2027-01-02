@@ -32,6 +32,7 @@ func _initialize()->void:
 	seed(20270102)
 	edge_cases()
 	quality_and_compatibility()
+	facility_quality()
 	lighting_test()
 	print("CROP ENTERPRISE: %d checks, %d failures in %dms"%[checks,errors,Time.get_ticks_msec()-begin])
 	quit(int(errors>0))
@@ -84,8 +85,10 @@ func active(scenario:int,specialist:=true,workdays:=0)->void:
 			if business.ready(f):
 				var before:=f.coins
 				var quote:=business.info(f)
+				var grade:int=business._grade(f,0)
+				var value:=roundi(quote.sale*(100+Business.MARKUP[grade])/100.0)
 				var note:=business.act(f,"",true)
-				check(f.coins-before==quote.sale and note.contains("납품"),"paid posted crop price")
+				check(f.coins-before==value and note.contains("납품") and note.contains(Business.GRADES[grade]),"paid posted crop price with grade")
 				receipts+=f.coins-before
 			if business.empty() or business.crop=="":
 				var plan:=business.info(f)
@@ -229,7 +232,7 @@ func edge_cases()->void:
 	r=e.info(f)
 	for d in r.days:f.sleep_until_morning()
 	check(e.ready(f) and e.auto,"full bag blocks automated harvesting")
-	f.remove_item("carrot",r["yield"])
+	f.remove_item("carrot",e._packed(r["yield"],e._grade(f,0)))
 	var c:=e.cycles
 	previous=f.coins
 	f.sleep_until_morning()
@@ -287,9 +290,13 @@ func edge_cases()->void:
 		f.day=(f.day-1)/112*112+85
 		var plan:=f.enterprise.info(f,"tomato")
 		total_heat.append(plan.heating/plan.size)
+		# Earlier upgrades can leave less than a full winter's heating
+		# budget. Fund just this isolated debit test, never the long run.
+		f.coins=maxi(f.coins,plan.cost+300)
 		var debit:=f.coins
 		var statements:=f.bills.total_paid
 		f.enterprise.act(f,"tomato")
+		check(f.enterprise.crop=="tomato" and f.coins==debit-plan.cost,"winter heating charged at planting")
 		for d in plan.days:f.sleep_until_morning()
 		check(f.coins==debit-plan.cost-(f.bills.total_paid-statements) and f.enterprise.ready(f),"heating prepaid "+str(stage))
 	check(total_heat[0]>total_heat[1] and total_heat[1]>0,"automatic climate reduces heating per plant")
@@ -352,6 +359,84 @@ func quality_and_compatibility()->void:
 	var raw:=dry.snapshot()
 	raw.enterprise.touch=1
 	check(not dry.restore(raw),"an empty plot cannot carry hand points")
+
+func facility_quality()->void:
+	var f:=fresh()
+	var plot:=Business.new()
+	plot.start=114 # Rain outdoors. Indoors the cover always protects the crop.
+	plot.crop="carrot"
+	var outcomes:=[0,0,0,0,0,0,0]
+	const TRIALS:=10000
+	seed(1357)
+	var expected:=randi()
+	seed(1357)
+	for farm_seed in range(1,TRIALS+1):
+		f.fields.seed=farm_seed
+		var previous:=0
+		for stage in range(1,7):
+			plot.tier=stage
+			var grade:=plot._grade(f,0)
+			check(grade in [0,2] and grade>=previous,"same unassisted batch never loses a bonus on upgrade")
+			if grade==2:outcomes[stage]+=1
+			previous=grade
+	check(expected==randi(),"quality checks do not spend global randomness")
+	check(Business.GRADE_CHANCE==[0,0,10,18,26,35,45],"facility rates")
+	for stage in range(1,7):
+		check(absi(outcomes[stage]-Business.GRADE_CHANCE[stage]*100)<200,"seeded frequency within two percentage points")
+	check(outcomes[1]==0,"no outdoor bonus")
+	print("FACILITY: carrot batch, zero hand points, ",TRIALS," distinct farm seeds, grade 2+ counts ",outcomes.slice(1))
+	for points in range(0,65,4):
+		var before:=0
+		for stage in range(1,7):
+			plot.tier=stage
+			plot.touch=mini(points,32)
+			var now:=plot._grade(f,points-plot.touch)
+			check(now>=before,"same handwork in a better facility never downgrades")
+			before=now
+	for stage in range(1,7):
+		plot.tier=stage
+		plot.touch=32+(2-plot._support(f,plot.start))*18
+		check(plot._grade(f,32)==3,"perfect work guarantees top quality")
+	# Find a successful roll, then exercise all routes from the same
+	# saved planting. Even a full bag followed by a delayed pickup agrees.
+	f=fixture(5)
+	plot.tier=5
+	plot.touch=0
+	for attempt in 100:
+		plot.start=f.day
+		if plot._grade(f,0)==2 and f.season_day()<=20:break
+		f.sleep_until_morning()
+	var e:=f.enterprise
+	e.act(f,"carrot")
+	check(e.crop=="carrot" and e._grade(f,0)==2,"bonus fixture planted")
+	var quote:=e.info(f)
+	check(not quote.has("grade") and not quote.has("roll"),"no advance result")
+	var packed:=int(quote["yield"])+ceili(quote["yield"]*.08)
+	var automatic:=reload_save(f)
+	automatic.enterprise.toggle(automatic)
+	var count:=automatic.item_count("carrot")
+	for d in quote.days:
+		automatic.sleep_until_morning()
+		f.sleep_until_morning()
+	check(automatic.enterprise.crop=="" and automatic.item_count("carrot")==count+packed,"dawn bonus")
+	var sale:=reload_save(f)
+	var top:=reload_save(f)
+	var original:=sale.coins
+	var price:int=sale.enterprise.info(sale).sale
+	var note:=sale.enterprise.act(sale,"carrot",true)
+	check("시설 효과" in note and "상급" in note and sale.coins==original+roundi(price*1.16),"bonus wholesale amount")
+	check(top.enterprise._care_grade(top,32)==2,"hand effort earns high grade")
+	note=top.enterprise.act(top,"carrot",true,32)
+	check("시설 효과" in note and "특품" in note and top.coins==original+roundi(price*1.25),"handwork and facility stack")
+	f.add_item("carrot",f.MAX_ITEM_COUNT-f.item_count("carrot"))
+	original=f.item_count("carrot")
+	note=e.act(f)
+	check("시설 효과" not in note and e.ready(f) and f.item_count("carrot")==original,"blocked transfer does not settle")
+	f.sleep_until_morning()
+	f=reload_save(f)
+	f.remove_item("carrot",packed)
+	note=f.enterprise.act(f)
+	check("시설 효과" in note and "상급" in note and f.item_count("carrot")==original,"retry after sleep and reload preserves grade")
 
 func lighting_test()->void:
 	var idle:=fixture(6)

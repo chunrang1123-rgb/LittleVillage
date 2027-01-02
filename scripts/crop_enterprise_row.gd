@@ -53,6 +53,9 @@ func draw_row(canvas,work,id:String,clock:float)->void:
 	c=null
 
 func _bed()->void:
+	if tier>=2:
+		_planter()
+		return
 	r(0,164,640,196,"946442")
 	for j in 7:
 		r(0,164+j*3,640,3,Color("537739").lerp(Color("abb350"),j*.11))
@@ -182,3 +185,46 @@ func _pop(h)->void:
 		r(x+cos(a)*u*48,y+sin(a)*u*24,k,k,[Color("e09d74"),Color(WHITE),Color(GLINT)][h.mark])
 	if h.mode=="harvest":disk(lerpf(x,571,u),210-65*sin(PI*u)+80*u,7,produce)
 	elif h.mode=="sow":disk(x,190+46*u,4,GLINT)
+
+# No meadow or snow under the grow bench. The wood of the tunnel gives
+# way to galvanized, drip-fed planters inside the taller bays.
+func _planter()->void:
+	var frame:=Color("76553a" if tier==2 else "34434a")
+	var rim:=Color("e7b971" if tier==2 else "c8ded8")
+	var base:=Color(["","","a67e54","78918a","a5775a","577585","4c5272"][tier])
+	r(0,152,640,208,base)
+	for x in range(-160,800,40):
+		line(320+(x-320)*.46,152,x,360,Color(frame,.55),2)
+	for y in [158,173,190,224,264,313,358]:
+		r(0,y,640,2,frame)
+		r(0,y+2,640,2,Color(rim,.51))
+	r(0,168,640,105,frame)
+	r(0,170,640,5,rim)
+	r(0,178,640,77,"9f613d")
+	for i in 360:
+		var x:=posmod(i*83+i*i*7,640)
+		var y:=180+posmod(i*13,69)
+		r(x,y,3+i%6,2,"78412e" if i%3 else "cd884c")
+	if tier>=3:
+		r(0,182,640,6,"243e43")
+		r(0,182,640,2,"518180")
+		for x in range(15,640,49):
+			r(x,180,7,11,"297f9e")
+			r(x+1,181,3,6,"97e2ee")
+	r(0,254,640,14,frame)
+	r(0,255,640,10,rim)
+	for x in range(5,640,53):
+		r(x,255,6,10,frame)
+		r(x+1,257,3,3,"fbefcd")
+	for x in [14,601]:
+		r(x,266,24,83,frame)
+		r(x+4,269,10,78,rim)
+		r(x-6,344,36,7,frame)
+	if tier==4:
+		for y in [275,284]:
+			r(0,y,640,6,"734734")
+			r(0,y,640,3,"f9b34e")
+	if tier>=5:
+		for x in range(28,640,89):
+			r(x,258,20,4,"207865")
+			r(x+2,258,15,3,"67f4db")

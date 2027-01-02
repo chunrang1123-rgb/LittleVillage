@@ -41,6 +41,7 @@ func start(farm,crop_id:String,mode:String,listen:bool,practice:=false,stage:=0)
 	_id=crop_id
 	_trial=practice
 	_tier=stage
+	_bed.tier=stage
 	_fx.set_listening(listen)
 	_bed.produce=Color(farm.CROPS[crop_id].color)
 	hands.begin(mode,farm.day+posmod(crop_id.hash(),4))
